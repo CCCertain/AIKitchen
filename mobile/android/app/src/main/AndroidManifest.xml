@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application
-        android:label="zhiwei_kitchen"
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:networkSecurityConfig="@xml/network_security_config"
+        android:label="知味厨房"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

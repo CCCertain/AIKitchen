@@ -59,6 +59,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/demo_cases.json
+    - assets/supper-table.jpg
 
   # To add assets to your application, add an assets section, like this:
   # assets:

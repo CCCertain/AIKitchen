@@ -1,0 +1,433 @@
+import 'dart:math' as math;
+
+typedef Ingredient = ({String name, int grams});
+typedef RecipeStep = ({String title, int minutes, List<String> needs});
+
+class Dish {
+  const Dish(
+    this.id,
+    this.name,
+    this.kind,
+    this.priceForFour,
+    this.tags,
+    this.ingredients,
+    this.steps,
+  );
+
+  final String id;
+  final String name;
+  final String kind;
+  final int priceForFour;
+  final List<String> tags;
+  final List<Ingredient> ingredients;
+  final List<RecipeStep> steps;
+
+  int costCents(int people) => priceForFour * people * 25;
+}
+
+const _cook = ['cook'];
+const _wok = ['cook', 'burner', 'wok'];
+const _panWash = ['cook', 'wok'];
+const _steam = ['cook', 'burner', 'steamer'];
+const _prep = (title: '清洗、切配', minutes: 5, needs: _cook);
+const _stir = (title: '炒制、装盘', minutes: 7, needs: _wok);
+const _wash = (title: '清洗炒锅', minutes: 2, needs: _panWash);
+const _cold = (title: '切配、拌匀装盘', minutes: 7, needs: _cook);
+const _plainWok = [_prep, _stir, _wash];
+const _stew = [_prep, (title: '焖煮、装盘', minutes: 16, needs: _wok), _wash];
+
+const dishes = [
+  Dish('rice', '米饭', '主食', 5, ['家常', '正式招待'], [(name: '大米', grams: 320)], [
+    (title: '淘米、启动电饭锅', minutes: 4, needs: ['cook', 'rice_cooker']),
+    (title: '电饭锅运行', minutes: 28, needs: ['rice_cooker']),
+    (title: '盛饭', minutes: 2, needs: ['cook', 'rice_cooker']),
+  ]),
+  Dish(
+    'noodle',
+    '葱油拌面',
+    '主食',
+    9,
+    ['家常', '朋友小聚'],
+    [(name: '面条', grams: 440), (name: '葱', grams: 40)],
+    [
+      (title: '备面和调料', minutes: 3, needs: _cook),
+      (title: '煮面、拌面', minutes: 9, needs: _wok),
+      _wash,
+    ],
+  ),
+  Dish(
+    'fish',
+    '清蒸鲈鱼',
+    '主菜',
+    42,
+    ['正式招待', '清淡', '鱼'],
+    [(name: '鲈鱼', grams: 650), (name: '姜', grams: 25), (name: '葱', grams: 30)],
+    [
+      (title: '处理鲈鱼和配料', minutes: 9, needs: _cook),
+      (title: '上锅准备', minutes: 3, needs: _steam),
+      (title: '蒸锅占用', minutes: 12, needs: ['burner', 'steamer']),
+      (title: '取出、装盘', minutes: 3, needs: _steam),
+    ],
+  ),
+  Dish(
+    'chicken',
+    '香菇焖鸡',
+    '主菜',
+    29,
+    ['正式招待', '家常', '鸡肉'],
+    [
+      (name: '鸡腿肉', grams: 480),
+      (name: '香菇', grams: 180),
+      (name: '姜', grams: 15),
+    ],
+    _stew,
+  ),
+  Dish(
+    'ribs',
+    '糖醋排骨',
+    '主菜',
+    36,
+    ['正式招待', '酸甜'],
+    [(name: '排骨', grams: 500), (name: '姜', grams: 15)],
+    _stew,
+  ),
+  Dish(
+    'beef',
+    '青椒炒牛肉',
+    '主菜',
+    38,
+    ['朋友小聚', '下饭', '辣'],
+    [
+      (name: '牛肉', grams: 350),
+      (name: '青椒', grams: 180),
+      (name: '蒜', grams: 20),
+    ],
+    _plainWok,
+  ),
+  Dish(
+    'egg',
+    '番茄炒蛋',
+    '热菜',
+    12,
+    ['家常', '酸甜'],
+    [(name: '鸡蛋', grams: 240), (name: '番茄', grams: 420)],
+    _plainWok,
+  ),
+  Dish(
+    'tofu',
+    '家常豆腐',
+    '热菜',
+    11,
+    ['家常', '植物蛋白'],
+    [(name: '豆腐', grams: 360), (name: '香菇', grams: 80), (name: '蒜', grams: 15)],
+    _plainWok,
+  ),
+  Dish(
+    'greens',
+    '蒜蓉生菜',
+    '蔬菜',
+    9,
+    ['家常', '正式招待', '清淡'],
+    [(name: '生菜', grams: 380), (name: '蒜', grams: 25)],
+    _plainWok,
+  ),
+  Dish(
+    'broccoli',
+    '清炒西兰花',
+    '蔬菜',
+    11,
+    ['正式招待', '清淡'],
+    [(name: '西兰花', grams: 380), (name: '姜', grams: 10)],
+    _plainWok,
+  ),
+  Dish('corn', '蒸玉米', '蔬菜', 10, ['家常', '清淡'], [(name: '玉米', grams: 480)], [
+    (title: '切段、入蒸锅', minutes: 5, needs: _steam),
+    (title: '蒸锅占用', minutes: 15, needs: ['burner', 'steamer']),
+    (title: '取出装盘', minutes: 2, needs: _steam),
+  ]),
+  Dish(
+    'cucumber',
+    '拍黄瓜',
+    '凉菜',
+    8,
+    ['朋友小聚', '下酒', '清淡'],
+    [(name: '黄瓜', grams: 400), (name: '蒜', grams: 15)],
+    [_cold],
+  ),
+  Dish('peanut', '盐水花生', '凉菜', 10, ['朋友小聚', '下酒'], [(name: '花生', grams: 320)], [
+    (title: '清洗、准备', minutes: 3, needs: _cook),
+    (title: '煮制、沥干', minutes: 13, needs: _wok),
+    _wash,
+  ]),
+  Dish(
+    'cold_tofu',
+    '小葱拌豆腐',
+    '凉菜',
+    9,
+    ['朋友小聚', '下酒', '清淡'],
+    [(name: '豆腐', grams: 360), (name: '葱', grams: 35)],
+    [_cold],
+  ),
+  Dish(
+    'shrimp',
+    '蒜香虾',
+    '主菜',
+    35,
+    ['朋友小聚', '正式招待'],
+    [(name: '虾', grams: 440), (name: '蒜', grams: 45)],
+    _plainWok,
+  ),
+  Dish(
+    'soup',
+    '番茄鸡蛋汤',
+    '汤',
+    13,
+    ['正式招待', '家常', '清淡'],
+    [(name: '番茄', grams: 260), (name: '鸡蛋', grams: 120)],
+    [_prep, (title: '煮汤、盛出', minutes: 9, needs: _wok), _wash],
+  ),
+];
+
+class MealBrief {
+  MealBrief({
+    required this.scene,
+    required this.people,
+    required this.count,
+    required this.budgetCents,
+    required this.serveAt,
+    required this.request,
+    required this.avoid,
+    required this.cooks,
+    required this.burners,
+    required this.hasWok,
+    required this.hasSteamer,
+    required this.hasRiceCooker,
+  });
+
+  final String scene;
+  final int people;
+  final int count;
+  final int budgetCents;
+  final DateTime serveAt;
+  final String request;
+  final String avoid;
+  final int cooks;
+  final int burners;
+  final bool hasWok;
+  final bool hasSteamer;
+  final bool hasRiceCooker;
+
+  late final resources = <String, List<String>>{
+    'cook': [for (var i = 1; i <= cooks; i++) '备餐人 $i'],
+    'burner': [for (var i = 1; i <= burners; i++) '灶口 $i'],
+    'wok': [if (hasWok) '炒锅'],
+    'steamer': [if (hasSteamer) '蒸锅'],
+    'rice_cooker': [if (hasRiceCooker) '电饭锅'],
+  };
+
+  late final excluded = <String>{
+    ...avoid.split(RegExp(r'[、，,；;\s]+')).where((term) => term.isNotEmpty),
+    for (final term in {'葱', '姜', '蒜', '花生', '鸡蛋', '虾', '鱼', '牛肉', '豆腐', '辣'})
+      if (RegExp('(不吃|不放|不要|不能吃|忌)$term|$term(过敏|不能吃)')
+          .hasMatch(request.replaceAll(' ', '')))
+        term,
+  };
+
+  List<Dish> candidates() => dishes.where((dish) {
+    if (dish.steps.any(
+      (step) => step.needs.any((need) => resources[need]!.isEmpty),
+    )) {
+      return false;
+    }
+    if (dish.costCents(people) > budgetCents) return false;
+    return !excluded.any(
+      (term) =>
+          dish.name.contains(term) ||
+          dish.tags.contains(term) ||
+          dish.ingredients.any((food) => food.name.contains(term)),
+    );
+  }).toList();
+
+  Map<String, Object> toJson() => {
+    'occasion': scene,
+    'people': people,
+    'dish_count': count,
+    'budget_cents': budgetCents,
+    'serve_at': serveAt.toIso8601String(),
+    'request_text': request,
+    'excluded': excluded.toList(),
+    'resources': resources,
+  };
+}
+
+class MealProblem implements Exception {
+  const MealProblem(this.message);
+  final String message;
+}
+
+List<Dish> chooseMenu(
+  MealBrief brief,
+  List<Dish> candidates, {
+  List<String>? ranking,
+}) {
+  if (candidates.length < brief.count) {
+    throw MealProblem('现有厨具、预算和忌口下只有 ${candidates.length} 道候选。可以减少菜数或补充厨具。');
+  }
+  final ranks = {
+    for (final (index, id) in (ranking ?? <String>[]).indexed) id: index,
+  };
+  final bonuses = {
+    for (final dish in candidates)
+      dish.id:
+          (ranks.isEmpty ? 0 : math.max(0, 36 - (ranks[dish.id] ?? 36) * 2)) +
+          (dish.tags.contains(brief.scene) ? 12 : 0) +
+          (brief.request.contains(dish.name) ? 32 : 0) +
+          (brief.request.contains('清淡') && dish.tags.contains('清淡') ? 8 : 0) +
+          (brief.request.contains('下酒') && dish.tags.contains('下酒') ? 10 : 0),
+  };
+  var bestScore = -1000000;
+  List<Dish>? best;
+  final selected = <Dish>[];
+
+  void search(int next, int cost, int points) {
+    if (selected.length == brief.count) {
+      final kinds = selected.map((dish) => dish.kind).toSet();
+      final score =
+          points +
+          kinds.length * 8 -
+          math.max(0, selected.where((dish) => dish.kind == '主食').length - 1) *
+              26 +
+          (kinds.contains('主食') ? 9 : 0) +
+          (kinds.contains('蔬菜') ? 9 : 0) +
+          (brief.scene == '正式招待' && selected.any((dish) => dish.id == 'fish')
+              ? 12
+              : 0);
+      if (score > bestScore) {
+        best = List.of(selected);
+        bestScore = score;
+      }
+      return;
+    }
+    final lastIndex = candidates.length - (brief.count - selected.length);
+    for (var i = next; i <= lastIndex; i++) {
+      final dish = candidates[i];
+      final nextCost = cost + dish.costCents(brief.people);
+      if (nextCost > brief.budgetCents) continue;
+      selected.add(dish);
+      search(i + 1, nextCost, points + bonuses[dish.id]!);
+      selected.removeLast();
+    }
+  }
+
+  search(0, 0, 0);
+  final menu = best;
+  if (menu == null) {
+    throw const MealProblem('当前预算不足以搭配这么多道菜，请减少菜数或提高预算。');
+  }
+  const order = ['凉菜', '主菜', '热菜', '蔬菜', '汤', '主食'];
+  menu.sort((a, b) => order.indexOf(a.kind).compareTo(order.indexOf(b.kind)));
+  return menu;
+}
+
+class ScheduledStep {
+  const ScheduledStep({
+    required this.id,
+    required this.dish,
+    required this.title,
+    required this.start,
+    required this.minutes,
+    required this.resources,
+    required this.dependencies,
+  });
+
+  final String id;
+  final String dish;
+  final String title;
+  final int start;
+  final int minutes;
+  final List<String> resources;
+  final Set<String> dependencies;
+  int get end => start + minutes;
+}
+
+List<ScheduledStep> scheduleMeal(MealBrief brief, List<Dish> menu) {
+  // Active tasks get a person. Passive steaming and rice cooking do not.
+  // Start the staple first so its waiting period can overlap other dishes.
+  final ordered = [
+    ...menu.where((d) => d.id == 'rice'),
+    ...menu.where((d) => d.id != 'rice'),
+  ];
+  final waiting =
+      <({String id, String dish, RecipeStep step, String? previous})>[
+        for (final dish in ordered)
+          for (final (i, step) in dish.steps.indexed)
+            (
+              id: '${dish.id}-$i',
+              dish: dish.name,
+              step: step,
+              previous: i == 0 ? null : '${dish.id}-${i - 1}',
+            ),
+      ];
+  final busyUntil = <String, int>{};
+  final lastOnLane = <String, String>{};
+  final done = <String, ScheduledStep>{};
+  while (waiting.isNotEmpty) {
+    var bestIndex = -1;
+    ScheduledStep? best;
+    for (final (index, task) in waiting.indexed) {
+      final prior = done[task.previous];
+      if (task.previous != null && prior == null) continue;
+      var start = prior?.end ?? 0;
+      final lanes = <String>[];
+      final dependencies = <String>{if (prior != null) prior.id};
+      for (final type in task.step.needs) {
+        final available = brief.resources[type]!;
+        final lane = available.reduce(
+          (a, b) => (busyUntil[a] ?? 0) <= (busyUntil[b] ?? 0) ? a : b,
+        );
+        lanes.add(lane);
+        start = math.max(start, busyUntil[lane] ?? 0);
+        final earlier = lastOnLane[lane];
+        if (earlier != null) dependencies.add(earlier);
+      }
+      if (best == null || start < best.start) {
+        bestIndex = index;
+        best = ScheduledStep(
+          id: task.id,
+          dish: task.dish,
+          title: task.step.title,
+          start: start,
+          minutes: task.step.minutes,
+          resources: lanes,
+          dependencies: dependencies,
+        );
+      }
+    }
+    if (best == null) throw StateError('Could not find an available task');
+    done[best.id] = best;
+    waiting.removeAt(bestIndex);
+    for (final lane in best.resources) {
+      busyUntil[lane] = best.end;
+      lastOnLane[lane] = best.id;
+    }
+  }
+  return done.values.toList();
+}
+
+Map<String, ({int start, int end})> forecastSteps(
+  List<ScheduledStep> steps,
+  Map<String, int> delays,
+) {
+  final windows = <String, ({int start, int end})>{};
+  for (final step in steps) {
+    var start = step.start;
+    for (final prior in step.dependencies) {
+      start = math.max(start, windows[prior]!.end);
+    }
+    windows[step.id] = (
+      start: start,
+      end: start + step.minutes + (delays[step.id] ?? 0),
+    );
+  }
+  return windows;
+}
