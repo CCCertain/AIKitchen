@@ -22,6 +22,12 @@ class Dish {
   final List<Ingredient> ingredients;
   final List<RecipeStep> steps;
 
+  String get family => switch (id) {
+    'fish' || 'pan_fish' => 'bass',
+    'broccoli' || 'steamed_broccoli' => 'broccoli',
+    _ => id,
+  };
+
   int costCents(int people) => priceForFour * people * 25;
 }
 
@@ -67,6 +73,19 @@ const dishes = [
       (title: '上锅准备', minutes: 3, needs: _steam),
       (title: '蒸锅占用', minutes: 12, needs: ['burner', 'steamer']),
       (title: '取出、装盘', minutes: 3, needs: _steam),
+    ],
+  ),
+  Dish(
+    'pan_fish',
+    '姜香煎鲈鱼',
+    '主菜',
+    42,
+    ['家常', '正式招待', '鱼'],
+    [(name: '鲈鱼', grams: 650), (name: '姜', grams: 25)],
+    [
+      (title: '处理鲈鱼和姜', minutes: 9, needs: _cook),
+      (title: '煎制、装盘', minutes: 13, needs: _wok),
+      _wash,
     ],
   ),
   Dish(
@@ -140,6 +159,19 @@ const dishes = [
     [(name: '西兰花', grams: 380), (name: '姜', grams: 10)],
     _plainWok,
   ),
+  Dish(
+    'steamed_broccoli',
+    '清蒸西兰花',
+    '蔬菜',
+    11,
+    ['家常', '清淡'],
+    [(name: '西兰花', grams: 380), (name: '姜', grams: 10)],
+    [
+      (title: '清洗、准备蒸锅', minutes: 5, needs: _steam),
+      (title: '蒸锅占用', minutes: 7, needs: ['burner', 'steamer']),
+      (title: '取出、调味装盘', minutes: 2, needs: _steam),
+    ],
+  ),
   Dish('corn', '蒸玉米', '蔬菜', 10, ['家常', '清淡'], [(name: '玉米', grams: 480)], [
     (title: '切段、入蒸锅', minutes: 5, needs: _steam),
     (title: '蒸锅占用', minutes: 15, needs: ['burner', 'steamer']),
@@ -202,6 +234,11 @@ class MealBrief {
     required this.hasWok,
     required this.hasSteamer,
     required this.hasRiceCooker,
+    this.inventory = const {},
+    this.locked = const {},
+    this.favorites = const {},
+    this.goal = '',
+    this.skill = '',
   });
 
   final String scene;
@@ -216,6 +253,13 @@ class MealBrief {
   final bool hasWok;
   final bool hasSteamer;
   final bool hasRiceCooker;
+  final Set<String> inventory;
+  final Set<String> locked;
+  final Set<String> favorites;
+  final String goal;
+  final String skill;
+
+  bool hasFood(String name) => inventory.contains(normalizeFood(name));
 
   late final resources = <String, List<String>>{
     'cook': [for (var i = 1; i <= cooks; i++) '备餐人 $i'],
@@ -227,6 +271,7 @@ class MealBrief {
 
   late final excluded = <String>{
     ...avoid.split(RegExp(r'[、，,；;\s]+')).where((term) => term.isNotEmpty),
+    if (request.contains('不辣')) '辣',
     for (final term in {'葱', '姜', '蒜', '花生', '鸡蛋', '虾', '鱼', '牛肉', '豆腐', '辣'})
       if (RegExp('(不吃|不放|不要|不能吃|忌)$term|$term(过敏|不能吃)')
           .hasMatch(request.replaceAll(' ', '')))
@@ -257,8 +302,27 @@ class MealBrief {
     'request_text': request,
     'excluded': excluded.toList(),
     'resources': resources,
+    'inventory': inventory.toList(),
+    'locked_ids': locked.toList(),
+    'favorites': favorites.toList(),
+    'goal': goal,
+    'skill': skill,
   };
 }
+
+String normalizeFood(String name) => switch (name.trim()) {
+  '西红柿' => '番茄',
+  '大蒜' => '蒜',
+  '大葱' || '小葱' || '香葱' => '葱',
+  '虾仁' => '虾',
+  _ => name.trim(),
+};
+
+Set<String> ingredientNames(String text) => text
+    .split(RegExp(r'[、，,；;\s]+'))
+    .map(normalizeFood)
+    .where((name) => name.isNotEmpty)
+    .toSet();
 
 class MealProblem implements Exception {
   const MealProblem(this.message);
@@ -270,6 +334,24 @@ List<Dish> chooseMenu(
   List<Dish> candidates, {
   List<String>? ranking,
 }) {
+  final missing = brief.locked.difference(
+    candidates.map((dish) => dish.id).toSet(),
+  );
+  if (missing.isNotEmpty) {
+    final names = dishes
+        .where((dish) => missing.contains(dish.id))
+        .map((dish) => dish.name);
+    throw MealProblem('保留的${names.join('、')}与厨具、预算或忌口冲突，请核对条件。');
+  }
+  final reserved = candidates
+      .where((dish) => brief.locked.contains(dish.id))
+      .toList();
+  if (reserved.map((dish) => dish.family).toSet().length < reserved.length) {
+    throw const MealProblem('同一种主料保留了一道菜的两种做法，请选择其中一种。');
+  }
+  if (brief.locked.length > brief.count) {
+    throw const MealProblem('保留菜品数超过计划菜数，请增加菜数或取消部分保留。');
+  }
   if (candidates.length < brief.count) {
     throw MealProblem('现有厨具、预算和忌口下只有 ${candidates.length} 道候选。可以减少菜数或补充厨具。');
   }
@@ -282,6 +364,19 @@ List<Dish> chooseMenu(
           (ranks.isEmpty ? 0 : math.max(0, 36 - (ranks[dish.id] ?? 36) * 2)) +
           (dish.tags.contains(brief.scene) ? 12 : 0) +
           (brief.request.contains(dish.name) ? 32 : 0) +
+          (brief.favorites.contains(dish.id) ? 13 : 0) +
+          (brief.inventory.isEmpty
+              ? 0
+              : dish.ingredients
+                            .where((food) => brief.hasFood(food.name))
+                            .length *
+                        13 -
+                    dish.ingredients
+                            .where((food) => !brief.hasFood(food.name))
+                            .length *
+                        5) +
+          (brief.goal.contains('减脂') && dish.tags.contains('清淡') ? 11 : 0) +
+          (brief.skill == '轻松' && dish.steps.length < 3 ? 6 : 0) +
           (brief.request.contains('清淡') && dish.tags.contains('清淡') ? 8 : 0) +
           (brief.request.contains('下酒') && dish.tags.contains('下酒') ? 10 : 0),
   };
@@ -291,6 +386,9 @@ List<Dish> chooseMenu(
 
   void search(int next, int cost, int points) {
     if (selected.length == brief.count) {
+      if (!selected.map((dish) => dish.id).toSet().containsAll(brief.locked)) {
+        return;
+      }
       final kinds = selected.map((dish) => dish.kind).toSet();
       final score =
           points +
@@ -311,6 +409,7 @@ List<Dish> chooseMenu(
     final lastIndex = candidates.length - (brief.count - selected.length);
     for (var i = next; i <= lastIndex; i++) {
       final dish = candidates[i];
+      if (selected.any((item) => item.family == dish.family)) continue;
       final nextCost = cost + dish.costCents(brief.people);
       if (nextCost > brief.budgetCents) continue;
       selected.add(dish);

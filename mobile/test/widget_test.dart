@@ -1,8 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zhiwei_kitchen/main.dart';
+import 'package:zhiwei_kitchen/kitchen_store.dart';
 
 void main() {
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(kitchenDevice, (call) async {
+          if (call.method == 'read') return '{}';
+          if (call.method == 'write') return true;
+          return null;
+        });
+  });
   testWidgets('Local menu opens a schedule for eight dishes on a phone', (
     tester,
   ) async {
