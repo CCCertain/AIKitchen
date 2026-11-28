@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show compute;
@@ -8,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'cooking_session.dart';
 import 'kitchen_notes.dart';
 import 'kitchen_store.dart';
+import 'model_connection.dart';
 import 'meal_planner.dart';
 import 'menu_adjustments.dart';
 import 'serving_plan.dart';
@@ -19,10 +18,6 @@ const _ink = Color(0xFF30291F);
 const _red = Color(0xFF913E2C);
 const _leaf = Color(0xFF46604D);
 const _light = Color(0xFFFFFCF6);
-const _modelUrl = String.fromEnvironment(
-  'KITCHEN_API_URL',
-  defaultValue: 'http://127.0.0.1:8765',
-);
 
 void main() => runApp(const MyApp());
 
@@ -296,6 +291,16 @@ class _MealRequestPageState extends State<MealRequestPage> {
         style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.4),
       ),
       actions: [
+        IconButton(
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => const ModelConnectionPage(),
+            ),
+          ),
+          icon: const Icon(Icons.cloud_outlined),
+          tooltip: '联网推荐设置',
+        ),
         IconButton(
           onPressed: _openNotes,
           icon: const Icon(Icons.person_outline),
@@ -606,70 +611,43 @@ Future<ModelMenu> _proposeWithModel(
   MealBrief brief,
   List<Dish> candidates,
 ) async {
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
-  try {
-    final request = await client.postUrl(
-      Uri.parse('$_modelUrl/demo/menu/propose'),
-    );
-    request.headers.contentType = ContentType.json;
-    final payload = utf8.encode(
-      jsonEncode({
-        'meal': {
-          ...brief.toJson(includeDishCount: false),
-          'available_minutes': brief.serveAt
-              .difference(DateTime.now())
-              .inMinutes,
-        },
-        'candidates': [
-          for (final dish in candidates)
-            {
-              'id': dish.id,
-              'name': dish.name,
-              'kind': dish.kind,
-              'family': dish.family,
-              'estimated_minutes': dish.steps.fold(
-                0,
-                (sum, step) => sum + step.minutes,
-              ),
-              'tags': dish.tags,
-              'ingredient_names': dish.ingredients
-                  .map((food) => food.name)
-                  .toList(),
-              'total_cents': dish.costCents(brief.people),
-            },
-        ],
-      }),
-    );
-    request.contentLength = payload.length;
-    request.add(payload);
-    final response = await request.close().timeout(const Duration(seconds: 32));
-    final data = jsonDecode(
-      await utf8.decoder
-          .bind(response)
-          .join()
-          .timeout(const Duration(seconds: 6)),
-    );
-    if (data is! Map) throw const MealProblem('没有收到模型的有效结果。');
-    if (response.statusCode != 200) {
-      throw MealProblem(data['error']?.toString() ?? '模型服务暂时不可用。');
-    }
-    final ids = data['dish_ids'];
-    final reason = data['reason'];
-    if (data['source'] != 'deepseek' ||
-        ids is! List ||
-        !ids.every((id) => id is String) ||
-        reason is! String ||
-        reason.trim().isEmpty) {
-      throw const MealProblem('没有收到模型的有效结果。');
-    }
-    return (ids: ids.cast<String>().toList(), reason: reason);
-  } on MealProblem {
-    rethrow;
-  } on Exception {
-    throw const MealProblem('暂时连不上电脑端智能服务。你可以重试，或先离线试用。');
-  } finally {
-    client.close(force: true);
+  final data = await ModelConnection.current.request(
+    '/demo/menu/propose',
+    body: {
+      'meal': {
+        ...brief.toJson(includeDishCount: false),
+        'available_minutes': brief.serveAt.difference(DateTime.now()).inMinutes,
+      },
+      'candidates': [
+        for (final dish in candidates)
+          {
+            'id': dish.id,
+            'name': dish.name,
+            'kind': dish.kind,
+            'family': dish.family,
+            'estimated_minutes': dish.steps.fold(
+              0,
+              (sum, step) => sum + step.minutes,
+            ),
+            'tags': dish.tags,
+            'ingredient_names': dish.ingredients
+                .map((food) => food.name)
+                .toList(),
+            'total_cents': dish.costCents(brief.people),
+          },
+      ],
+    },
+  );
+  final ids = data['dish_ids'];
+  final reason = data['reason'];
+  if (data['source'] != 'deepseek' ||
+      ids is! List ||
+      !ids.every((id) => id is String) ||
+      reason is! String ||
+      reason.trim().isEmpty) {
+    throw const MealProblem('没有收到模型的有效结果。');
   }
+  return (ids: ids.cast<String>().toList(), reason: reason);
 }
 
 class _MenuPage extends StatefulWidget {

@@ -14,7 +14,15 @@ py -3 server/demo/demo_server.py
 adb reverse tcp:8765 tcp:8765
 ```
 
-打开手机端，描述需求后选择“推荐菜单”才请求模型。“离线试用”会用本机规则演示推荐流程。部署到有认证和 HTTPS 的正式服务后，可以在编译时通过 `--dart-define=KITCHEN_API_URL=https://服务地址` 指定服务地址。
+打开手机端，描述需求后选择“推荐菜单”才请求模型。“离线试用”会用本机规则演示推荐流程。
+
+## 联网试用
+
+根目录 `render.yaml` 定义一个 Render HTTPS Web Service。使用仓库创建 Blueprint，在服务端录入 `DEEPSEEK_API_KEY` 与 `KITCHEN_ACCESS_TOKEN`，后者应是 32 到 128 位的随机字母、数字、下划线或短横线。后端按托管平台提供的 `PORT` 监听。生成口令可用 `python -c "import secrets; print(secrets.token_urlsafe(32))"`，只在服务端和自己的 App 配置中使用，避免把它存入源码或发到群聊。
+
+打开手机首页右上角“联网推荐设置”，填入部署后的 HTTPS 根地址与推荐访问口令，点“测试并保存”。连接测试使用 `GET /demo/connection`，验证口令和配置状态，不调用付费模型。推荐请求只向该地址发送口令。空配置时使用默认 USB 联调地址。
+
+公开监听时要求口令，推荐端点接受 `Authorization: Bearer <推荐访问口令>`，并最多允许每个服务进程每小时发起 30 次请求。进程重启会重置这一计数。模型密钥只读取服务端环境变量。`GET /demo/health` 用于部署平台探活。
 
 ### `POST /demo/menu/propose`
 

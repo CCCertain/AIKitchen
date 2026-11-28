@@ -1,11 +1,15 @@
-"""Loopback menu recommendation adapter for the mobile demo. No runtime dependencies."""
+"""Menu recommendation adapter for local and hosted demos. No third-party runtime dependencies."""
 
 import argparse
+from collections import deque
+from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
 from pathlib import Path
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
+from time import monotonic
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -14,6 +18,27 @@ DEFAULT_MODEL = "deepseek-flash"
 MODEL_URL = "https://api.deepseek.com/chat/completions"
 ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
 MODEL_SLOTS = BoundedSemaphore(2)
+CLOUD_REQUESTS_PER_HOUR = 30
+CLOUD_HOUR = 3600
+
+
+class MenuServer(ThreadingHTTPServer):
+    def __init__(self, address, handler, access_token=""):
+        super().__init__(address, handler)
+        self.access_token = access_token
+        self.cloud_requests = deque()
+        self.cloud_lock = Lock()
+
+    def allow_model_request(self):
+        if not self.access_token:
+            return
+        with self.cloud_lock:
+            now = monotonic()
+            while self.cloud_requests and self.cloud_requests[0] <= now - CLOUD_HOUR:
+                self.cloud_requests.popleft()
+            if len(self.cloud_requests) >= CLOUD_REQUESTS_PER_HOUR:
+                raise ServiceError(429, "联网推荐已达到每小时用量，请稍后再试。")
+            self.cloud_requests.append(now)
 
 
 def configuration():
@@ -177,7 +202,23 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def verify_access(self):
+        expected = getattr(self.server, "access_token", "")
+        sent = self.headers.get("Authorization", "")
+        if expected and not compare_digest(sent.encode("utf-8"), f"Bearer {expected}".encode("ascii")):
+            raise ServiceError(401, "推荐访问口令不正确，请检查联网设置。")
+
     def do_GET(self):
+        if self.path == "/demo/connection":
+            try:
+                self.verify_access()
+                key, _ = configuration()
+                if not key:
+                    raise ServiceError(503, "推荐服务还未配置模型密钥。")
+                self.send_json(200, {"status": "ok"})
+            except ServiceError as error:
+                self.send_json(error.status, {"error": str(error)})
+            return
         if self.path != "/demo/health":
             self.send_json(404, {"error": "接口不存在。"})
             return
@@ -189,12 +230,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "接口不存在。"})
             return
         try:
+            self.verify_access()
             length = int(self.headers.get("Content-Length", 0))
             if not 1 <= length <= 24000:
                 raise ServiceError(413, "请求大小超限。")
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict):
                 raise ServiceError(400, "请求格式有误。")
+            if getattr(self.server, "access_token", ""):
+                self.server.allow_model_request()
             self.send_json(200, recommend_menu(payload, propose=self.path == "/demo/menu/propose"))
         except ServiceError as error:
             self.send_json(error.status, {"error": str(error)})
@@ -204,8 +248,15 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=os.getenv("PORT", "8765"))
     args = parser.parse_args()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"Kitchen demo API: http://127.0.0.1:{args.port}/demo/health", flush=True)
+    public = args.host != "127.0.0.1"
+    access_token = os.getenv("KITCHEN_ACCESS_TOKEN", "").strip() if public else ""
+    if public and not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", access_token):
+        parser.error("Public hosting requires a valid KITCHEN_ACCESS_TOKEN environment variable.")
+    if public and not os.getenv("DEEPSEEK_API_KEY", "").strip():
+        parser.error("Public hosting requires a DEEPSEEK_API_KEY environment variable.")
+    server = MenuServer((args.host, args.port), Handler, access_token)
+    print(f"Kitchen demo API listening on {args.host}:{args.port}", flush=True)
     server.serve_forever()

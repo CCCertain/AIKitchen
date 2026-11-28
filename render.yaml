@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: zhiwei-kitchen-api
+    runtime: python
+    plan: free
+    buildCommand: python -m compileall -q server/demo
+    startCommand: python server/demo/demo_server.py --host 0.0.0.0
+    healthCheckPath: /demo/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: KITCHEN_ACCESS_TOKEN
+        sync: false
