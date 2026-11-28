@@ -7,10 +7,13 @@ MealBrief brief(
   String avoid = '',
   String request = '',
   bool steamer = true,
+  int count = 8,
+  List<CookedDish> history = const [],
 }) => MealBrief(
   scene: scene,
   people: 4,
-  count: 8,
+  count: count,
+  cookingHistory: history,
   budgetCents: budget,
   serveAt: DateTime(2026, 12, 1, 19),
   request: request,
@@ -97,4 +100,52 @@ void main() {
       greaterThan(original[steps.last.id]!.end),
     );
   });
+
+  test('Cooking history is used only for undecided requests', () {
+    final completed = <Map<String, dynamic>>[
+      {
+        'dish_ids': ['ribs', 'ribs', 'old_recipe'],
+        'note': 'my private note',
+      },
+      {
+        'dish_ids': ['ribs', 'egg'],
+      },
+    ];
+    expect(cookingHistoryFor('就做番茄炒蛋，怎么做？', completed), isEmpty);
+    expect(cookingHistoryFor('不放葱，做清淡的两人晚饭', completed), isEmpty);
+    expect(cookingHistoryFor('我不知道吃什么', const []), isEmpty);
+    final familiar = cookingHistoryFor('今晚吃啥，要求不辣', completed);
+    expect(familiar.map((value) => (value.dish.id, value.meals)), [
+      ('ribs', 2),
+      ('egg', 1),
+    ]);
+    expect(brief('家常').toJson().containsKey('cooking_history'), isFalse);
+    final payload = brief('家常', history: familiar).toJson()['cooking_history'];
+    expect(payload.toString(), contains('糖醋排骨'));
+    expect(payload.toString(), isNot(contains('my private note')));
+  });
+
+  test(
+    'An undecided offline menu pairs a familiar main with a different course',
+    () {
+      final history = cookingHistoryFor('我没想好晚饭做什么', [
+        {
+          'dish_ids': ['ribs'],
+        },
+        {
+          'dish_ids': ['ribs'],
+        },
+      ]);
+      final request = brief('家常', count: 2, history: history);
+      final options = request
+          .candidates()
+          .where(
+            (dish) => {'ribs', 'rice', 'pan_fish', 'greens'}.contains(dish.id),
+          )
+          .toList();
+      final selected = chooseMenu(request, options);
+      expect(selected.map((dish) => dish.id), contains('ribs'));
+      expect(selected.map((dish) => dish.kind).toSet(), hasLength(2));
+    },
+  );
 }

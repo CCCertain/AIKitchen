@@ -30,6 +30,8 @@ Future<void> openCooking(
   BuildContext context, {
   MealBrief? brief,
   List<Dish>? menu,
+  Set<String> prepared = const {},
+  int? preparedAt,
 }) async {
   await kitchen.load();
   final saved = kitchen.object('active_meal');
@@ -43,6 +45,7 @@ Future<void> openCooking(
   }
   if (brief == null || menu == null) return;
   final id = newKitchenId();
+  final confirmedAt = preparedAt ?? DateTime.now().millisecondsSinceEpoch;
   final data = <String, dynamic>{
     'id': id,
     'scene': brief.scene,
@@ -57,7 +60,17 @@ Future<void> openCooking(
     'steamer': brief.hasSteamer,
     'rice_cooker': brief.hasRiceCooker,
     'dish_ids': menu.map((dish) => dish.id).toList(),
-    'facts': <String, dynamic>{},
+    'facts': <String, dynamic>{
+      for (final task in mealTasks(menu))
+        if (task.advancePrep && prepared.contains(task.id))
+          task.id: {
+            'status': 'done',
+            'start': confirmedAt,
+            'end': confirmedAt,
+            'lanes': <String>[],
+            'prepared': true,
+          },
+    },
     'created': DateTime.now().millisecondsSinceEpoch,
     'events': <Map<String, Object>>[],
   };
@@ -69,16 +82,16 @@ Future<void> openCooking(
   );
 }
 
-typedef ActualWindow = ({int start, int end, List<String> lanes});
-
-Map<String, ActualWindow> remainingWindows(
+MealSchedule remainingMeal(
   List<DishTask> tasks,
   Map<String, List<String>> resources,
   Map<String, dynamic> facts,
   int now,
+  int target,
 ) {
-  final result = <String, ActualWindow>{};
-  final blockedUntil = <String, int>{};
+  final done = <String, ActualWindow>{};
+  final active = <String, ActualWindow>{};
+  final cancelled = <String>{};
   for (final task in tasks) {
     final fact = facts[task.id] as Map?;
     if (fact == null) continue;
@@ -90,49 +103,24 @@ Map<String, ActualWindow> remainingWindows(
       'paused' => now + (fact['remaining'] as int),
       _ => math.max(fact['deadline'] as int, now + 15000),
     };
-    result[task.id] = (start: start, end: end, lanes: lanes);
+    final slot = (start: start, end: end, lanes: lanes);
     if (status == 'running' || status == 'paused') {
-      for (final lane in lanes) {
-        blockedUntil[lane] = math.max(blockedUntil[lane] ?? now, end);
-      }
+      active[task.id] = slot;
+    } else {
+      done[task.id] = slot;
+      if (status == 'cancelled') cancelled.add(task.id);
     }
   }
-  final pending = tasks.where((task) => !result.containsKey(task.id)).toList();
-  while (pending.isNotEmpty) {
-    DishTask? chosen;
-    ActualWindow? next;
-    for (final task in pending) {
-      final before = result[task.previous];
-      if (task.previous != null && before == null) continue;
-      var start = math.max(before?.end ?? now, now);
-      final lanes = <String>[];
-      for (final kind in task.recipe.needs) {
-        final lane = resources[kind]!.reduce(
-          (a, b) =>
-              (blockedUntil[a] ?? now) <= (blockedUntil[b] ?? now) ? a : b,
-        );
-        start = math.max(start, blockedUntil[lane] ?? now);
-        lanes.add(lane);
-      }
-      if (next == null || start < next.start) {
-        next = (
-          start: start,
-          end: start + task.recipe.minutes * _minute,
-          lanes: lanes,
-        );
-        chosen = task;
-      }
-    }
-    if (chosen == null || next == null) {
-      throw StateError('Invalid cooking task order');
-    }
-    result[chosen.id] = next;
-    pending.remove(chosen);
-    for (final lane in next.lanes) {
-      blockedUntil[lane] = next.end;
-    }
-  }
-  return result;
+  return scheduleForServing(
+    tasks,
+    resources,
+    now,
+    target,
+    done: done,
+    active: active,
+    cancelled: cancelled,
+    thorough: false,
+  );
 }
 
 class CookingPage extends StatefulWidget {
@@ -400,7 +388,9 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     if (_saving) return;
     setState(() => _saving = true);
     final id = _data['id'] as String;
-    final dates = _facts.values.cast<Map>();
+    final dates = _facts.values.cast<Map>().where(
+      (fact) => fact['prepared'] != true,
+    );
     final used = dates.isEmpty
         ? 0
         : ((dates.map((f) => f['end'] as int).reduce(math.max) -
@@ -447,11 +437,10 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     final tasks = mealTasks(menu);
     final now = DateTime.now().millisecondsSinceEpoch;
     final brief = _brief;
-    final remaining = remainingWindows(tasks, brief.resources, _facts, now);
-    final actualEnd = remaining.values.fold(
-      now,
-      (end, step) => math.max(end, step.end),
-    );
+    final target = brief.serveAt.millisecondsSinceEpoch;
+    final forecast = remainingMeal(tasks, brief.resources, _facts, now, target);
+    final remaining = forecast.windows;
+    final actualEnd = forecast.ready;
     final allFinished = tasks.every(
       (task) => ['done', 'cancelled'].contains(_facts[task.id]?['status']),
     );
@@ -489,6 +478,9 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
           Text(
             '目标 ${_time(brief.serveAt.millisecondsSinceEpoch)} · ${brief.cooks} 人下厨 · 食材估算 ¥${(cost / 100).toStringAsFixed(2)}',
           ),
+          if (actualEnd > target)
+            Text('距目标晚 ${((actualEnd - target) / minuteMs).ceil()} 分钟'),
+          for (final issue in forecast.freshness) Text(issue),
           if (_update != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -638,15 +630,17 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                 ],
               ),
             ] else if (status == 'done')
-              const Text('已确认完成')
+              Text(fact?['prepared'] == true ? '已确认提前备好' : '已确认完成')
             else if (status == 'cancelled')
               const Text('已取消')
-            else if (ready)
+            else if (ready) ...[
+              if (slot.start > now + minuteMs)
+                Text('建议 ${_time(slot.start)} 开始，提前操作会重新估算上桌时间。'),
               TextButton(
                 onPressed: _saving ? null : () => _act(task, slot, 'start'),
                 child: const Text('开始计时'),
-              )
-            else
+              ),
+            ] else
               const Text('等待前置步骤或厨具'),
           ],
         ),

@@ -220,6 +220,46 @@ const dishes = [
   ),
 ];
 
+typedef CookedDish = ({Dish dish, int meals});
+
+List<CookedDish> cookingHistoryFor(
+  String request,
+  Iterable<Map<String, dynamic>> completedMeals,
+) {
+  final description = request.replaceAll(RegExp(r'\s+'), '');
+  final needsIdeas = RegExp(
+    r'(?:不知道|不确定|没想好|没决定|想不出|想不到|纠结)[^，。！？；,]{0,12}(?:吃|做|煮)(?:点)?(?:什么|啥|哪道菜|哪些菜)'
+    r'|(?:吃|做)(?:点)?(?:什么|啥)(?:好|呢)?(?=$|[？?。！，,；;])'
+    r'|没主意|菜单灵感|随便推荐(?:几个|几道)?菜',
+  ).hasMatch(description);
+  if (!needsIdeas) return const [];
+  final known = {for (final dish in dishes) dish.id: dish};
+  final counts = <String, int>{};
+  for (final meal in completedMeals.take(10)) {
+    final ids = meal['dish_ids'];
+    if (ids is! List) continue;
+    for (final id in ids.whereType<String>().toSet()) {
+      if (known.containsKey(id)) {
+        counts.update(id, (count) => count + 1, ifAbsent: () => 1);
+      }
+    }
+  }
+  final recentOrder = {
+    for (final (index, id) in counts.keys.indexed) id: index,
+  };
+  final ranked = counts.entries.toList()
+    ..sort((a, b) {
+      final byMeals = b.value.compareTo(a.value);
+      return byMeals == 0
+          ? recentOrder[a.key]!.compareTo(recentOrder[b.key]!)
+          : byMeals;
+    });
+  return [
+    for (final entry in ranked.take(6))
+      (dish: known[entry.key]!, meals: entry.value),
+  ];
+}
+
 class MealBrief {
   MealBrief({
     required this.scene,
@@ -237,6 +277,7 @@ class MealBrief {
     this.inventory = const {},
     this.locked = const {},
     this.favorites = const {},
+    this.cookingHistory = const [],
     this.goal = '',
     this.skill = '',
   });
@@ -256,6 +297,7 @@ class MealBrief {
   final Set<String> inventory;
   final Set<String> locked;
   final Set<String> favorites;
+  final List<CookedDish> cookingHistory;
   final String goal;
   final String skill;
 
@@ -293,10 +335,10 @@ class MealBrief {
     );
   }).toList();
 
-  Map<String, Object> toJson() => {
+  Map<String, Object> toJson({bool includeDishCount = true}) => {
     'occasion': scene,
     'people': people,
-    'dish_count': count,
+    if (includeDishCount) 'dish_count': count,
     'budget_cents': budgetCents,
     'serve_at': serveAt.toIso8601String(),
     'request_text': request,
@@ -305,6 +347,17 @@ class MealBrief {
     'inventory': inventory.toList(),
     'locked_ids': locked.toList(),
     'favorites': favorites.toList(),
+    if (cookingHistory.isNotEmpty)
+      'cooking_history': [
+        for (final entry in cookingHistory)
+          {
+            'id': entry.dish.id,
+            'name': entry.dish.name,
+            'kind': entry.dish.kind,
+            'tags': entry.dish.tags,
+            'meals': entry.meals,
+          },
+      ],
     'goal': goal,
     'skill': skill,
   };
@@ -358,11 +411,16 @@ List<Dish> chooseMenu(
   final ranks = {
     for (final (index, id) in (ranking ?? <String>[]).indexed) id: index,
   };
+  final historyFit = {
+    for (final dish in candidates)
+      dish.id: _historyFit(dish, brief.cookingHistory),
+  };
   final bonuses = {
     for (final dish in candidates)
       dish.id:
           (ranks.isEmpty ? 0 : math.max(0, 36 - (ranks[dish.id] ?? 36) * 2)) +
           (dish.tags.contains(brief.scene) ? 12 : 0) +
+          historyFit[dish.id]! +
           (brief.request.contains(dish.name) ? 32 : 0) +
           (brief.favorites.contains(dish.id) ? 13 : 0) +
           (brief.inventory.isEmpty
@@ -390,8 +448,16 @@ List<Dish> chooseMenu(
         return;
       }
       final kinds = selected.map((dish) => dish.kind).toSet();
+      final familiarKinds = selected
+          .where((dish) => historyFit[dish.id]! >= 8)
+          .map((dish) => dish.kind)
+          .toSet();
+      final complementary = familiarKinds.isEmpty
+          ? 0
+          : kinds.difference(familiarKinds).length * 7;
       final score =
           points +
+          complementary +
           kinds.length * 8 -
           math.max(0, selected.where((dish) => dish.kind == '主食').length - 1) *
               26 +
@@ -426,6 +492,24 @@ List<Dish> chooseMenu(
   const order = ['凉菜', '主菜', '热菜', '蔬菜', '汤', '主食'];
   menu.sort((a, b) => order.indexOf(a.kind).compareTo(order.indexOf(b.kind)));
   return menu;
+}
+
+int _historyFit(Dish dish, List<CookedDish> history) {
+  const occasions = {'家常', '朋友小聚', '正式招待'};
+  var score = 0;
+  for (final entry in history) {
+    final known = entry.dish;
+    if (known.id == dish.id) return 12 + math.min(entry.meals, 3) * 2;
+    if (known.family == dish.family) {
+      score = math.max(score, 11);
+    } else if (known.kind == dish.kind &&
+        dish.tags.any(
+          (tag) => !occasions.contains(tag) && known.tags.contains(tag),
+        )) {
+      score = math.max(score, 8);
+    }
+  }
+  return score;
 }
 
 class ScheduledStep {
