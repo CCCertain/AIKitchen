@@ -15,9 +15,13 @@ const recipeDirections = <String, List<String>>{
   'chicken': ['鸡腿肉切块，香菇切块，分别备好姜和调味。', '翻炒后加香菇和液体焖煮，检查鸡肉熟透再收汁装盘。'],
   'ribs': ['排骨切段，备好姜和酸甜酱汁。', '排骨加汁焖煮，核对熟度后收浓酱汁。'],
   'beef': ['牛肉逆纹切片，青椒切条。', '准备好食材再开火，分批炒制，检查熟度后装盘。'],
-  'egg': ['番茄切块，鸡蛋打散。', '先炒蛋，再炒番茄出汁，合炒至蛋液完全凝固。'],
+  'egg': [
+    '番茄洗净切块，鸡蛋打散。',
+    '炒锅加少量油，倒入蛋液，轻推至凝固成块，盛出。',
+    '用同一口锅炒番茄，炒出汁后倒回鸡蛋，调味翻匀，确认鸡蛋熟透再装盘。',
+  ],
   'tofu': ['豆腐切块，香菇切片。', '炒香配料，加入豆腐和适量液体煮入味，轻轻翻动。'],
-  'greens': ['生菜摘洗沥干，蒜切碎。', '下锅快炒，按菜叶状态调火，趁热装盘。'],
+  'greens': ['生菜逐片洗净，沥干水分。蒜切碎。', '炒锅放少量油，炒香蒜末，再下生菜快速翻炒。', '菜叶变软后调味，翻匀装盘。'],
   'broccoli': ['西兰花分小朵，洗净沥干。', '炒至适口后调味，起锅装盘。'],
   'steamed_broccoli': ['西兰花分朵洗净。', '入蒸锅，蒸到适口后取出调味。'],
   'corn': ['玉米洗净分段，按蒸锅说明加水。', '蒸至适口，取出时小心蒸汽。'],
@@ -28,7 +32,12 @@ const recipeDirections = <String, List<String>>{
   'soup': ['番茄切块，蛋液打散。', '煮出番茄汤底后淋入蛋液，煮至蛋液完全凝固。'],
 };
 
-Future<void> openRecipe(BuildContext context, Dish dish, int people) {
+Future<void> openRecipe(
+  BuildContext context,
+  Dish dish,
+  int people, {
+  void Function(BuildContext)? onPlan,
+}) {
   kitchen.upsert('browsed', {
     'id': dish.id,
     'title': dish.name,
@@ -36,30 +45,69 @@ Future<void> openRecipe(BuildContext context, Dish dish, int people) {
   });
   return Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => _RecipePage(dish: dish, people: people),
+      builder: (_) => _RecipePage(dish: dish, people: people, onPlan: onPlan),
     ),
   );
 }
 
-class _RecipePage extends StatelessWidget {
-  const _RecipePage({required this.dish, required this.people});
+class _RecipePage extends StatefulWidget {
+  const _RecipePage({required this.dish, required this.people, this.onPlan});
   final Dish dish;
   final int people;
+  final void Function(BuildContext)? onPlan;
+
+  @override
+  State<_RecipePage> createState() => _RecipePageState();
+}
+
+class _RecipePageState extends State<_RecipePage> {
+  late var _people = widget.people;
+  Dish get dish => widget.dish;
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(dish.name)),
+    bottomNavigationBar: widget.onPlan == null
+        ? null
+        : SafeArea(
+            minimum: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+            child: FilledButton(
+              onPressed: () => widget.onPlan!(context),
+              child: const Text('查看这道菜的安排'),
+            ),
+          ),
     body: AnimatedBuilder(
       animation: kitchen,
       builder: (context, _) {
         final saved = kitchen.favorites.contains(dish.id);
-        final ml = (kitchen.object('calibration')['ml'] as num?)?.toDouble();
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            Text(
-              '$people 人份 · ${dish.kind}',
-              style: Theme.of(context).textTheme.headlineSmall,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$_people 人份 · ${dish.kind}',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                ),
+                if (widget.onPlan == null) ...[
+                  IconButton(
+                    tooltip: '减少份量',
+                    onPressed: _people > 1
+                        ? () => setState(() => _people--)
+                        : null,
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
+                  IconButton(
+                    tooltip: '增加份量',
+                    onPressed: _people < 16
+                        ? () => setState(() => _people++)
+                        : null,
+                    icon: const Icon(Icons.add_circle_outline),
+                  ),
+                ],
+              ],
             ),
             Align(
               alignment: Alignment.centerLeft,
@@ -80,35 +128,7 @@ class _RecipePage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
-              '食材',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-            ),
-            for (final item in dish.ingredients)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(item.name),
-                trailing: Text('${(item.grams * people / 4).ceil()} 克'),
-              ),
-            const Divider(),
-            const Text(
-              '做法',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-            ),
-            for (final (index, step)
-                in (recipeDirections[dish.id] ?? <String>[]).indexed)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Text('${index + 1}'),
-                title: Text(step),
-              ),
-            if (ml != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  '量具参考：这把勺每平勺约 ${ml.toStringAsFixed(1)} mL，10 mL 液体约 ${(10 / ml).toStringAsFixed(1)} 勺。',
-                ),
-              ),
+            RecipeDetails(dish: dish, people: _people),
             const Text(_safeRead),
             const Text('如有过敏，核对所有食材、调料标签和交叉接触情况。'),
           ],
@@ -116,6 +136,63 @@ class _RecipePage extends StatelessWidget {
       },
     ),
   );
+}
+
+const _liquidSeasonings = {
+  'egg': (name: '食用油', ml: 12),
+  'fish': (name: '蒸鱼豉油', ml: 20),
+  'cucumber': (name: '香醋', ml: 16),
+};
+
+class RecipeDetails extends StatelessWidget {
+  const RecipeDetails({super.key, required this.dish, required this.people});
+
+  final Dish dish;
+  final int people;
+
+  @override
+  Widget build(BuildContext context) {
+    final seasoning = _liquidSeasonings[dish.id];
+    final mlPerSpoon = (kitchen.object('calibration')['ml'] as num?)
+        ?.toDouble();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          '食材',
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+        ),
+        for (final item in dish.ingredients)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(item.name),
+            trailing: Text('${(item.grams * people / 4).ceil()} 克'),
+          ),
+        if (seasoning != null)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('${seasoning.name}（调味参考）'),
+            trailing: Text(
+              mlPerSpoon != null && mlPerSpoon > 0
+                  ? '${(seasoning.ml * people / 4 / mlPerSpoon).toStringAsFixed(1)} 平勺'
+                  : '${(seasoning.ml * people / 4).toStringAsFixed(0)} mL',
+            ),
+          ),
+        const Divider(),
+        const Text(
+          '做法',
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+        ),
+        for (final (index, step)
+            in (recipeDirections[dish.id] ?? <String>[]).indexed)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Text('${index + 1}'),
+            title: Text(step),
+          ),
+      ],
+    );
+  }
 }
 
 Future<String?> editText(
@@ -371,7 +448,7 @@ class _KitchenNotesPageState extends State<KitchenNotesPage> {
           const SizedBox(height: 18),
           if (_section == '偏好') ...[
             const Text('下次搭配时会参考你确认的口味。'),
-            for (final name in ['咸淡', '辣度', '难度', '饮食目标'])
+            for (final name in ['咸淡', '辣度', '难度', '饮食目标', '忌口', '自定义口味'])
               ListTile(
                 title: Text(name),
                 subtitle: Text(

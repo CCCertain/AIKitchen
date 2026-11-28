@@ -58,6 +58,24 @@ class MainActivity : FlutterActivity() {
                 val folder = File(filesDir, "meal_photos").canonicalFile
                 result.success(original.parentFile == folder && (!original.exists() || original.delete()))
             }
+            "sharePost" -> {
+                val text = call.argument<String>("text") ?: error("Missing share text")
+                val photo = call.argument<String>("path")?.let { File(it).canonicalFile }
+                val folder = File(filesDir, "meal_photos").canonicalFile
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                    if (photo != null && photo.parentFile == folder && photo.isFile) {
+                        val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.mealphotos", photo)
+                        type = contentResolver.getType(uri) ?: "image/*"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = android.content.ClipData.newUri(contentResolver, "餐桌照片", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+                startActivity(Intent.createChooser(send, "分享做饭动态"))
+                result.success(null)
+            }
             "notificationPermission" -> {
                 if (Build.VERSION.SDK_INT >= 33 &&
                     checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

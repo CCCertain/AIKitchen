@@ -220,6 +220,106 @@ const dishes = [
   ),
 ];
 
+typedef RecipeRequest = ({
+  List<Dish> dishes,
+  bool single,
+  bool exact,
+  bool unavailable,
+});
+
+RecipeRequest recipeRequest(String request) {
+  final text = request.replaceAll(RegExp(r'\s+'), '');
+  const aliases = {
+    'egg': ['西红柿炒鸡蛋', '西红柿炒蛋', '番茄炒鸡蛋'],
+    'greens': ['清炒青菜', '清炒生菜', '炒青菜'],
+    'soup': ['西红柿鸡蛋汤', '番茄蛋汤'],
+    'fish': ['蒸鲈鱼'],
+    'pan_fish': ['煎鲈鱼'],
+    'broccoli': ['炒西兰花'],
+    'steamed_broccoli': ['蒸西兰花'],
+  };
+  final hits = <({Dish dish, int start, int end})>[];
+  for (final dish in dishes) {
+    for (final phrase in [dish.name, ...?aliases[dish.id]]) {
+      for (final match in RegExp(RegExp.escape(phrase)).allMatches(text)) {
+        final prefix = text
+            .substring(0, match.start)
+            .split(RegExp(r'[，,。；;、]'))
+            .last;
+        if (RegExp(r'(?:不想|不要|不吃|别做|已有|已经有|家里有|有剩)(?:吃|做)?$')
+            .hasMatch(prefix)) {
+          continue;
+        }
+        hits.add((dish: dish, start: match.start, end: match.end));
+      }
+    }
+  }
+  hits.sort(
+    (a, b) => a.start == b.start
+        ? b.end.compareTo(a.end)
+        : a.start.compareTo(b.start),
+  );
+  final named = <Dish>[];
+  var end = -1;
+  for (final hit in hits) {
+    if (hit.start < end) continue;
+    end = hit.end;
+    if (!named.contains(hit.dish)) named.add(hit.dish);
+  }
+  final instructions = RegExp(r'怎么(?:做|炒|煮|蒸|烧|煎)|做法|求菜谱|怎么下锅').hasMatch(text);
+  final countMatch = RegExp(r'([二两三四五六七八九十2-9])道').firstMatch(text);
+  final countText = countMatch?.group(1) ?? '';
+  const chineseCounts = {
+    '二': 2,
+    '两': 2,
+    '三': 3,
+    '四': 4,
+    '五': 5,
+    '六': 6,
+    '七': 7,
+    '八': 8,
+    '九': 9,
+    '十': 10,
+  };
+  final requestedCount = int.tryParse(countText) ?? chineseCounts[countText];
+  final wantsMore = RegExp(r'搭配|配什么|再推荐|还推荐|其他菜|其它菜').hasMatch(text);
+  final addsDishes =
+      requestedCount != null ||
+      wantsMore ||
+      RegExp(r'一桌|整桌|多道|几道').hasMatch(text);
+  final asksForOne = RegExp(r'一道菜|1道菜|单道菜|(?:只|就|想|要|推荐|安排)做?[一1]道')
+      .hasMatch(text);
+  final cooking = RegExp(r'想(?:做|吃|学做)|要做|只做|就做|准备做|打算做|(?:^|[，,。；;：:])做')
+      .hasMatch(text);
+  final justNames =
+      hits.isNotEmpty &&
+      hits.first.start == 0 &&
+      RegExp(r'^[？?。！!]?$').hasMatch(text.substring(end));
+  final exact =
+      named.isNotEmpty &&
+      (instructions || cooking || justNames) &&
+      (!addsDishes ||
+          (!wantsMore && named.length > 1 && requestedCount == named.length));
+  final single =
+      !addsDishes &&
+      named.length < 2 &&
+      (asksForOne || (exact && named.length == 1));
+  final unavailable =
+      named.isEmpty &&
+      instructions &&
+      RegExp(
+        r'^(?:我想(?:学)?做|我想吃|教我做)?[\p{Script=Han}]{2,12}(?:怎么做|怎么炒|怎么煮|怎么蒸|怎么烧|怎么煎|的做法)[？?。！]?$',
+        unicode: true,
+      ).hasMatch(text) &&
+      !RegExp(r'这顿|这一餐|晚饭|午饭|早餐|一桌|几道|一道|1道|单道').hasMatch(text);
+  return (
+    dishes: named,
+    single: single,
+    exact: exact,
+    unavailable: unavailable,
+  );
+}
+
 typedef CookedDish = ({Dish dish, int meals});
 
 List<CookedDish> cookingHistoryFor(
@@ -327,13 +427,15 @@ class MealBrief {
       return false;
     }
     if (dish.costCents(people) > budgetCents) return false;
-    return !excluded.any(
-      (term) =>
-          dish.name.contains(term) ||
-          dish.tags.contains(term) ||
-          dish.ingredients.any((food) => food.name.contains(term)),
-    );
+    return allowsIngredients(dish);
   }).toList();
+
+  bool allowsIngredients(Dish dish) => !excluded.any(
+    (term) =>
+        dish.name.contains(term) ||
+        dish.tags.contains(term) ||
+        dish.ingredients.any((food) => food.name.contains(term)),
+  );
 
   Map<String, Object> toJson({bool includeDishCount = true}) => {
     'occasion': scene,
