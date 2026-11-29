@@ -2,41 +2,24 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'kitchen_editing.dart';
+
 import 'kitchen_store.dart';
 import 'meal_planner.dart';
+import 'recipe_cover.dart';
+import 'recipe_cooking.dart';
+import 'recipe_cooking_steps.dart';
+import 'recipe_guides.dart';
+import 'recipe_step_visual.dart';
+import 'taste_insights.dart';
 
 const _safeRead = '用量和计时供备餐参考，实际熟度需检查。';
-
-const recipeDirections = <String, List<String>>{
-  'rice': ['淘洗大米，按电饭锅内胆刻度和说明加水。', '启动常用煮饭模式。开饭前确认状态，再翻松盛出。'],
-  'noodle': ['切葱段，备好拌面的调料。', '按包装提示煮面并沥水，拌入葱油和调料。'],
-  'fish': ['处理鱼和姜葱，生鱼与即食配菜分开放。', '水沸后放入蒸锅，按鱼大小和设备调整，检查熟度后再出锅。'],
-  'pan_fish': ['处理鲈鱼并擦去表面水分，另备姜。', '煎制时留人看管，检查熟度后装盘。'],
-  'chicken': ['鸡腿肉切块，香菇切块，分别备好姜和调味。', '翻炒后加香菇和液体焖煮，检查鸡肉熟透再收汁装盘。'],
-  'ribs': ['排骨切段，备好姜和酸甜酱汁。', '排骨加汁焖煮，核对熟度后收浓酱汁。'],
-  'beef': ['牛肉逆纹切片，青椒切条。', '准备好食材再开火，分批炒制，检查熟度后装盘。'],
-  'egg': [
-    '番茄洗净切块，鸡蛋打散。',
-    '炒锅加少量油，倒入蛋液，轻推至凝固成块，盛出。',
-    '用同一口锅炒番茄，炒出汁后倒回鸡蛋，调味翻匀，确认鸡蛋熟透再装盘。',
-  ],
-  'tofu': ['豆腐切块，香菇切片。', '炒香配料，加入豆腐和适量液体煮入味，轻轻翻动。'],
-  'greens': ['生菜逐片洗净，沥干水分。蒜切碎。', '炒锅放少量油，炒香蒜末，再下生菜快速翻炒。', '菜叶变软后调味，翻匀装盘。'],
-  'broccoli': ['西兰花分小朵，洗净沥干。', '炒至适口后调味，起锅装盘。'],
-  'steamed_broccoli': ['西兰花分朵洗净。', '入蒸锅，蒸到适口后取出调味。'],
-  'corn': ['玉米洗净分段，按蒸锅说明加水。', '蒸至适口，取出时小心蒸汽。'],
-  'cucumber': ['用干净刀板处理洗净的黄瓜，拍裂切段。', '与蒜和调味拌匀，冷藏待上桌。'],
-  'peanut': ['挑洗花生，按口味备盐水。', '煮到实际适口后沥干，装盘前核对过敏原。'],
-  'cold_tofu': ['使用可直接食用的豆腐，按包装说明处理。', '切块，加入葱和调料，拌匀冷藏待上桌。'],
-  'shrimp': ['处理虾和蒜，生鲜与即食食材分开。', '翻炒至熟透后装盘，留意甲壳类过敏原。'],
-  'soup': ['番茄切块，蛋液打散。', '煮出番茄汤底后淋入蛋液，煮至蛋液完全凝固。'],
-};
 
 Future<void> openRecipe(
   BuildContext context,
   Dish dish,
   int people, {
-  void Function(BuildContext)? onPlan,
+  void Function(BuildContext, int)? onPlan,
 }) {
   kitchen.upsert('browsed', {
     'id': dish.id,
@@ -54,7 +37,7 @@ class _RecipePage extends StatefulWidget {
   const _RecipePage({required this.dish, required this.people, this.onPlan});
   final Dish dish;
   final int people;
-  final void Function(BuildContext)? onPlan;
+  final void Function(BuildContext, int)? onPlan;
 
   @override
   State<_RecipePage> createState() => _RecipePageState();
@@ -67,15 +50,21 @@ class _RecipePageState extends State<_RecipePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(dish.name)),
-    bottomNavigationBar: widget.onPlan == null
-        ? null
-        : SafeArea(
-            minimum: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-            child: FilledButton(
-              onPressed: () => widget.onPlan!(context),
+    bottomNavigationBar: SafeArea(
+      minimum: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _GuideButton(dish: dish, people: _people),
+          if (widget.onPlan case final onPlan?)
+            TextButton(
+              onPressed: () => onPlan(context, _people),
               child: const Text('查看这道菜的安排'),
             ),
-          ),
+        ],
+      ),
+    ),
     body: AnimatedBuilder(
       animation: kitchen,
       builder: (context, _) {
@@ -91,7 +80,7 @@ class _RecipePageState extends State<_RecipePage> {
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                 ),
-                if (widget.onPlan == null) ...[
+                ...[
                   IconButton(
                     tooltip: '减少份量',
                     onPressed: _people > 1
@@ -128,7 +117,23 @@ class _RecipePageState extends State<_RecipePage> {
               ),
             ),
             const SizedBox(height: 16),
-            RecipeDetails(dish: dish, people: _people),
+            if (dish.profile?.originLabel case final String origin)
+              Text(origin, style: Theme.of(context).textTheme.titleSmall),
+            if (dish.profile?.originalName case final String name)
+              if (name != dish.name)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3, bottom: 10),
+                  child: Text(
+                    '（$name）',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: RecipePhoto(dish: dish, height: 206),
+            ),
+            _CoverCredit(cover: recipeCover(dish)),
+            RecipeDetails(dish: dish, people: _people, showGuideButton: false),
             const Text(_safeRead),
             const Text('如有过敏，核对所有食材、调料标签和交叉接触情况。'),
           ],
@@ -138,23 +143,104 @@ class _RecipePageState extends State<_RecipePage> {
   );
 }
 
-const _liquidSeasonings = {
-  'egg': (name: '食用油', ml: 12),
-  'fish': (name: '蒸鱼豉油', ml: 20),
-  'cucumber': (name: '香醋', ml: 16),
-};
+class _CoverCredit extends StatelessWidget {
+  const _CoverCredit({required this.cover});
+  final RecipeCover cover;
 
-class RecipeDetails extends StatelessWidget {
-  const RecipeDetails({super.key, required this.dish, required this.people});
+  Future<void> _open(BuildContext context, String url) async {
+    try {
+      await kitchenDevice.invokeMethod<void>('recipeSource', {'url': url});
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('暂时无法打开图片来源。')));
+      }
+    }
+  }
 
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 5, bottom: 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          [
+            cover.caption,
+            if (cover.author case final String author when author.isNotEmpty)
+              author,
+            if (cover.license case final String license) license,
+            if (cover.source != null) '已缩放，封面显示时裁切',
+          ].join(' · '),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        if (cover.source case final String source)
+          Wrap(
+            children: [
+              TextButton(
+                onPressed: () => _open(context, source),
+                child: Text('图片来源 · ${cover.title ?? 'Wikimedia Commons'}'),
+              ),
+              if (cover.licenseUrl case final String license)
+                TextButton(
+                  onPressed: () => _open(context, license),
+                  child: const Text('图片许可'),
+                ),
+            ],
+          ),
+      ],
+    ),
+  );
+}
+
+class _GuideButton extends StatelessWidget {
+  const _GuideButton({required this.dish, required this.people});
   final Dish dish;
   final int people;
 
   @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: kitchen,
+    builder: (context, _) => FilledButton.icon(
+      icon: const Icon(Icons.restaurant_menu_outlined),
+      label: Text(recipeCookingDraft(dish.id) == null ? '开始跟做' : '继续跟做'),
+      onPressed: () => openRecipeCooking(context, dish, people),
+    ),
+  );
+}
+
+class RecipeDetails extends StatelessWidget {
+  const RecipeDetails({
+    super.key,
+    required this.dish,
+    required this.people,
+    this.showGuideButton = true,
+  });
+
+  final Dish dish;
+  final int people;
+  final bool showGuideButton;
+
+  @override
   Widget build(BuildContext context) {
-    final seasoning = _liquidSeasonings[dish.id];
+    final seasoning = recipeLiquidSeasonings[dish.id];
     final mlPerSpoon = (kitchen.object('calibration')['ml'] as num?)
         ?.toDouble();
+    final guide = recipeGuides[dish.id];
+    final profile = dish.profile;
+    if (profile != null) {
+      return AnimatedBuilder(
+        animation: kitchen,
+        builder: (context, _) => _ImportedRecipe(
+          dish: dish,
+          profile: profile,
+          people: people,
+          spoonMl: mlPerSpoon,
+          sourcePeople: profile.servings ?? kitchen.recipePortionBases[dish.id],
+          showGuideButton: showGuideButton,
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -166,7 +252,7 @@ class RecipeDetails extends StatelessWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(item.name),
-            trailing: Text('${(item.grams * people / 4).ceil()} 克'),
+            trailing: Text(recipeQuantity(item.grams * people / 4, '克')),
           ),
         if (seasoning != null)
           ListTile(
@@ -183,16 +269,252 @@ class RecipeDetails extends StatelessWidget {
           '做法',
           style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
         ),
-        for (final (index, step)
-            in (recipeDirections[dish.id] ?? <String>[]).indexed)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Text('${index + 1}'),
-            title: Text(step),
+        for (final (index, step) in recipeCookingSteps(dish, people, 4).indexed)
+          _RecipeStepCard(dishId: dish.id, index: index, step: step),
+        if (showGuideButton)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: _GuideButton(dish: dish, people: people),
           ),
+        if (guide?.source case final String source)
+          TextButton.icon(
+            onPressed: () async {
+              try {
+                await kitchenDevice.invokeMethod<void>('recipeSource', {
+                  'url': source,
+                });
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(const SnackBar(content: Text('暂时无法打开参考网页。')));
+                }
+              }
+            },
+            icon: const Icon(Icons.open_in_new, size: 17),
+            label: const Text('查看做法参考 · The Woks of Life'),
+          ),
+        const SizedBox(height: 12),
       ],
     );
   }
+}
+
+class _ImportedRecipe extends StatelessWidget {
+  const _ImportedRecipe({
+    required this.dish,
+    required this.profile,
+    required this.people,
+    required this.sourcePeople,
+    required this.showGuideButton,
+    this.spoonMl,
+  });
+  final Dish dish;
+  final RecipeProfile profile;
+  final int people;
+  final double? spoonMl;
+  final int? sourcePeople;
+  final bool showGuideButton;
+
+  Widget _amount(RecipeAmount amount) {
+    final label = amount.scaled(people, sourcePeople);
+    final spoon =
+        label != null &&
+            amount.unit == 'mL' &&
+            spoonMl != null &&
+            spoonMl! > 0 &&
+            amount.seasoning
+        ? '约 ${recipeQuantity(amount.quantity! * people / sourcePeople! / spoonMl!, '平勺', maximum: amount.maximum == null ? null : amount.maximum! * people / sourcePeople! / spoonMl!)}'
+        : null;
+    final needsOriginal =
+        label == null &&
+        amount.translatedRaw == null &&
+        amount.translatedName != null;
+    final subtitle = needsOriginal ? amount.raw ?? amount.name : spoon;
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(
+        label == null && !needsOriginal
+            ? amount.displayRaw
+            : amount.displayName,
+      ),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      trailing: label == null ? null : Text(label),
+    );
+  }
+
+  Future<void> _editPortionBase(BuildContext context) async {
+    final value = await editText(
+      context,
+      '设置原方人数',
+      sourcePeople?.toString() ?? '',
+      label: '原菜谱的用量够几人吃？',
+      keyboardType: TextInputType.number,
+    );
+    if (value == null || !context.mounted) return;
+    if (value.isEmpty) {
+      await kitchen.remove('recipe_portion_bases', dish.id);
+      return;
+    }
+    final people = int.tryParse(value);
+    if (people == null || people < 1 || people > 40) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('请填入 1–40 之间的原方人数。')));
+      return;
+    }
+    await kitchen.upsert('recipe_portion_bases', {
+      'id': dish.id,
+      'people': people,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tools = dish.steps.expand((step) => step.needs).toSet()
+      ..removeAll({'cook', 'burner'});
+    final seasonings = profile.amounts.where((item) => item.seasoning);
+    final titleStyle = Theme.of(context).textTheme.titleLarge;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        Text('开做前准备', style: titleStyle),
+        const SizedBox(height: 6),
+        Text(
+          '厨具 · ${tools.isEmpty ? '刀板、碗盘' : tools.map((tool) => kitchenResourceNames[tool]).join('、')}',
+        ),
+        Text('任务合计约 ${dish.estimatedMinutes} 分钟 · 排程估算'),
+        if (profile.servings == null) ...[
+          Text(
+            sourcePeople == null
+                ? '原谱未写适合几人。设定原方人数后即可换算。'
+                : '按你设置的原方 $sourcePeople 人份换算。',
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _editPortionBase(context),
+              icon: const Icon(Icons.tune),
+              label: const Text('设置原方人数'),
+            ),
+          ),
+        ],
+        if (profile.amounts.any((amount) => amount.quantity == null))
+          const Text('适量、少许或无法明确换算的用量保留原方写法。'),
+        if (profile.originalName != null)
+          const Text('中文译文供参考，可展开核对原文。使用烤箱或处理生食时请核对原方。'),
+        const SizedBox(height: 18),
+        Text('主要食材', style: titleStyle),
+        for (final amount in profile.amounts.where((item) => !item.seasoning))
+          _amount(amount),
+        if (seasonings.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('调味料', style: titleStyle),
+          for (final amount in seasonings) _amount(amount),
+        ],
+        if (profile.originalName != null)
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('查看英文食材原文'),
+            children: [
+              for (final amount in profile.amounts)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(amount.raw ?? amount.name),
+                  ),
+                ),
+            ],
+          ),
+        const Divider(),
+        Text('一步一步做', style: titleStyle),
+        const SizedBox(height: 6),
+        if (!profile.illustrated &&
+            sourcePeople != null &&
+            sourcePeople != people)
+          const Text('按当前人数查看食材表用量。步骤中的温度、火候和时间沿用原方。'),
+        for (final (index, step) in recipeCookingSteps(
+          dish,
+          people,
+          sourcePeople,
+        ).indexed)
+          _RecipeStepCard(dishId: dish.id, index: index, step: step),
+        if (showGuideButton)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: _GuideButton(dish: dish, people: people),
+          ),
+        TextButton.icon(
+          onPressed: () async {
+            try {
+              await kitchenDevice.invokeMethod<void>('recipeSource', {
+                'url': profile.source.toString(),
+              });
+            } catch (_) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(const SnackBar(content: Text('暂时无法打开原菜谱。')));
+              }
+            }
+          },
+          icon: const Icon(Icons.open_in_new, size: 17),
+          label: const Text('打开原菜谱与作者信息'),
+        ),
+        Text(profile.license, style: Theme.of(context).textTheme.labelMedium),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+}
+
+class _RecipeStepCard extends StatelessWidget {
+  const _RecipeStepCard({
+    required this.dishId,
+    required this.index,
+    required this.step,
+  });
+  final String dishId;
+  final int index;
+  final RecipeCookingStep step;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '${index + 1}. ${step.title}',
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            if (step.image case final int frame) ...[
+              RecipeImage(dishId, frame),
+              Text('制作示意图', style: Theme.of(context).textTheme.labelSmall),
+            ] else
+              RecipeStepVisual(action: step.action),
+            const SizedBox(height: 8),
+            Text(step.originalOnly ? '中文操作提示\n${step.detail}' : step.detail),
+            if (step.original case final String original)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('查看英文原文'),
+                children: [
+                  Align(alignment: Alignment.centerLeft, child: Text(original)),
+                ],
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 Future<String?> editText(
@@ -208,6 +530,7 @@ Future<String?> editText(
     builder: (dialog) => AlertDialog(
       title: Text(title),
       content: TextField(
+        cursorHeight: kitchenCaretHeight(context),
         controller: controller,
         autofocus: true,
         maxLength: 240,
@@ -468,7 +791,7 @@ class _KitchenNotesPageState extends State<KitchenNotesPage> {
                 ),
               ),
             const Divider(),
-            const Text('收藏由你主动添加，浏览记录和饮食记录分别保存。'),
+            const TasteInsights(),
           ],
           if (_section == '量具') ...[
             const Text('用量杯量出自家勺子一平勺水的毫升数，录入实测值。该换算用于液体。'),

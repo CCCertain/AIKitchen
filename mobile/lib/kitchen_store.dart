@@ -69,6 +69,14 @@ class KitchenStore extends ChangeNotifier {
     data[key] = rows(key)..removeWhere((row) => row['id'] == id);
   });
 
+  Map<String, int> get recipePortionBases => {
+    for (final row in rows('recipe_portion_bases'))
+      if (row['id'] case final String id)
+        if (row['people'] case final int people
+            when people >= 1 && people <= 40)
+          id: people,
+  };
+
   Set<String> get favorites =>
       rows('favorites').map((row) => row['id'] as String).toSet();
 }

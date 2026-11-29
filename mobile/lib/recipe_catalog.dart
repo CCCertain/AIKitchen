@@ -1,24 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'kitchen_editing.dart';
+
 import 'kitchen_notes.dart';
 import 'meal_planner.dart';
+import 'recipe_cover.dart';
 
-const featuredRecipes = ['egg', 'fish', 'noodle', 'cucumber'];
-
-class RecipePhoto extends StatelessWidget {
-  const RecipePhoto({super.key, required this.dish});
-  final Dish dish;
-
-  @override
-  Widget build(BuildContext context) => featuredRecipes.contains(dish.id)
-      ? Image.asset('assets/recipe-${dish.id}.jpg', fit: BoxFit.cover)
-      : const ColoredBox(
-          color: Color(0xFFEAE3D4),
-          child: Center(
-            child: Icon(Icons.restaurant_outlined, color: Color(0xFF625A4A)),
-          ),
-        );
-}
+export 'recipe_cover.dart' show RecipePhoto, featuredRecipes;
 
 class RecipeCatalogPage extends StatefulWidget {
   const RecipeCatalogPage({super.key, this.initialQuery = ''});
@@ -31,6 +19,7 @@ class RecipeCatalogPage extends StatefulWidget {
 class _RecipeCatalogPageState extends State<RecipeCatalogPage> {
   late final _search = TextEditingController(text: widget.initialQuery);
   var _kind = '全部';
+  var _collection = '全部';
 
   @override
   void dispose() {
@@ -40,70 +29,99 @@ class _RecipeCatalogPageState extends State<RecipeCatalogPage> {
 
   @override
   Widget build(BuildContext context) {
-    final query = _search.text.trim();
-    final named = query.isEmpty ? const <Dish>[] : recipeRequest(query).dishes;
-    final results = dishes.where(
-      (dish) =>
-          (_kind == '全部' || _kind == dish.kind) &&
-          (query.isEmpty ||
-              named.contains(dish) ||
-              dish.name.contains(query) ||
-              dish.ingredients.any(
-                (ingredient) =>
-                    normalizeFood(ingredient.name)
-                        .contains(normalizeFood(query)),
-              )),
-    );
+    final results = _searchDishes(_search.text)
+        .where(
+          (dish) =>
+              (_kind == '全部' || _kind == dish.kind) &&
+              (_collection == '全部' ||
+                  _collection == (dish.profile?.collection ?? '知味精选')),
+        )
+        .toList();
     return Scaffold(
       appBar: AppBar(title: const Text('菜谱查询')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-        children: [
-          TextField(
-            controller: _search,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: '搜索菜名或食材',
+      body: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            sliver: SliverList.list(
+              children: [
+                TextField(
+                  cursorHeight: kitchenCaretHeight(context),
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: '搜索中英文菜名、食材或国家地区',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final kind in [
+                      '全部',
+                      ...dishes.map((dish) => dish.kind).toSet(),
+                    ])
+                      ChoiceChip(
+                        label: Text(kind),
+                        selected: _kind == kind,
+                        onSelected: (_) => setState(() => _kind = kind),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                DropdownButton<String>(
+                  isExpanded: true,
+                  value: _collection,
+                  onChanged: (value) => setState(() => _collection = value!),
+                  items: [
+                    for (final source in ['全部', '知味精选', '中文家常菜', '国际菜谱'])
+                      DropdownMenuItem(value: source, child: Text(source)),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(
+                    results.isEmpty
+                        ? '没找到菜谱，试试换个菜名或食材。'
+                        : '${results.length} 道菜谱',
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final kind in [
-                '全部',
-                ...dishes.map((dish) => dish.kind).toSet(),
-              ])
-                ChoiceChip(
-                  label: Text(kind),
-                  selected: _kind == kind,
-                  onSelected: (_) => setState(() => _kind = kind),
-                ),
-            ],
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+            sliver: SliverList.builder(
+              itemCount: results.length,
+              itemBuilder: (context, index) {
+                final dish = results[index];
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: SizedBox(
+                    width: 60,
+                    height: 48,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: RecipePhoto(dish: dish),
+                    ),
+                  ),
+                  title: Text(dish.name),
+                  subtitle: Text(
+                    [
+                      if (dish.profile?.originLabel case final String origin)
+                        origin,
+                      dish.kind,
+                      '约 ${dish.estimatedMinutes} 分钟',
+                      if (recipeCover(dish).caption == '操作示意') '操作示意',
+                    ].join(' · '),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openRecipe(context, dish, 2),
+                );
+              },
+            ),
           ),
-          const SizedBox(height: 12),
-          if (results.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Text('菜谱库暂时没有找到匹配的菜，试试用食材搜索。'),
-            ),
-          for (final dish in results)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: SizedBox(
-                width: 60,
-                height: 48,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: RecipePhoto(dish: dish),
-                ),
-              ),
-              title: Text(dish.name),
-              subtitle: Text(dish.kind),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => openRecipe(context, dish, 2),
-            ),
         ],
       ),
     );
@@ -127,35 +145,88 @@ class _DishPicker extends StatefulWidget {
 
 class _DishPickerState extends State<_DishPicker> {
   late final _selected = widget.initial.toSet();
+  String _query = '';
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('选择菜品')),
-    body: ListView(
-      children: [
-        for (final dish in dishes)
-          CheckboxListTile(
-            title: Text(dish.name),
-            subtitle: Text(dish.kind),
-            value: _selected.contains(dish.id),
-            onChanged: _selected.length == 8 && !_selected.contains(dish.id)
-                ? null
-                : (checked) => setState(() {
-                    if (checked == true) {
-                      _selected.add(dish.id);
-                    } else {
-                      _selected.remove(dish.id);
-                    }
-                  }),
+  Widget build(BuildContext context) {
+    final options = _searchDishes(_query).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('选择菜品')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: TextField(
+              cursorHeight: kitchenCaretHeight(context),
+              onChanged: (value) => setState(() => _query = value),
+              decoration: const InputDecoration(
+                hintText: '在全库搜索菜名或食材',
+                prefixIcon: Icon(Icons.search),
+              ),
+            ),
           ),
-      ],
-    ),
-    bottomNavigationBar: SafeArea(
-      minimum: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-      child: FilledButton(
-        onPressed: () => Navigator.pop(context, _selected.toList()),
-        child: Text('确认选择（${_selected.length}/8）'),
+          if (options.isEmpty)
+            const Padding(padding: EdgeInsets.all(16), child: Text('没有匹配的菜谱')),
+          Expanded(
+            child: ListView.builder(
+              itemCount: options.length,
+              itemBuilder: (context, index) {
+                final dish = options[index];
+                return CheckboxListTile(
+                  title: Text(dish.name),
+                  subtitle: Text(dish.profile?.originLabel ?? dish.kind),
+                  secondary: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox(
+                      width: 52,
+                      height: 44,
+                      child: RecipePhoto(dish: dish),
+                    ),
+                  ),
+                  value: _selected.contains(dish.id),
+                  onChanged:
+                      _selected.length == 8 && !_selected.contains(dish.id)
+                      ? null
+                      : (checked) => setState(() {
+                          if (checked == true) {
+                            _selected.add(dish.id);
+                          } else {
+                            _selected.remove(dish.id);
+                          }
+                        }),
+                );
+              },
+            ),
+          ),
+        ],
       ),
-    ),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+        child: FilledButton(
+          onPressed: () => Navigator.pop(context, _selected.toList()),
+          child: Text('确认选择（${_selected.length}/8）'),
+        ),
+      ),
+    );
+  }
+}
+
+Iterable<Dish> _searchDishes(String phrase) {
+  final query = normalizeFood(phrase.trim().toLowerCase());
+  if (query.isEmpty) return dishes;
+  final named = recipeRequest(query).dishes.toSet();
+  return dishes.where(
+    (dish) =>
+        named.contains(dish) ||
+        dish.name.toLowerCase().contains(query) ||
+        (dish.profile?.originalName?.toLowerCase().contains(query) ?? false) ||
+        (dish.profile?.originLabel?.contains(query) ?? false) ||
+        (dish.profile?.amounts.any(
+              (item) => item.translatedName?.contains(query) ?? false,
+            ) ??
+            false) ||
+        dish.ingredientNames.any(
+          (name) => normalizeFood(name.toLowerCase()).contains(query),
+        ),
   );
 }

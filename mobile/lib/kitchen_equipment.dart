@@ -9,6 +9,8 @@ class KitchenEquipment {
     this.wok = true,
     this.steamer = true,
     this.riceCooker = true,
+    this.oven = false,
+    this.microwave = false,
   });
 
   factory KitchenEquipment.saved() {
@@ -19,6 +21,8 @@ class KitchenEquipment {
       wok: data['wok'] as bool? ?? true,
       steamer: data['steamer'] as bool? ?? true,
       riceCooker: data['rice_cooker'] as bool? ?? true,
+      oven: data['oven'] as bool? ?? false,
+      microwave: data['microwave'] as bool? ?? false,
     );
   }
 
@@ -27,6 +31,8 @@ class KitchenEquipment {
   final bool wok;
   final bool steamer;
   final bool riceCooker;
+  final bool oven;
+  final bool microwave;
 
   KitchenEquipment copyWith({
     int? cooks,
@@ -34,21 +40,17 @@ class KitchenEquipment {
     bool? wok,
     bool? steamer,
     bool? riceCooker,
+    bool? oven,
+    bool? microwave,
   }) => KitchenEquipment(
     cooks: cooks ?? this.cooks,
     burners: burners ?? this.burners,
     wok: wok ?? this.wok,
     steamer: steamer ?? this.steamer,
     riceCooker: riceCooker ?? this.riceCooker,
+    oven: oven ?? this.oven,
+    microwave: microwave ?? this.microwave,
   );
-
-  Future<void> save() => kitchen.put('equipment', {
-    'cooks': cooks,
-    'burners': burners,
-    'wok': wok,
-    'steamer': steamer,
-    'rice_cooker': riceCooker,
-  });
 }
 
 class KitchenEquipmentFields extends StatelessWidget {
@@ -94,6 +96,19 @@ class KitchenEquipmentFields extends StatelessWidget {
         onChanged: (riceCooker) =>
             onChange(value.copyWith(riceCooker: riceCooker)),
       ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('烤箱'),
+        value: value.oven,
+        onChanged: (oven) => onChange(value.copyWith(oven: oven)),
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('微波炉'),
+        value: value.microwave,
+        onChanged: (microwave) =>
+            onChange(value.copyWith(microwave: microwave)),
+      ),
     ],
   );
 }
@@ -126,40 +141,5 @@ class _Count extends StatelessWidget {
         icon: const Icon(Icons.add_circle_outline),
       ),
     ],
-  );
-}
-
-class KitchenEquipmentPage extends StatefulWidget {
-  const KitchenEquipmentPage({super.key});
-
-  @override
-  State<KitchenEquipmentPage> createState() => _KitchenEquipmentPageState();
-}
-
-class _KitchenEquipmentPageState extends State<KitchenEquipmentPage> {
-  var _equipment = KitchenEquipment.saved();
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('定制厨具')),
-    body: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Text('保存你家常用的厨具和灶口，以后安排做饭时会自动带入。'),
-        const SizedBox(height: 16),
-        KitchenEquipmentFields(
-          value: _equipment,
-          onChange: (value) => setState(() => _equipment = value),
-        ),
-        const SizedBox(height: 14),
-        FilledButton(
-          onPressed: () async {
-            await _equipment.save();
-            if (context.mounted) Navigator.pop(context);
-          },
-          child: const Text('保存厨具'),
-        ),
-      ],
-    ),
   );
 }

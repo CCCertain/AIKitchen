@@ -225,6 +225,8 @@ DishServing _dishServing(
     'wok': '炒锅',
     'steamer': '蒸锅',
     'rice_cooker': '电饭锅',
+    'oven': '烤箱',
+    'microwave': '微波炉',
   };
   for (final entry in busy.entries) {
     final minutes = (entry.value / resources[entry.key]!.length).ceil();

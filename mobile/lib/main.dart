@@ -1,7 +1,16 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/services.dart' show rootBundle;
+
+import 'recipe_cover.dart'
+    show installRecipeCovers, recipeCoverAsset, RecipeThumbnail;
+import 'recipe_data.dart';
+
 import 'package:material_ui/material_ui.dart';
+
+import 'kitchen_editing.dart';
 
 import 'cooking_session.dart';
 import 'kitchen_equipment.dart';
@@ -14,15 +23,31 @@ import 'model_connection.dart';
 import 'meal_planner.dart';
 import 'menu_adjustments.dart';
 import 'serving_plan.dart';
+import 'taste_insights.dart';
 
 const appDisplayName = '知味厨房';
-const _paper = Color(0xFFF7F3EB);
+const _paper = Color(0xFFFAF9F6);
 const _ink = Color(0xFF30291F);
 const _red = Color(0xFF913E2C);
 const _leaf = Color(0xFF46604D);
-const _light = Color(0xFFFFFCF6);
+const _light = Color(0xFFFFFFFF);
 
-void main() => runApp(const MyApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final assets = await Future.wait([
+    rootBundle.loadString(recipeDataAsset),
+    rootBundle.loadString(recipeLocalizationAsset),
+    rootBundle.loadString(recipeCoverAsset),
+  ]);
+  installRecipeData(
+    await compute(_loadLocalizedRecipes, (assets[0], assets[1])),
+  );
+  installRecipeCovers(assets[2]);
+  runApp(const MyApp());
+}
+
+List<Dish> _loadLocalizedRecipes((String, String) assets) =>
+    readRecipeData(assets.$1, localization: assets.$2);
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -34,9 +59,51 @@ class MyApp extends StatelessWidget {
     theme: ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: _red, surface: _paper),
       scaffoldBackgroundColor: _paper,
+      dividerColor: const Color(0xFFEBE6DF),
+      dividerTheme: const DividerThemeData(color: Color(0xFFEBE6DF)),
+      iconTheme: const IconThemeData(size: 22),
+      iconButtonTheme: const IconButtonThemeData(
+        style: ButtonStyle(iconSize: WidgetStatePropertyAll(22)),
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: _paper,
         foregroundColor: _ink,
+        surfaceTintColor: Colors.transparent,
+        toolbarHeight: 54,
+        iconTheme: IconThemeData(size: 22, color: _ink),
+        titleTextStyle: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: _ink,
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            size: 23,
+            color: states.contains(WidgetState.selected)
+                ? _red
+                : const Color(0xFF665C55),
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            fontSize: 11,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w700
+                : FontWeight.w500,
+            color: states.contains(WidgetState.selected)
+                ? _red
+                : const Color(0xFF665C55),
+          ),
+        ),
+      ),
+      textSelectionTheme: const TextSelectionThemeData(
+        cursorColor: _red,
+        selectionHandleColor: _red,
+        selectionColor: Color(0x33A6573D),
       ),
       textTheme: ThemeData.light().textTheme.apply(
         bodyColor: _ink,
@@ -45,11 +112,18 @@ class MyApp extends StatelessWidget {
       inputDecorationTheme: const InputDecorationTheme(
         filled: true,
         fillColor: _light,
+        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
-          borderSide: BorderSide(color: Color(0xFFD2C6B7)),
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+          borderSide: BorderSide(color: Color(0xFFD8D1CA)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: Color(0xFFD2C6B7)),
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+          borderSide: BorderSide(color: Color(0xFFD8D1CA)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+          borderSide: BorderSide(color: _red, width: 1.5),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -75,9 +149,6 @@ class MyApp extends StatelessWidget {
             day: day,
           ),
         ),
-      ),
-      onEquipment: (page) => Navigator.of(page).push<void>(
-        MaterialPageRoute(builder: (_) => const KitchenEquipmentPage()),
       ),
     ),
   );
@@ -112,6 +183,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
   late DateTime _serveAt = _defaultServeAt();
   var _equipment = const KitchenEquipment();
   var _loading = false;
+  var _hasChosenTime = false;
   String? _error;
 
   @override
@@ -177,15 +249,16 @@ class _MealRequestPageState extends State<MealRequestPage> {
       ),
     );
     if (time == null || !mounted) return;
-    setState(
-      () => _serveAt = DateTime(
+    setState(() {
+      _hasChosenTime = true;
+      _serveAt = DateTime(
         date.year,
         date.month,
         date.day,
         time.hour,
         time.minute,
-      ),
-    );
+      );
+    });
   }
 
   void _showError(String message) {
@@ -215,10 +288,6 @@ class _MealRequestPageState extends State<MealRequestPage> {
       _inventory,
       _avoid,
     ].any((field) => field.text.trim().isNotEmpty);
-    if (widget.forArrangement && _selectedDishes.isEmpty) {
-      _showError('请先选择这餐要做的菜。');
-      return;
-    }
     if (description.isEmpty && !hasExtraInput && _selectedDishes.isEmpty) {
       _showError('请先描述这顿饭，或填写一项用餐条件。');
       return;
@@ -235,7 +304,8 @@ class _MealRequestPageState extends State<MealRequestPage> {
         ? intent.dishes
         : const <Dish>[];
     final single = exact.isEmpty ? intent.single : exact.length == 1;
-    if (!_serveAt.isAfter(DateTime.now()) && !single) {
+    final target = _suggestedServeAt(description) ?? _serveAt;
+    if (!target.isAfter(DateTime.now()) && !single) {
       _showError('请选择晚于现在的开饭时间。');
       return;
     }
@@ -252,16 +322,15 @@ class _MealRequestPageState extends State<MealRequestPage> {
               )
         : (budget * 100).round();
     final prefs = kitchen.object('preferences');
-    final cookingHistory = cookingHistoryFor(
-      description,
-      kitchen.rows('cooked'),
-    );
+    final cookingHistory = exact.isEmpty
+        ? cookingHistoryFor('不知道吃什么', kitchen.rows('cooked'))
+        : const <CookedDish>[];
     MealBrief briefFor(int count) => MealBrief(
       scene: inferred.scene,
       people: people,
       count: count,
       budgetCents: cents,
-      serveAt: _serveAt,
+      serveAt: target,
       request: [
         if (widget.slot != null) widget.slot!.label,
         description,
@@ -276,6 +345,8 @@ class _MealRequestPageState extends State<MealRequestPage> {
       hasWok: _equipment.wok,
       hasSteamer: _equipment.steamer,
       hasRiceCooker: _equipment.riceCooker,
+      hasOven: _equipment.oven,
+      hasMicrowave: _equipment.microwave,
       inventory: ingredientNames(_inventory.text),
       locked: exact.map((dish) => dish.id).toSet(),
       favorites: kitchen.favorites,
@@ -288,14 +359,24 @@ class _MealRequestPageState extends State<MealRequestPage> {
       _loading = true;
     });
     try {
+      await rememberTasteClues(description);
+      if (!mounted) return;
       final constraints = briefFor(1);
-      final candidates = constraints.candidates();
+      final candidates = constraints.candidates(
+        requirePrices:
+            exact.isEmpty && (budget != null || inferred.budgetCents != null),
+      );
       if (single && exact.length == 1) {
         final dish = exact.single;
         if (!constraints.allowsIngredients(dish)) {
           throw const MealProblem('这道菜和你本次填写的忌口有冲突，请先核对食材。');
         }
-        await _showSingleRecipe(dish, constraints, candidates);
+        await _showSingleRecipe(
+          dish,
+          constraints,
+          candidates,
+          analyze: widget.forArrangement && withModel,
+        );
         return;
       }
       if (candidates.isEmpty) throw const MealProblem('目前的预算、忌口和厨具条件下没有可用的菜谱。');
@@ -321,7 +402,12 @@ class _MealRequestPageState extends State<MealRequestPage> {
       final brief = briefFor(single ? 1 : menu.length);
       if (!mounted) return;
       if (single || menu.length == 1) {
-        await _showSingleRecipe(menu.first, brief, candidates);
+        await _showSingleRecipe(
+          menu.first,
+          brief,
+          candidates,
+          analyze: widget.forArrangement && withModel,
+        );
         return;
       }
       final summary = exact.isNotEmpty
@@ -343,6 +429,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
                   candidates: candidates,
                   menu: menu,
                   model: model,
+                  analyze: widget.forArrangement && withModel,
                 ),
               ),
             ),
@@ -359,27 +446,36 @@ class _MealRequestPageState extends State<MealRequestPage> {
   Future<void> _showSingleRecipe(
     Dish dish,
     MealBrief brief,
-    List<Dish> candidates,
-  ) => openRecipe(
+    List<Dish> candidates, {
+    required bool analyze,
+  }) => openRecipe(
     context,
     dish,
     brief.people,
     onPlan: !candidates.contains(dish)
         ? null
-        : (page) {
-            if (!brief.serveAt.isAfter(DateTime.now())) {
-              ScaffoldMessenger.of(
-                page,
-              ).showSnackBar(const SnackBar(content: Text('开饭时间已过，请返回首页调整。')));
+        : (page, people) {
+            final adjusted = brief.withPeople(people);
+            if (!adjusted.serveAt.isAfter(DateTime.now())) {
+              ScaffoldMessenger.of(page)
+                  .showSnackBar(const SnackBar(content: Text('开饭时间已过，请返回调整。')));
+              return;
+            }
+            final options = adjusted.candidates();
+            if (!options.contains(dish)) {
+              ScaffoldMessenger.of(page).showSnackBar(
+                const SnackBar(content: Text('该份量超过当前预算，或厨具条件不匹配。')),
+              );
               return;
             }
             Navigator.of(page).push(
               MaterialPageRoute<void>(
                 builder: (_) => _MenuPage(
-                  brief: brief,
-                  candidates: candidates,
+                  brief: adjusted,
+                  candidates: options,
                   menu: [dish],
                   model: null,
+                  analyze: analyze,
                 ),
               ),
             );
@@ -387,168 +483,192 @@ class _MealRequestPageState extends State<MealRequestPage> {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.forArrangement ? '做饭安排' : '定制${widget.slot?.label ?? '菜单'}',
+  Widget build(BuildContext context) {
+    final inferredTime = _suggestedServeAt(_request.text);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          widget.forArrangement ? '做饭计划' : '定制${widget.slot?.label ?? '菜单'}',
+        ),
       ),
-    ),
-    body: Form(
-      key: _form,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.forArrangement) ...[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('选择这餐要做的菜'),
-                subtitle: Text(
-                  _selectedDishes.isEmpty
-                      ? '从菜谱库选择最多 8 道菜'
-                      : _selectedDishes
-                            .map(
-                              (id) => dishes
-                                  .firstWhere((dish) => dish.id == id)
-                                  .name,
-                            )
-                            .join('、'),
+      body: Form(
+        key: _form,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.forArrangement) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('选择这餐要做的菜'),
+                  subtitle: Text(
+                    _selectedDishes.isEmpty
+                        ? '从菜谱库选择最多 8 道菜'
+                        : _selectedDishes
+                              .map(
+                                (id) => dishes
+                                    .firstWhere((dish) => dish.id == id)
+                                    .name,
+                              )
+                              .join('、'),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _selectDishes,
                 ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _selectDishes,
-              ),
-              const Divider(),
-            ] else ...[
-              const _Heading('这餐想怎么吃？'),
+                const Divider(),
+              ],
+              _Heading(widget.forArrangement ? '这餐有什么要求？' : '这餐想怎么吃？'),
               const SizedBox(height: 8),
               TextField(
+                cursorHeight: kitchenCaretHeight(context),
                 key: const Key('meal-description'),
                 controller: _request,
+                onChanged: (_) => setState(() {}),
                 minLines: 2,
                 maxLines: 4,
                 maxLength: 800,
-                decoration: const InputDecoration(
-                  hintText: '例如：两人家常，清淡一点，预算 50 元',
+                decoration: InputDecoration(
+                  hintText: widget.forArrangement
+                      ? '例如：三人晚餐，想半小时内上桌，不吃辣'
+                      : '例如：两人家常，清淡一点，预算 50 元',
                 ),
               ),
-            ],
-            ExpansionTile(
-              title: const Text('补充人数、预算和食材'),
-              maintainState: true,
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(bottom: 8),
-              children: [
-                TextFormField(
-                  controller: _people,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: '用餐人数（选填）'),
-                  validator: (value) {
-                    final text = value?.trim() ?? '';
-                    if (text.isEmpty) return null;
-                    final people = int.tryParse(text) ?? 0;
-                    return people >= 1 && people <= 16 ? null : '请输入 1 到 16 人';
-                  },
+              ExpansionTile(
+                title: const Text('补充人数、预算和食材'),
+                maintainState: true,
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 8),
+                children: [
+                  TextFormField(
+                    cursorHeight: kitchenCaretHeight(context),
+                    controller: _people,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: '用餐人数（选填）'),
+                    validator: (value) {
+                      final text = value?.trim() ?? '';
+                      if (text.isEmpty) return null;
+                      final people = int.tryParse(text) ?? 0;
+                      return people >= 1 && people <= 16
+                          ? null
+                          : '请输入 1 到 16 人';
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    cursorHeight: kitchenCaretHeight(context),
+                    controller: _budget,
+                    key: const Key('budget'),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: '总预算（元，选填）',
+                      prefixText: '¥ ',
+                    ),
+                    validator: (value) {
+                      final text = value?.trim() ?? '';
+                      if (text.isEmpty) return null;
+                      if (!RegExp(r'^\d{1,6}(\.\d{1,2})?$').hasMatch(text) ||
+                          (double.tryParse(text) ?? 0) <= 0) {
+                        return '请输入大于 0 的金额，最多两位小数';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    cursorHeight: kitchenCaretHeight(context),
+                    controller: _inventory,
+                    maxLength: 100,
+                    decoration: const InputDecoration(
+                      labelText: '家里已有食材',
+                      hintText: '例如：西红柿、鸡蛋、大米',
+                    ),
+                  ),
+                  TextField(
+                    cursorHeight: kitchenCaretHeight(context),
+                    controller: _avoid,
+                    maxLength: 80,
+                    decoration: const InputDecoration(
+                      labelText: '排除食材',
+                      hintText: '例如：葱、花生',
+                    ),
+                  ),
+                ],
+              ),
+              OutlinedButton.icon(
+                onPressed: _chooseTime,
+                icon: const Icon(Icons.schedule_outlined),
+                label: Text(
+                  inferredTime == null
+                      ? '开饭 · ${_serveAt.month}月${_serveAt.day}日 ${_clock(_serveAt)}'
+                      : '开饭 · ${_clock(inferredTime)}（按描述估算）',
                 ),
+              ),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('本餐厨具和人手'),
+                subtitle: Text(
+                  '${_equipment.cooks} 人下厨 · ${_equipment.burners} 个灶口',
+                ),
+                children: [
+                  KitchenEquipmentFields(
+                    value: _equipment,
+                    onChange: (value) => setState(() => _equipment = value),
+                  ),
+                ],
+              ),
+              if (_error != null) ...[
                 const SizedBox(height: 12),
-                TextFormField(
-                  controller: _budget,
-                  key: const Key('budget'),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: '总预算（元，选填）',
-                    prefixText: '¥ ',
-                  ),
-                  validator: (value) {
-                    final text = value?.trim() ?? '';
-                    if (text.isEmpty) return null;
-                    if (!RegExp(r'^\d{1,6}(\.\d{1,2})?$').hasMatch(text) ||
-                        (double.tryParse(text) ?? 0) <= 0) {
-                      return '请输入大于 0 的金额，最多两位小数';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _inventory,
-                  maxLength: 100,
-                  decoration: const InputDecoration(
-                    labelText: '家里已有食材',
-                    hintText: '例如：西红柿、鸡蛋、大米',
-                  ),
-                ),
-                TextField(
-                  controller: _avoid,
-                  maxLength: 80,
-                  decoration: const InputDecoration(
-                    labelText: '排除食材',
-                    hintText: '例如：葱、花生',
-                  ),
+                Text(
+                  _error!,
+                  key: _errorAnchor,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],
-            ),
-            OutlinedButton.icon(
-              onPressed: _chooseTime,
-              icon: const Icon(Icons.schedule_outlined),
-              label: Text(
-                '开饭 · ${_serveAt.month}月${_serveAt.day}日 ${_clock(_serveAt)}',
-              ),
-            ),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text('本餐厨具和人手'),
-              subtitle: Text(
-                '${_equipment.cooks} 人下厨 · ${_equipment.burners} 个灶口',
-              ),
-              children: [
-                KitchenEquipmentFields(
-                  value: _equipment,
-                  onChange: (value) => setState(() => _equipment = value),
-                ),
-              ],
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                key: _errorAnchor,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
             ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+        child: Row(
+          children: [
+            OutlinedButton(
+              onPressed: _loading ? null : () => _arrange(withModel: false),
+              child: Text(widget.forArrangement ? '本机规划' : '离线搭配'),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(
+                onPressed: _loading ? null : () => _arrange(withModel: true),
+                child: Text(
+                  _loading
+                      ? '正在分析菜单…'
+                      : widget.forArrangement
+                      ? '生成做饭计划'
+                      : '推荐菜单',
+                ),
+              ),
+            ),
           ],
         ),
       ),
-    ),
-    bottomNavigationBar: SafeArea(
-      top: false,
-      minimum: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-      child: widget.forArrangement
-          ? FilledButton(
-              onPressed: _loading ? null : () => _arrange(withModel: false),
-              child: const Text('查看菜谱'),
-            )
-          : Row(
-              children: [
-                OutlinedButton(
-                  onPressed: _loading ? null : () => _arrange(withModel: false),
-                  child: const Text('离线搭配'),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: _loading
-                        ? null
-                        : () => _arrange(withModel: true),
-                    child: Text(_loading ? '正在搭配菜单…' : '推荐菜单'),
-                  ),
-                ),
-              ],
-            ),
-    ),
-  );
+    );
+  }
+
+  DateTime? _suggestedServeAt(String request) {
+    if (_hasChosenTime || widget.day != null) return null;
+    final minutes = RegExp(r'(\d{1,3})\s*分钟(?:之?内|后|上桌|开饭)')
+        .firstMatch(request);
+    final value = RegExp(r'半小时(?:之?内|后|上桌|开饭)').hasMatch(request)
+        ? 30
+        : int.tryParse(minutes?.group(1) ?? '');
+    if (value == null || value < 5 || value > 480) return null;
+    return DateTime.now().add(Duration(minutes: value));
+  }
 }
 
 ({String scene, int people, int? budgetCents}) _mealContext(
@@ -636,33 +756,44 @@ Future<ModelMenu> _proposeWithModel(
   List<Dish> candidates, {
   required bool single,
 }) async {
-  final data = await ModelConnection.current.request(
-    '/demo/menu/propose',
-    body: {
-      'meal': {
-        ...brief.toJson(includeDishCount: single),
-        'available_minutes': brief.serveAt.difference(DateTime.now()).inMinutes,
-      },
-      'candidates': [
-        for (final dish in candidates)
-          {
-            'id': dish.id,
-            'name': dish.name,
-            'kind': dish.kind,
-            'family': dish.family,
-            'estimated_minutes': dish.steps.fold(
-              0,
-              (sum, step) => sum + step.minutes,
-            ),
-            'tags': dish.tags,
-            'ingredient_names': dish.ingredients
-                .map((food) => food.name)
-                .toList(),
-            'total_cents': dish.costCents(brief.people),
-          },
-      ],
+  final connection = await ModelConnection.current();
+  final payload = <String, Object>{
+    'meal': {
+      ...brief.toJson(includeDishCount: single),
+      'available_minutes': brief.serveAt.difference(DateTime.now()).inMinutes,
     },
-  );
+    'candidates': [
+      for (final dish in shortlistRecipes(brief, candidates, 26))
+        {
+          'id': dish.id,
+          'name': dish.name,
+          'kind': dish.kind,
+          'family': dish.family,
+          'estimated_minutes': dish.steps.fold(
+            0,
+            (sum, step) => sum + step.minutes,
+          ),
+          'tags': dish.tags,
+          'ingredient_names': dish.ingredientNames
+              .take(7)
+              .map((name) => name.length > 26 ? name.substring(0, 26) : name)
+              .toList(),
+          'total_cents': dish.costCents(brief.people),
+          'price_known': dish.hasPrice,
+        },
+    ],
+  };
+  final submitted = (payload['candidates'] as List).cast<Map<String, Object>>();
+  while (utf8.encode(jsonEncode(payload)).length > 23500) {
+    final remove = submitted.lastIndexWhere(
+      (dish) => !brief.locked.contains(dish['id']),
+    );
+    if (remove < 0 || submitted.length <= 1) {
+      throw const MealProblem('这次描述过长，请减少细节后重试。');
+    }
+    submitted.removeAt(remove);
+  }
+  final data = await connection.request('/demo/menu/propose', body: payload);
   final ids = data['dish_ids'];
   final reason = data['reason'];
   if (data['source'] != 'deepseek' ||
@@ -705,7 +836,9 @@ class _MealRecipesPage extends StatelessWidget {
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 6),
-          Text('食材估算 ${_money(cost)} / 预算 ${_money(brief.budgetCents)}'),
+          Text(
+            '${menu.any((dish) => !dish.hasPrice) ? '已标价食材' : '食材估算'} ${_money(cost)} / 预算 ${_money(brief.budgetCents)}',
+          ),
           const SizedBox(height: 8),
           Text(summary),
           Align(
@@ -728,6 +861,10 @@ class _MealRecipesPage extends StatelessWidget {
               tilePadding: EdgeInsets.zero,
               childrenPadding: const EdgeInsets.only(bottom: 12),
               initiallyExpanded: index == 0,
+              leading: RecipeThumbnail(dish: dish),
+              subtitle: dish.profile?.originLabel == null
+                  ? null
+                  : Text(dish.profile!.originLabel!),
               title: Text(
                 dish.name,
                 style: const TextStyle(fontWeight: FontWeight.w700),
@@ -753,11 +890,13 @@ class _MenuPage extends StatefulWidget {
     required this.candidates,
     required this.menu,
     required this.model,
+    this.analyze = false,
   });
   final MealBrief brief;
   final List<Dish> candidates;
   final List<Dish> menu;
   final ModelMenu? model;
+  final bool analyze;
 
   @override
   State<_MenuPage> createState() => _MenuPageState();
@@ -769,14 +908,55 @@ class _MenuPageState extends State<_MenuPage> {
   int? _preparedAt;
   late ServingPlan _serving;
   Future<List<MenuAdjustment>>? _adjustments;
+  Future<String>? _advice;
+
+  Future<String> _analyzePlan() async {
+    final plan = _serving;
+    final payload = <String, Object>{
+      'timing': {
+        'start': plan.begin.toIso8601String(),
+        'target': plan.target.toIso8601String(),
+        'ready': plan.readyAt.toIso8601String(),
+        'status': plan.status.name,
+        'late_minutes': plan.lateMinutes,
+        'bottleneck': plan.bottleneck,
+        'total_steps': plan.steps.length,
+        'resources': widget.brief.resources,
+      },
+      'steps': [
+        for (final step in plan.steps.take(60))
+          {
+            'dish': step.dish,
+            'task': step.title,
+            'from_minute': step.start,
+            'to_minute': step.end,
+            'resources': step.resources,
+          },
+      ],
+    };
+    final connection = await ModelConnection.current();
+    final response = await connection.request(
+      '/demo/plan/analyze',
+      body: payload,
+    );
+    final advice = response['advice'];
+    if (response['source'] != 'deepseek' ||
+        advice is! String ||
+        advice.trim().isEmpty) {
+      throw const MealProblem('这次没有收到可用的排程分析。');
+    }
+    return advice;
+  }
 
   @override
   void initState() {
     super.initState();
     _refreshPlan();
+    if (widget.analyze && _serving.steps.isNotEmpty) _advice = _analyzePlan();
   }
 
-  void _refreshPlan() {
+  void _refreshPlan({bool clearAdvice = true}) {
+    if (clearAdvice) _advice = null;
     final now = DateTime.now();
     _serving = planForServing(
       widget.brief,
@@ -803,7 +983,7 @@ class _MenuPageState extends State<_MenuPage> {
   final _purchased = <String>{};
 
   Future<void> _openPlan() async {
-    setState(_refreshPlan);
+    setState(() => _refreshPlan(clearAdvice: false));
     await kitchen.upsert('planned', {
       'id': newKitchenId(),
       'title': '${widget.brief.scene} · ${_menu.length} 道',
@@ -966,16 +1146,11 @@ class _MenuPageState extends State<_MenuPage> {
 
   @override
   Widget build(BuildContext context) {
-    final shopping = <String, int>{};
-    for (final dish in _menu) {
-      for (final item in dish.ingredients) {
-        shopping.update(
-          item.name,
-          (grams) => grams + item.grams,
-          ifAbsent: () => item.grams,
-        );
-      }
-    }
+    final shopping = shoppingAmounts(
+      _menu,
+      widget.brief.people,
+      portionBases: kitchen.recipePortionBases,
+    );
     return Scaffold(
       appBar: AppBar(title: const Text('开饭安排')),
       body: ListView(
@@ -991,7 +1166,7 @@ class _MenuPageState extends State<_MenuPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '食材估算 ${_money(_cost)} / 预算 ${_money(widget.brief.budgetCents)}',
+                  '${_menu.any((dish) => !dish.hasPrice) ? '已标价食材' : '食材估算'} ${_money(_cost)} / 预算 ${_money(widget.brief.budgetCents)}',
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -1018,19 +1193,39 @@ class _MenuPageState extends State<_MenuPage> {
             _changed
                 ? '已根据调整重新排程'
                 : widget.model == null
-                ? '离线菜谱推荐'
+                ? '时间线已按本餐厨具和人手计算'
                 : '推荐理由 · ${widget.model!.reason}',
             style: const TextStyle(color: _leaf),
           ),
+          if (widget.analyze && _serving.steps.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const _Heading('排程分析'),
+            FutureBuilder<String>(
+              future: _advice,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Text('正在分析锅具占用和备菜顺序…');
+                }
+                if (snapshot.hasData) return Text(snapshot.data!);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (snapshot.error case final MealProblem issue)
+                      Text(issue.message),
+                    TextButton(
+                      onPressed: () => setState(() => _advice = _analyzePlan()),
+                      child: const Text('分析当前排程'),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
           const SizedBox(height: 8),
           for (final (index, dish) in _menu.indexed)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: const Color(0xFFECE1D1),
-                foregroundColor: _red,
-                child: Text(dish.kind.characters.first),
-              ),
+              leading: RecipeThumbnail(dish: dish),
               onTap: () => openRecipe(context, dish, widget.brief.people),
               title: Text(
                 dish.name,
@@ -1088,53 +1283,36 @@ class _MenuPageState extends State<_MenuPage> {
             title: const Text('集中备菜'),
             subtitle: const Text('合并清点重复食材，分别分装'),
             children: [
-              for (final ingredient in shopping.keys)
-                if (_menu
-                        .where(
-                          (dish) => dish.ingredients.any(
-                            (item) => item.name == ingredient,
-                          ),
-                        )
-                        .length >
-                    1)
-                  ListTile(
-                    title: Text(
-                      '$ingredient · ${(shopping[ingredient]! * widget.brief.people / 4).ceil()} 克',
-                    ),
-                    subtitle: Text(
-                      _menu
-                          .where(
-                            (dish) => dish.ingredients.any(
-                              (item) => item.name == ingredient,
-                            ),
-                          )
-                          .map((dish) => dish.name)
-                          .join('、'),
-                    ),
-                  ),
+              for (final item in shopping.where(
+                (entry) => entry.dishes.length > 1,
+              ))
+                ListTile(
+                  title: Text('${item.name} · ${item.amount}'),
+                  subtitle: Text(item.dishes.join('、')),
+                ),
               const ListTile(title: Text('洗切时生熟分开，按菜分装后再下锅。')),
             ],
           ),
           const _Heading('采购清单'),
-          const Text('食材用量和费用为演示估算，可按实际用量调整。'),
+          const Text('食材用量按已知份量换算。标为原谱用量时请对照菜谱。'),
+          if (_menu.any((dish) => !dish.hasPrice))
+            const Text('部分菜品暂无价格，食材估算只计已标价部分。'),
           const SizedBox(height: 6),
-          for (final item in shopping.entries)
+          for (final item in shopping)
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              title: Text(item.key),
+              title: Text(item.name),
               subtitle: Text(
-                widget.brief.hasFood(item.key) ? '已有，核对数量' : '待采购',
+                widget.brief.hasFood(item.name) ? '已有，核对数量' : '待采购',
               ),
-              secondary: Text(
-                '${(item.value * widget.brief.people / 4).ceil()} 克',
-              ),
-              value: _purchased.contains(item.key),
+              secondary: Text(item.amount),
+              value: _purchased.contains(item.name),
               onChanged: (value) => setState(() {
                 if (value == true) {
-                  _purchased.add(item.key);
+                  _purchased.add(item.name);
                 } else {
-                  _purchased.remove(item.key);
+                  _purchased.remove(item.name);
                 }
               }),
             ),

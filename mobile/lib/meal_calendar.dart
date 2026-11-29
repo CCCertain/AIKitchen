@@ -108,97 +108,168 @@ class _MealCalendarPageState extends State<MealCalendarPage> {
   var _day = DateUtils.dateOnly(DateTime.now());
 
   Future<void> _edit(MealSlot slot) async {
-    final selected = await pickDishes(context, _mealIds(_day, slot));
-    if (selected != null) await _saveMeal(_day, slot, selected);
+    final day = _day;
+    final selected = await pickDishes(context, _mealIds(day, slot));
+    if (selected != null) await _saveMeal(day, slot, selected);
   }
 
+  Future<void> _selectDate() async {
+    final day = await _pickDay(context, _day);
+    if (mounted && day != null) setState(() => _day = day);
+  }
+
+  void _moveWeek(int weeks) => setState(() {
+    _day = DateTime(_day.year, _day.month, _day.day + weeks * 7);
+  });
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('膳食计划')),
-    body: AnimatedBuilder(
-      animation: kitchen,
-      builder: (context, _) {
-        final monday = DateTime(
-          _day.year,
-          _day.month,
-          _day.day - _day.weekday + 1,
-        );
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Row(
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final monday = DateTime(_day.year, _day.month, _day.day - _day.weekday + 1);
+    final today = DateUtils.isSameDay(_day, DateTime.now());
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('膳食计划'),
+        actions: [
+          IconButton(
+            tooltip: '选择日期',
+            onPressed: _selectDate,
+            icon: const Icon(Icons.calendar_month_outlined),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: AnimatedBuilder(
+            animation: kitchen,
+            builder: (context, _) => ListView(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
               children: [
-                Expanded(
-                  child: Text(
-                    '${_day.year}年${_day.month}月',
-                    style: Theme.of(context).textTheme.headlineSmall,
+                Material(
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: theme.dividerColor),
                   ),
-                ),
-                IconButton(
-                  tooltip: '上一周',
-                  onPressed: () => setState(
-                    () => _day = DateTime(_day.year, _day.month, _day.day - 7),
-                  ),
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                IconButton(
-                  tooltip: '下一周',
-                  onPressed: () => setState(
-                    () => _day = DateTime(_day.year, _day.month, _day.day + 7),
-                  ),
-                  icon: const Icon(Icons.chevron_right),
-                ),
-                IconButton(
-                  tooltip: '选择日期',
-                  onPressed: () async {
-                    final day = await _pickDay(context, _day);
-                    if (mounted && day != null) setState(() => _day = day);
-                  },
-                  icon: const Icon(Icons.calendar_month_outlined),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                for (var index = 0; index < 7; index++)
-                  Expanded(
-                    child: _dayButton(
-                      DateTime(monday.year, monday.month, monday.day + index),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            IconButton(
+                              tooltip: '上一周',
+                              onPressed: () => _moveWeek(-1),
+                              icon: const Icon(Icons.chevron_left),
+                            ),
+                            Expanded(
+                              child: Text(
+                                '${_day.year}年${_day.month}月',
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.titleSmall,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: '下一周',
+                              onPressed: () => _moveWeek(1),
+                              icon: const Icon(Icons.chevron_right),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            for (var index = 0; index < 7; index++)
+                              Expanded(
+                                child: _dayButton(
+                                  DateTime(
+                                    monday.year,
+                                    monday.month,
+                                    monday.day + index,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 17, bottom: 8),
+                  child: Text(
+                    '${today ? '今天 · ' : ''}${_day.month}月${_day.day}日',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Material(
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: theme.dividerColor),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (final slot in MealSlot.values) ...[
+                        if (slot != MealSlot.breakfast)
+                          const Divider(height: 1, indent: 14, endIndent: 14),
+                        _slot(slot),
+                      ],
+                    ],
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 20),
-            for (final slot in MealSlot.values) _slot(slot),
-          ],
-        );
-      },
-    ),
-  );
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _dayButton(DateTime day) {
     final selected = DateUtils.isSameDay(_day, day);
     final scheme = Theme.of(context).colorScheme;
+    final weekday = '一二三四五六日'[day.weekday - 1];
+    void select() => setState(() => _day = day);
     return Semantics(
       selected: selected,
       button: true,
-      label: '${day.month}月${day.day}日',
+      onTap: select,
+      label: '${day.month}月${day.day}日，星期$weekday',
+      excludeSemantics: true,
       child: InkWell(
-        onTap: () => setState(() => _day = day),
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: selected ? scheme.primaryContainer : null,
-            borderRadius: BorderRadius.circular(10),
-          ),
+        onTap: select,
+        borderRadius: BorderRadius.circular(9),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text('一二三四五六日'[day.weekday - 1]),
-              Text(
-                '${day.day}',
-                style: const TextStyle(fontWeight: FontWeight.w700),
+              Text(weekday, style: Theme.of(context).textTheme.labelSmall),
+              const SizedBox(height: 2),
+              Container(
+                constraints: const BoxConstraints(minWidth: 27, minHeight: 27),
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+                decoration: BoxDecoration(
+                  color: selected ? scheme.primary : null,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Align(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Text(
+                    '${day.day}',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: selected ? scheme.onPrimary : scheme.onSurface,
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -212,31 +283,44 @@ class _MealCalendarPageState extends State<MealCalendarPage> {
     final names = ids
         .map((id) => dishes.where((dish) => dish.id == id).firstOrNull?.name)
         .whereType<String>();
+    final theme = Theme.of(context);
+    final icon = switch (slot) {
+      MealSlot.breakfast => Icons.free_breakfast_outlined,
+      MealSlot.lunch => Icons.wb_sunny_outlined,
+      MealSlot.dinner => Icons.nights_stay_outlined,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ListTile(
-          contentPadding: EdgeInsets.zero,
+          dense: true,
+          minTileHeight: 58,
+          minLeadingWidth: 24,
+          horizontalTitleGap: 10,
+          contentPadding: const EdgeInsets.only(left: 14, right: 6),
+          leading: Icon(icon, size: 22, color: theme.colorScheme.primary),
           title: Text(
             slot.label,
-            style: const TextStyle(fontWeight: FontWeight.w700),
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
           ),
           subtitle: Text(ids.isEmpty ? '还未安排' : names.join('、')),
           trailing: IconButton(
             tooltip: ids.isEmpty ? '添加${slot.label}' : '编辑${slot.label}',
-            icon: Icon(
-              ids.isEmpty ? Icons.add_circle_outline : Icons.edit_outlined,
-            ),
+            icon: Icon(ids.isEmpty ? Icons.add : Icons.edit_outlined),
             onPressed: () => _edit(slot),
           ),
         ),
         if (ids.isNotEmpty)
-          TextButton.icon(
-            onPressed: () => widget.onArrange(context, ids, slot, day: _day),
-            icon: const Icon(Icons.timer_outlined),
-            label: const Text('安排这餐'),
+          Padding(
+            padding: const EdgeInsets.only(left: 38, bottom: 4),
+            child: TextButton.icon(
+              onPressed: () => widget.onArrange(context, ids, slot, day: _day),
+              icon: const Icon(Icons.timer_outlined),
+              label: const Text('安排这餐'),
+            ),
           ),
-        const Divider(),
       ],
     );
   }

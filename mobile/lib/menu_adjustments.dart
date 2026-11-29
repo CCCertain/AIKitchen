@@ -71,7 +71,15 @@ List<MenuAdjustment> calculateAdjustments(AdjustmentRequest input) {
       continue;
     }
     final remaining = cost - current.costCents(input.brief.people);
-    for (final option in input.candidates) {
+    final alternatives =
+        input.candidates.where((dish) => dish.family != current.family).toList()
+          ..sort((a, b) => a.estimatedMinutes.compareTo(b.estimatedMinutes));
+    final options = {
+      ...input.candidates.where((dish) => dish.family == current.family),
+      ...alternatives.where((dish) => dish.kind == current.kind).take(10),
+      ...alternatives.take(10),
+    };
+    for (final option in options) {
       if (option == current ||
           remaining + option.costCents(input.brief.people) >
               input.brief.budgetCents ||

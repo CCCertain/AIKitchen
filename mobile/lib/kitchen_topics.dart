@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'kitchen_editing.dart';
+
 import 'kitchen_store.dart';
 
 const topicExamples = [
@@ -270,6 +272,7 @@ class _ComposePostState extends State<_ComposePost> {
         padding: const EdgeInsets.all(20),
         children: [
           TextFormField(
+            cursorHeight: kitchenCaretHeight(context),
             controller: _title,
             maxLength: 50,
             decoration: const InputDecoration(labelText: '标题'),
@@ -278,6 +281,7 @@ class _ComposePostState extends State<_ComposePost> {
           ),
           const SizedBox(height: 12),
           TextFormField(
+            cursorHeight: kitchenCaretHeight(context),
             controller: _content,
             minLines: 4,
             maxLines: 8,

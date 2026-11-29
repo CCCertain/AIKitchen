@@ -58,6 +58,16 @@ class MainActivity : FlutterActivity() {
                 val folder = File(filesDir, "meal_photos").canonicalFile
                 result.success(original.parentFile == folder && (!original.exists() || original.delete()))
             }
+            "kitchenAccess" -> {
+                val file = File(filesDir, "kitchen-cloud-access")
+                result.success(if (file.isFile && file.length() in 32L..129L) file.readText().trim() else null)
+            }
+            "recipeSource" -> {
+                val uri = Uri.parse(call.argument<String>("url") ?: error("Missing recipe source"))
+                require(uri.scheme == "https" && uri.host in setOf("thewoksoflife.com", "github.com", "en.wikibooks.org", "commons.wikimedia.org", "creativecommons.org") && uri.userInfo == null)
+                startActivity(Intent(Intent.ACTION_VIEW, uri))
+                result.success(null)
+            }
             "sharePost" -> {
                 val text = call.argument<String>("text") ?: error("Missing share text")
                 val photo = call.argument<String>("path")?.let { File(it).canonicalFile }

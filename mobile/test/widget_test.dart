@@ -82,7 +82,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('番茄炒蛋'), findsOneWidget);
       expect(find.text('做法'), findsOneWidget);
-      expect(find.text('番茄洗净切块，鸡蛋打散。'), findsOneWidget);
+      expect(find.text('1. 番茄去蒂切块，准备调料'), findsOneWidget);
+      expect(find.text('开始跟做'), findsOneWidget);
       expect(find.text('查看这道菜的安排'), findsOneWidget);
       expect(find.text('整桌时间线'), findsNothing);
     },
@@ -100,12 +101,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('各道菜的做法'), findsOneWidget);
     expect(find.text('番茄炒蛋'), findsOneWidget);
-    final rice = find.text('米饭');
+    await tester.tap(find.text('番茄炒蛋').hitTestable());
+    await tester.pumpAndSettle();
+    final rice = find.text('米饭').hitTestable();
     await tester.scrollUntilVisible(rice, 120);
-    await tester.ensureVisible(rice);
     await tester.tap(rice);
     await tester.pumpAndSettle();
-    expect(find.textContaining('按电饭锅内胆刻度'), findsOneWidget);
+    expect(find.textContaining('按相应刻度补水'), findsOneWidget);
     expect(find.text('整桌时间线'), findsNothing);
     await tester.tap(find.text('查看整桌排程'));
     await tester.pumpAndSettle();
@@ -155,10 +157,42 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
-      for (final name in ['搜索菜谱', '做饭安排', '三餐搭配', '膳食计划', '热门话题']) {
+      for (final name in ['搜索菜谱', '做饭计划', '三餐搭配', '膳食计划', '热门话题']) {
         expect(find.text(name), findsOneWidget);
       }
       expect(find.byKey(const Key('meal-description')), findsNothing);
+      expect(find.text('定制厨具'), findsNothing);
+      expect(find.text('自定义口味'), findsOneWidget);
+      expect(find.text('家用量具'), findsOneWidget);
+      final shortcuts = ['三餐搭配', '膳食计划', '自定义口味', '家用量具', '热门话题'];
+      final positions = shortcuts.map(
+        (label) => tester.getCenter(find.text(label)),
+      );
+      expect(positions.map((position) => position.dy).toSet(), hasLength(1));
+      final deltas = positions.toList();
+      for (var index = 2; index < deltas.length; index++) {
+        expect(
+          deltas[index].dx - deltas[index - 1].dx,
+          closeTo(deltas[1].dx - deltas[0].dx, 0.5),
+        );
+      }
+
+      await tester.tap(find.text('膳食计划'));
+      await tester.pumpAndSettle();
+      for (final meal in ['早餐', '午餐', '晚餐']) {
+        expect(find.text(meal).hitTestable(), findsOneWidget);
+      }
+      expect(find.textContaining('今天 · '), findsOneWidget);
+      await tester.tap(find.byTooltip('下一周'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('今天 · '), findsNothing);
+      await tester.tap(find.byTooltip('添加早餐'));
+      await tester.pumpAndSettle();
+      expect(find.text('选择菜品'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('搜索菜谱'));
       await tester.pumpAndSettle();
@@ -166,6 +200,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('番茄炒蛋'), findsOneWidget);
       expect(find.text('清蒸鲈鱼'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('自定义口味'));
+      await tester.tap(find.text('自定义口味'));
+      await tester.pumpAndSettle();
+      expect(find.text('咸淡'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('家用量具'));
+      await tester.tap(find.text('家用量具'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('用量杯量出自家勺子'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
 
@@ -177,11 +224,33 @@ void main() {
       expect(find.text('家常早饭'), findsOneWidget);
       await tester.tap(find.text('我的'));
       await tester.pumpAndSettle();
-      expect(find.text('定制厨具'), findsOneWidget);
+      expect(find.text('定制厨具'), findsNothing);
       expect(find.text('自定义口味'), findsOneWidget);
+      expect(find.text('家用量具'), findsOneWidget);
+      await tester.tap(find.text('自定义口味'));
+      await tester.pumpAndSettle();
+      expect(find.text('咸淡'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('家用量具'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('用量杯量出自家勺子'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('动态'));
       await tester.pumpAndSettle();
       expect(find.text('记录我的一餐'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.tap(find.text('首页'));
+      await tester.pumpAndSettle();
+      expect(find.text('膳食计划').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('膳食计划'));
+      await tester.pumpAndSettle();
+      expect(find.text('晚餐').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

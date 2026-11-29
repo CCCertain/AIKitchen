@@ -4,9 +4,12 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'kitchen_editing.dart';
+
 import 'kitchen_notes.dart';
 import 'kitchen_store.dart';
 import 'meal_planner.dart';
+import 'recipe_cover.dart' show RecipeThumbnail;
 import 'serving_plan.dart';
 
 const _minute = 60000;
@@ -24,6 +27,8 @@ MealBrief _restoreBrief(Map<String, dynamic> data) => MealBrief(
   hasWok: data['wok'] as bool,
   hasSteamer: data['steamer'] as bool,
   hasRiceCooker: data['rice_cooker'] as bool,
+  hasOven: data['oven'] as bool? ?? false,
+  hasMicrowave: data['microwave'] as bool? ?? false,
 );
 
 Future<void> openCooking(
@@ -59,6 +64,8 @@ Future<void> openCooking(
     'wok': brief.hasWok,
     'steamer': brief.hasSteamer,
     'rice_cooker': brief.hasRiceCooker,
+    'oven': brief.hasOven,
+    'microwave': brief.hasMicrowave,
     'dish_ids': menu.map((dish) => dish.id).toList(),
     'facts': <String, dynamic>{
       for (final task in mealTasks(menu))
@@ -456,16 +463,11 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       0,
       (sum, dish) => sum + dish.costCents(brief.people),
     );
-    final shopping = <String, int>{};
-    for (final dish in menu) {
-      for (final item in dish.ingredients) {
-        shopping.update(
-          item.name,
-          (grams) => grams + item.grams,
-          ifAbsent: () => item.grams,
-        );
-      }
-    }
+    final shopping = shoppingAmounts(
+      menu,
+      brief.people,
+      portionBases: kitchen.recipePortionBases,
+    );
     return Scaffold(
       appBar: AppBar(title: const Text('做菜计时')),
       body: ListView(
@@ -517,15 +519,22 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             ],
           ),
           ExpansionTile(
+            title: const Text('本餐菜谱与做法'),
+            children: [
+              for (final dish in menu)
+                ListTile(
+                  leading: RecipeThumbnail(dish: dish),
+                  title: Text(dish.name),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openRecipe(context, dish, brief.people),
+                ),
+            ],
+          ),
+          ExpansionTile(
             title: const Text('当前采购清单'),
             children: [
-              for (final entry in shopping.entries)
-                ListTile(
-                  title: Text(entry.key),
-                  trailing: Text(
-                    '${(entry.value * brief.people / 4).ceil()} 克',
-                  ),
-                ),
+              for (final entry in shopping)
+                ListTile(title: Text(entry.name), trailing: Text(entry.amount)),
             ],
           ),
           const SizedBox(height: 10),
@@ -742,6 +751,7 @@ class _MealFeedbackPageState extends State<MealFeedbackPage> {
         _choices('难度', _effort, ['轻松', '适中', '费力'], (value) => _effort = value),
         const SizedBox(height: 10),
         TextField(
+          cursorHeight: kitchenCaretHeight(context),
           controller: _note,
           maxLength: 240,
           minLines: 2,

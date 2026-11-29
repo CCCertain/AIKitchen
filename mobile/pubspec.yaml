@@ -59,6 +59,12 @@ flutter:
   uses-material-design: true
   assets:
     - assets/demo_cases.json
+    - assets/recipe_library.json
+    - assets/recipe_localizations.json
+    - assets/recipe_covers.json
+    - assets/recipe_covers/
+    - assets/recipe_steps/
+    - assets/recipe_actions/
     - assets/supper-table.jpg
     - assets/recipe-egg.jpg
     - assets/recipe-fish.jpg
