@@ -1,30 +1,266 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
 import 'package:zhiwei_kitchen/main.dart';
+import 'package:zhiwei_kitchen/kitchen_store.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(kitchenDevice, (call) async {
+          if (call.method == 'read') return '{}';
+          if (call.method == 'write') return true;
+          return null;
+        });
   });
+  testWidgets(
+    'A formal dinner description recommends a larger menu and opens its schedule',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _openMealForm(tester);
+      expect(find.byTooltip('增加菜数（含主食）'), findsNothing);
+      expect(find.text('选择要保留的菜'), findsNothing);
+      await tester.enterText(
+        find.byKey(const Key('meal-description')),
+        '五人正式招待，预算200元，不放葱',
+      );
+      await tester.tap(find.text('离线搭配'));
+      await tester.pumpAndSettle();
+      final title = find.textContaining('正式招待 · 5 人 ·');
+      expect(title, findsOneWidget);
+      final count = RegExp(r'([1-8]) 道')
+          .firstMatch(tester.widget<Text>(title).data!)!
+          .group(1)!;
+      expect(int.parse(count), greaterThan(3));
+      expect(find.text('离线菜谱推荐'), findsOneWidget);
+      expect(find.text('各道菜的做法'), findsOneWidget);
+      expect(find.text('做法'), findsWidgets);
+      expect(find.text('开饭安排'), findsNothing);
+      await tester.tap(find.text('查看整桌排程'));
+      await tester.pumpAndSettle();
+      expect(find.text('开饭安排'), findsOneWidget);
+      await tester.tap(find.text('查看做菜顺序'));
+      await tester.pumpAndSettle();
+      expect(find.text('整桌时间线'), findsOneWidget);
+      await tester.tap(find.text('开始下厨演练'));
+      await tester.pumpAndSettle();
+      expect(find.text('下厨演练'), findsOneWidget);
+      await tester.tap(find.text('开始').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('延误 5 分钟').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('预计上桌'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('A casual two-person description produces a smaller menu', (
+    tester,
+  ) async {
+    await _openMealForm(tester);
+    await tester.enterText(
+      find.byKey(const Key('meal-description')),
+      '两人家常晚饭，清淡，预算 50 元',
+    );
+    await tester.tap(find.text('离线搭配'));
+    await tester.pumpAndSettle();
+    expect(find.text('家常 · 2 人 · 3 道'), findsOneWidget);
+    expect(find.textContaining('/ 预算 ¥50'), findsOneWidget);
+  });
+
+  testWidgets(
+    'A named recipe opens its directions directly even from the online button',
+    (tester) async {
+      await _openMealForm(tester);
+      await tester.enterText(
+        find.byKey(const Key('meal-description')),
+        '两人吃，西红柿炒鸡蛋怎么做',
+      );
+      await tester.tap(find.text('推荐菜单'));
+      await tester.pumpAndSettle();
+      expect(find.text('番茄炒蛋'), findsOneWidget);
+      expect(find.text('做法'), findsOneWidget);
+      expect(find.text('1. 番茄去蒂切块，准备调料'), findsOneWidget);
+      expect(find.text('开始跟做'), findsOneWidget);
+      expect(find.text('查看这道菜的安排'), findsOneWidget);
+      expect(find.text('整桌时间线'), findsNothing);
+    },
+  );
+
+  testWidgets('A specified meal lists each recipe before planning', (
+    tester,
+  ) async {
+    await _openMealForm(tester);
+    await tester.enterText(
+      find.byKey(const Key('meal-description')),
+      '两人晚饭，做三道菜：西红柿炒鸡蛋、清炒青菜和米饭',
+    );
+    await tester.tap(find.text('推荐菜单'));
+    await tester.pumpAndSettle();
+    expect(find.text('各道菜的做法'), findsOneWidget);
+    expect(find.text('番茄炒蛋'), findsOneWidget);
+    await tester.tap(find.text('番茄炒蛋').hitTestable());
+    await tester.pumpAndSettle();
+    final rice = find.text('米饭').hitTestable();
+    await tester.scrollUntilVisible(rice, 120);
+    await tester.tap(rice);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('按相应刻度补水'), findsOneWidget);
+    expect(find.text('整桌时间线'), findsNothing);
+    await tester.tap(find.text('查看整桌排程'));
+    await tester.pumpAndSettle();
+    expect(find.text('开饭安排'), findsOneWidget);
+    expect(find.text('查看做菜顺序'), findsOneWidget);
+  });
+
+  testWidgets('Empty or whitespace-only requests never generate a menu', (
+    tester,
+  ) async {
+    await _openMealForm(tester);
+    const prompt = '请先描述这顿饭，或填写一项用餐条件。';
+    await tester.tap(find.text('推荐菜单'));
+    await tester.pumpAndSettle();
+    expect(find.text(prompt), findsOneWidget);
+    expect(find.text('这桌菜单'), findsNothing);
+
+    final description = find.byKey(const Key('meal-description'));
+    await tester.ensureVisible(description);
+    await tester.enterText(description, '   ');
+    await tester.tap(find.text('离线搭配'));
+    await tester.pumpAndSettle();
+    expect(find.text(prompt), findsOneWidget);
+    expect(find.text('这桌菜单'), findsNothing);
+  });
+
+  testWidgets('An invalid budget stays on the meal form', (tester) async {
+    await _openMealForm(tester);
+    final extra = find.text('补充人数、预算和食材');
+    await tester.ensureVisible(extra);
+    await tester.tap(extra);
+    await tester.pumpAndSettle();
+    final budget = find.byKey(const Key('budget'));
+    await tester.ensureVisible(budget);
+    await tester.enterText(budget, '0');
+    await tester.tap(find.text('离线搭配'));
+    await tester.pumpAndSettle();
+    expect(find.text('请输入大于 0 的金额，最多两位小数'), findsOneWidget);
+    expect(find.text('这桌菜单'), findsNothing);
+  });
+  testWidgets(
+    'Home offers separate cooking tools and keeps the request form inside Design',
+    (tester) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      for (final name in ['搜索菜谱', '做饭计划', '三餐搭配', '膳食计划', '热门话题']) {
+        expect(find.text(name), findsOneWidget);
+      }
+      expect(find.byKey(const Key('meal-description')), findsNothing);
+      expect(find.text('定制厨具'), findsNothing);
+      expect(find.text('自定义口味'), findsOneWidget);
+      expect(find.text('家用量具'), findsOneWidget);
+      final shortcuts = ['三餐搭配', '膳食计划', '自定义口味', '家用量具', '热门话题'];
+      final positions = shortcuts.map(
+        (label) => tester.getCenter(find.text(label)),
+      );
+      expect(positions.map((position) => position.dy).toSet(), hasLength(1));
+      final deltas = positions.toList();
+      for (var index = 2; index < deltas.length; index++) {
+        expect(
+          deltas[index].dx - deltas[index - 1].dx,
+          closeTo(deltas[1].dx - deltas[0].dx, 0.5),
+        );
+      }
+
+      await tester.tap(find.text('膳食计划'));
+      await tester.pumpAndSettle();
+      for (final meal in ['早餐', '午餐', '晚餐']) {
+        expect(find.text(meal).hitTestable(), findsOneWidget);
+      }
+      expect(find.textContaining('今天 · '), findsOneWidget);
+      await tester.tap(find.byTooltip('下一周'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('今天 · '), findsNothing);
+      await tester.tap(find.byTooltip('添加早餐'));
+      await tester.pumpAndSettle();
+      expect(find.text('选择菜品'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('搜索菜谱'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '西红柿');
+      await tester.pumpAndSettle();
+      expect(find.text('番茄炒蛋'), findsOneWidget);
+      expect(find.text('清蒸鲈鱼'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('自定义口味'));
+      await tester.tap(find.text('自定义口味'));
+      await tester.pumpAndSettle();
+      expect(find.text('咸淡'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('家用量具'));
+      await tester.tap(find.text('家用量具'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('用量杯量出自家勺子'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('设计'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('早餐'));
+      await tester.pumpAndSettle();
+      expect(find.text('定制早餐'), findsOneWidget);
+      expect(find.text('家常早饭'), findsOneWidget);
+      await tester.tap(find.text('我的'));
+      await tester.pumpAndSettle();
+      expect(find.text('定制厨具'), findsNothing);
+      expect(find.text('自定义口味'), findsOneWidget);
+      expect(find.text('家用量具'), findsOneWidget);
+      await tester.tap(find.text('自定义口味'));
+      await tester.pumpAndSettle();
+      expect(find.text('咸淡'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('家用量具'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('用量杯量出自家勺子'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('动态'));
+      await tester.pumpAndSettle();
+      expect(find.text('记录我的一餐'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.tap(find.text('首页'));
+      await tester.pumpAndSettle();
+      expect(find.text('膳食计划').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('膳食计划'));
+      await tester.pumpAndSettle();
+      expect(find.text('晚餐').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+Future<void> _openMealForm(WidgetTester tester) async {
+  await tester.pumpWidget(const MyApp());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('设计'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('定制晚餐'));
+  await tester.pumpAndSettle();
 }

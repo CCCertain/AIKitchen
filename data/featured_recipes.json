@@ -1,0 +1,267 @@
+[
+  {
+    "id": "kung_pao",
+    "name": "宫保鸡丁",
+    "kind": "荤菜",
+    "collection": "中文家常菜",
+    "priceForFour": 36,
+    "servings": 2,
+    "tags": [
+      "家常",
+      "朋友小聚",
+      "辣",
+      "酸甜"
+    ],
+    "source": "https://github.com/Anduin2017/HowToCook/tree/master/dishes/meat_dish/宫保鸡丁",
+    "license": "知味厨房原创步骤，做法参考 HowToCook",
+    "illustrated": true,
+    "ingredients": [
+      {
+        "name": "去骨鸡腿肉",
+        "quantity": 300,
+        "unit": "克"
+      },
+      {
+        "name": "黄瓜",
+        "quantity": 100,
+        "unit": "克"
+      },
+      {
+        "name": "胡萝卜",
+        "quantity": 80,
+        "unit": "克"
+      },
+      {
+        "name": "熟花生米",
+        "quantity": 40,
+        "unit": "克"
+      },
+      {
+        "name": "干辣椒",
+        "quantity": 3,
+        "unit": "个",
+        "seasoning": true
+      },
+      {
+        "name": "葱姜蒜",
+        "quantity": 15,
+        "unit": "克",
+        "seasoning": true
+      },
+      {
+        "name": "生抽",
+        "quantity": 20,
+        "unit": "mL",
+        "seasoning": true
+      },
+      {
+        "name": "香醋",
+        "quantity": 15,
+        "unit": "mL",
+        "seasoning": true
+      },
+      {
+        "name": "白糖",
+        "quantity": 10,
+        "unit": "克",
+        "seasoning": true
+      },
+      {
+        "name": "淀粉",
+        "quantity": 10,
+        "unit": "克",
+        "seasoning": true
+      },
+      {
+        "name": "清水",
+        "quantity": 40,
+        "unit": "mL",
+        "seasoning": true
+      },
+      {
+        "name": "食用油",
+        "quantity": 20,
+        "unit": "mL",
+        "seasoning": true
+      }
+    ],
+    "steps": [
+      {
+        "title": "切丁并抓匀鸡肉",
+        "detail": "鸡腿肉切成约 1.5 厘米见方的小块。用 {{5:mL}} 生抽和 {{5:克}} 淀粉抓拌至看不见干粉，盖好放冰箱冷藏 10 分钟。换干净砧板，把黄瓜和胡萝卜切成约 1 厘米小丁，葱姜蒜切碎。",
+        "minutes": 10,
+        "needs": [
+          "cook"
+        ],
+        "image": 1
+      },
+      {
+        "title": "腌制时调好碗汁",
+        "detail": "把剩余 {{15:mL}} 生抽、{{15:mL}} 香醋、{{10:克}} 白糖、{{5:克}} 淀粉、{{40:mL}} 清水拌成碗汁。花生提前盛好。分开放碗汁和生鸡肉，用前再搅一次碗汁。",
+        "minutes": 5,
+        "needs": [
+          "cook"
+        ],
+        "image": 2
+      },
+      {
+        "title": "先炒鸡丁，再炒配菜",
+        "detail": "炒锅用中大火加热，放约一半油至容易流动，倒入鸡丁摊开，翻到各面都上色。用食物温度计检查最厚的一块，中心达到 74°C 后盛出。用剩余油中火炒香葱姜蒜和干辣椒，先倒胡萝卜，再倒黄瓜，翻到胡萝卜边缘微软。",
+        "minutes": 11,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ],
+        "image": 3
+      },
+      {
+        "title": "裹汁，最后放花生",
+        "detail": "鸡丁回锅，重新搅匀碗汁再淋入。开中大火边搅边煮，看到酱汁微沸、能薄薄挂在鸡丁上就关火。拌入熟花生即装盘。酱汁太稠时加一小勺水翻匀。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅稍降温后再清理，为下一道菜腾出炒锅。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sichuan_beef",
+    "name": "水煮牛肉",
+    "kind": "荤菜",
+    "collection": "中文家常菜",
+    "priceForFour": 64,
+    "servings": 2,
+    "tags": [
+      "朋友小聚",
+      "辣",
+      "下饭"
+    ],
+    "source": "https://github.com/Anduin2017/HowToCook/tree/master/dishes/meat_dish/水煮牛肉",
+    "license": "知味厨房原创步骤，做法参考 HowToCook",
+    "illustrated": true,
+    "ingredients": [
+      {
+        "name": "整切牛肉",
+        "quantity": 250,
+        "unit": "克"
+      },
+      {
+        "name": "生菜",
+        "quantity": 150,
+        "unit": "克"
+      },
+      {
+        "name": "姜蒜",
+        "quantity": 20,
+        "unit": "克",
+        "seasoning": true
+      },
+      {
+        "name": "郫县豆瓣酱",
+        "quantity": 20,
+        "unit": "克",
+        "seasoning": true
+      },
+      {
+        "name": "生抽",
+        "quantity": 15,
+        "unit": "mL",
+        "seasoning": true
+      },
+      {
+        "name": "淀粉",
+        "quantity": 10,
+        "unit": "克",
+        "seasoning": true
+      },
+      {
+        "name": "干辣椒",
+        "quantity": 3,
+        "unit": "个",
+        "seasoning": true
+      },
+      {
+        "name": "花椒",
+        "quantity": 2,
+        "unit": "克",
+        "seasoning": true
+      },
+      {
+        "name": "清水",
+        "quantity": 600,
+        "unit": "mL",
+        "seasoning": true
+      },
+      {
+        "name": "食用油",
+        "quantity": 20,
+        "unit": "mL",
+        "seasoning": true
+      }
+    ],
+    "steps": [
+      {
+        "title": "逆纹切牛肉，洗菜沥水",
+        "detail": "找出牛肉上的长纹，刀刃与纹路垂直，切成约 2–3 毫米厚的薄片。加入 {{15:mL}} 生抽、{{10:克}} 淀粉和约 {{10:mL}} 清水抓到表面有黏性，盖好冷藏。换干净容器洗净生菜，姜蒜分别切末。",
+        "minutes": 12,
+        "needs": [
+          "cook"
+        ],
+        "image": 1
+      },
+      {
+        "title": "炒出红汤，先烫生菜",
+        "detail": "用一口深炒锅，中小火放油、豆瓣酱及一半姜蒜，搅到油色变红、闻到香味。加入剩余约 {{590:mL}} 清水转大火烧开。生菜下锅烫至叶片变软，用干净漏勺捞出铺在耐热大碗里。",
+        "minutes": 10,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ],
+        "image": 2
+      },
+      {
+        "title": "少量分批下牛肉",
+        "detail": "把火调到汤面边缘持续冒小泡。把肉片逐片放开，刚下锅先等淀粉定型，再用筷子轻分；不要一次倒进一团。煮到最厚的肉片也充分加热，检查达到适用的安全熟度再盛进碗里，连汤浇在生菜上。",
+        "minutes": 8,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ],
+        "image": 3
+      },
+      {
+        "title": "添麻辣香味再上桌",
+        "detail": "剩余姜蒜、花椒和干辣椒放进仍热的汤里，开小火短煮让香味出来，再分入碗中。尝汤再决定是否加盐。戴隔热手套端碗，先放稳再分盛。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，等锅稍降温再清理，给下一道菜腾出锅。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  }
+]
