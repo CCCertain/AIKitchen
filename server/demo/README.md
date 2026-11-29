@@ -20,7 +20,7 @@ adb reverse tcp:8765 tcp:8765
 
 根目录 `render.yaml` 定义一个 Render HTTPS Web Service。使用仓库创建 Blueprint，在服务端录入 `DEEPSEEK_API_KEY` 与 `KITCHEN_ACCESS_TOKEN`，后者应是 32 到 128 位的随机字母、数字、下划线或短横线。后端按托管平台提供的 `PORT` 监听。生成口令可用 `python -c "import secrets; print(secrets.token_urlsafe(32))"`，只在服务端和自己的 App 配置中使用，避免把它存入源码或发到群聊。
 
-打开手机首页右上角“联网推荐设置”，填入部署后的 HTTPS 根地址与推荐访问口令，点“测试并保存”。连接测试使用 `GET /demo/connection`，验证口令和配置状态，不调用付费模型。推荐请求只向该地址发送口令。空配置时使用默认 USB 联调地址。
+联网版 App 通过编译参数 `KITCHEN_API_URL` 指定服务根地址，并从手机应用私有存储读取访问口令。`GET /demo/connection` 可检查口令与服务配置。USB 本机联调时，在 `mobile` 目录运行 `flutter run --dart-define=KITCHEN_API_URL=http://127.0.0.1:8765`，并保持前面的 `adb reverse` 转发。
 
 公开监听时要求口令，推荐端点接受 `Authorization: Bearer <推荐访问口令>`，并最多允许每个服务进程每小时发起 30 次请求。进程重启会重置这一计数。模型密钥只读取服务端环境变量。`GET /demo/health` 用于部署平台探活。
 

@@ -1,9 +1,9 @@
 # 所有AI开发助手的共同约定
 
-开始任务前阅读 PROJECT_CONTEXT.md、docs/API_CONTRACT.md、docs/DATA_SCHEMA.md、docs/TASK_BOARD.md 和相关代码。
+开始任务前阅读 PROJECT_CONTEXT.md、docs/API_CONTRACT.md、docs/DATA_SCHEMA.md 和相关代码。
 
 - 一次完成一个明确的小任务，说明输入、输出、修改目录与验收办法。
-- 按当前任务授权的角色修改目录；跨模块变更先说明影响，由对应负责人协调。
+- 按任务范围修改相关目录。跨模块变更先说明接口与调用方受到的影响。
 - 公共契约先更新样例和文档再实现；保持调用方、服务和算法一致。
 - AI理解需求和提议菜单；确定性程序校验约束、处理状态并排程。
 - 明确区分静态fixture、模拟实验、真实模型请求和实际烹饪。禁止虚构测试通过、模型调用或效率提升。
