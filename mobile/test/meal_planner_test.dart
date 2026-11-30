@@ -26,6 +26,128 @@ MealBrief brief(
 );
 
 void main() {
+  test('Three diners share a staple, protein, vegetable and soup', () {
+    final menu = [
+      for (final id in ['rice', 'egg', 'broccoli', 'soup'])
+        dishes.firstWhere((dish) => dish.id == id),
+    ];
+    expect(menu.map((dish) => dish.mealCourse), [
+      MealCourse.staple,
+      MealCourse.protein,
+      MealCourse.vegetable,
+      MealCourse.soup,
+    ]);
+    final portions = mealPortionFactors(menu, 3);
+    expect(portions['rice']! * 3, closeTo(1.9, .001));
+    expect(portions['egg']! * 3, closeTo(1.6, .001));
+    expect(portions['broccoli']! * 3, closeTo(2.4, .001));
+    expect(portions['soup']! * 3, closeTo(1.3, .001));
+    final shopping = shoppingAmounts(menu, 3, portionFactors: portions);
+    expect(shopping.firstWhere((item) => item.name == '大米').amount, '152 克');
+    expect(shopping.firstWhere((item) => item.name == '西兰花').amount, '228 克');
+    expect(shopping.firstWhere((item) => item.name == '食用油').amount, '4.8 mL');
+    expect(mealPortionFactors([menu[1]], 3), isEmpty);
+    expect(
+      mealPortionFactors(menu.take(3).toList(), 3)['rice'],
+      greaterThan(portions['rice']!),
+    );
+  });
+
+  test('Four two-serving recipes share one three-person meal', () {
+    Dish twoServingRecipe(
+      String id,
+      String kind,
+      String ingredient,
+      int grams,
+    ) => Dish(
+      id,
+      id,
+      kind,
+      0,
+      [],
+      [],
+      [],
+      profile: RecipeProfile(
+        'example',
+        Uri.parse('https://example.com'),
+        'fixture',
+        2,
+        [RecipeAmount(ingredient, quantity: grams.toDouble(), unit: '克')],
+        [],
+      ),
+    );
+    final meal = [
+      twoServingRecipe('rice', '主食', '大米', 150),
+      twoServingRecipe('chicken', '主菜', '鸡胸肉', 250),
+      twoServingRecipe('shrimp', '主菜', '虾', 200),
+      twoServingRecipe('broccoli', '蔬菜', '西兰花', 300),
+    ];
+    final portions = mealPortionFactors(meal, 3);
+    expect(portions.values, everyElement(lessThan(1)));
+    final amounts = shoppingAmounts(meal, 3, portionFactors: portions);
+    expect(amounts.map((item) => item.amount), [
+      '165 克',
+      '137.5 克',
+      '140 克',
+      '255 克',
+    ]);
+    expect(portions['chicken'], isNot(portions['shrimp']));
+    final lighterMeal = meal.where((dish) => dish.id != 'shrimp').toList();
+    expect(
+      mealPortionFactors(lighterMeal, 3)['chicken'],
+      greaterThan(portions['chicken']!),
+    );
+    expect(
+      mealPortionFactors(meal, 3, fixedFactors: {'chicken': .3})['chicken'],
+      .3,
+    );
+  });
+
+  test(
+    'Menu repair adds a missing course while preserving the rest of the meal',
+    () {
+      Dish dish(String id) => dishes.firstWhere((dish) => dish.id == id);
+      final proposed = [
+        dish('rice'),
+        dish('noodle'),
+        dish('egg'),
+        dish('soup'),
+      ];
+      final meal = brief('家常', request: '清淡，三个人吃', count: 4);
+      final options = [...proposed, dish('broccoli'), dish('cucumber')];
+      final repaired = improveMenuBalance(
+        meal,
+        proposed,
+        options,
+        availableMinutes: 60,
+      );
+      expect(repaired, containsAll([dish('rice'), dish('egg'), dish('soup')]));
+      expect(
+        repaired.map((dish) => dish.mealCourse).toSet(),
+        containsAll(mealCoreCourses),
+      );
+      expect(
+        repaired.where((dish) => dish.mealCourse == MealCourse.staple),
+        hasLength(1),
+      );
+      expect(
+        improveMenuBalance(meal, proposed, proposed, availableMinutes: 60),
+        same(proposed),
+      );
+    },
+  );
+
+  test('Light and non-spicy preferences affect the actual menu', () {
+    final meal = brief('家常', request: '一家三口，今天想吃清淡的，不想吃辣', count: 3);
+    final candidates = meal.candidates();
+    expect(candidates.any((dish) => dish.id == 'beef'), isFalse);
+    final menu = chooseMenu(meal, candidates);
+    expect(menu.map((dish) => dish.mealCourse).toSet(), mealCoreCourses);
+    final ribs = dishes.firstWhere((dish) => dish.id == 'ribs');
+    final fish = dishes.firstWhere((dish) => dish.id == 'fish');
+    expect(meal.tasteFit(fish), greaterThan(meal.tasteFit(ribs)));
+  });
+
   test(
     'Eight-dish menu respects ingredients, budget and available equipment',
     () {

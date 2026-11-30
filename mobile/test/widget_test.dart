@@ -89,6 +89,34 @@ void main() {
     },
   );
 
+  testWidgets(
+    'A family of three shares four dishes and buys the adjusted amounts',
+    (tester) async {
+      await _openMealForm(tester);
+      await tester.enterText(
+        find.byKey(const Key('meal-description')),
+        '我们一家三口，今晚做番茄炒蛋、清炒西兰花、番茄鸡蛋汤和米饭',
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('从描述识别到 3 人'), findsOneWidget);
+      await tester.tap(find.text('推荐菜单'));
+      await tester.pumpAndSettle();
+      expect(find.text('家常 · 3 人 · 4 道'), findsOneWidget);
+      expect(find.textContaining('按 3 人共享换算'), findsOneWidget);
+      final eggs = find.text('番茄炒蛋').hitTestable();
+      await tester.scrollUntilVisible(eggs, 100);
+      if (find.text('96 克').evaluate().isEmpty) {
+        await tester.tap(eggs);
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('96 克'), findsOneWidget);
+      expect(find.text('180 克'), findsNothing);
+      await tester.tap(find.text('查看整桌排程'));
+      await tester.pumpAndSettle();
+      expect(find.text('家常 · 3 人 · 4 道'), findsOneWidget);
+    },
+  );
+
   testWidgets('A specified meal lists each recipe before planning', (
     tester,
   ) async {

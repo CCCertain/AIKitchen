@@ -9,7 +9,6 @@ import 'meal_planner.dart';
 import 'recipe_cover.dart';
 import 'recipe_cooking.dart';
 import 'recipe_cooking_steps.dart';
-import 'recipe_guides.dart';
 import 'recipe_step_visual.dart';
 import 'taste_insights.dart';
 
@@ -20,6 +19,7 @@ Future<void> openRecipe(
   Dish dish,
   int people, {
   void Function(BuildContext, int)? onPlan,
+  double portionFactor = 1,
 }) {
   kitchen.upsert('browsed', {
     'id': dish.id,
@@ -28,13 +28,24 @@ Future<void> openRecipe(
   });
   return Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => _RecipePage(dish: dish, people: people, onPlan: onPlan),
+      builder: (_) => _RecipePage(
+        dish: dish,
+        people: people,
+        onPlan: onPlan,
+        portionFactor: portionFactor,
+      ),
     ),
   );
 }
 
 class _RecipePage extends StatefulWidget {
-  const _RecipePage({required this.dish, required this.people, this.onPlan});
+  const _RecipePage({
+    required this.dish,
+    required this.people,
+    required this.portionFactor,
+    this.onPlan,
+  });
+  final double portionFactor;
   final Dish dish;
   final int people;
   final void Function(BuildContext, int)? onPlan;
@@ -56,7 +67,12 @@ class _RecipePageState extends State<_RecipePage> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _GuideButton(dish: dish, people: _people),
+          _GuideButton(
+            dish: dish,
+            people: widget.portionFactor == 1
+                ? _people
+                : _people * widget.portionFactor,
+          ),
           if (widget.onPlan case final onPlan?)
             TextButton(
               onPressed: () => onPlan(context, _people),
@@ -76,7 +92,9 @@ class _RecipePageState extends State<_RecipePage> {
               children: [
                 Expanded(
                   child: Text(
-                    '$_people 人份 · ${dish.kind}',
+                    widget.portionFactor == 1
+                        ? '$_people 人份 · ${dish.kind}'
+                        : '$_people 人共享 · ${dish.kind}',
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                 ),
@@ -116,6 +134,15 @@ class _RecipePageState extends State<_RecipePage> {
                 },
               ),
             ),
+            if (widget.portionFactor != 1)
+              Text(
+                mealPortionLabel(
+                  dish,
+                  _people,
+                  widget.portionFactor,
+                  kitchen.recipePortionBases,
+                ),
+              ),
             const SizedBox(height: 16),
             if (dish.profile?.originLabel case final String origin)
               Text(origin, style: Theme.of(context).textTheme.titleSmall),
@@ -133,7 +160,12 @@ class _RecipePageState extends State<_RecipePage> {
               child: RecipePhoto(dish: dish, height: 206),
             ),
             _CoverCredit(cover: recipeCover(dish)),
-            RecipeDetails(dish: dish, people: _people, showGuideButton: false),
+            RecipeDetails(
+              dish: dish,
+              people: _people,
+              portionFactor: widget.portionFactor,
+              showGuideButton: false,
+            ),
             const Text(_safeRead),
             const Text('如有过敏，核对所有食材、调料标签和交叉接触情况。'),
           ],
@@ -196,7 +228,7 @@ class _CoverCredit extends StatelessWidget {
 class _GuideButton extends StatelessWidget {
   const _GuideButton({required this.dish, required this.people});
   final Dish dish;
-  final int people;
+  final num people;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -215,18 +247,22 @@ class RecipeDetails extends StatelessWidget {
     required this.dish,
     required this.people,
     this.showGuideButton = true,
+    this.portionFactor = 1,
   });
 
   final Dish dish;
   final int people;
+  final double portionFactor;
   final bool showGuideButton;
 
   @override
   Widget build(BuildContext context) {
+    final peopleForRecipe = portionFactor == 1
+        ? people
+        : people * portionFactor;
     final seasoning = recipeLiquidSeasonings[dish.id];
     final mlPerSpoon = (kitchen.object('calibration')['ml'] as num?)
         ?.toDouble();
-    final guide = recipeGuides[dish.id];
     final profile = dish.profile;
     if (profile != null) {
       return AnimatedBuilder(
@@ -234,7 +270,7 @@ class RecipeDetails extends StatelessWidget {
         builder: (context, _) => _ImportedRecipe(
           dish: dish,
           profile: profile,
-          people: people,
+          people: peopleForRecipe,
           spoonMl: mlPerSpoon,
           sourcePeople: profile.servings ?? kitchen.recipePortionBases[dish.id],
           showGuideButton: showGuideButton,
@@ -252,7 +288,9 @@ class RecipeDetails extends StatelessWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(item.name),
-            trailing: Text(recipeQuantity(item.grams * people / 4, '克')),
+            trailing: Text(
+              recipeQuantity(item.grams * peopleForRecipe / 4, '克'),
+            ),
           ),
         if (seasoning != null)
           ListTile(
@@ -260,8 +298,8 @@ class RecipeDetails extends StatelessWidget {
             title: Text('${seasoning.name}（调味参考）'),
             trailing: Text(
               mlPerSpoon != null && mlPerSpoon > 0
-                  ? '${(seasoning.ml * people / 4 / mlPerSpoon).toStringAsFixed(1)} 平勺'
-                  : '${(seasoning.ml * people / 4).toStringAsFixed(0)} mL',
+                  ? '${(seasoning.ml * peopleForRecipe / 4 / mlPerSpoon).toStringAsFixed(1)} 平勺'
+                  : recipeQuantity(seasoning.ml * peopleForRecipe / 4, 'mL'),
             ),
           ),
         const Divider(),
@@ -269,30 +307,16 @@ class RecipeDetails extends StatelessWidget {
           '做法',
           style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
         ),
-        for (final (index, step) in recipeCookingSteps(dish, people, 4).indexed)
+        for (final (index, step) in recipeCookingSteps(
+          dish,
+          peopleForRecipe,
+          4,
+        ).indexed)
           _RecipeStepCard(dishId: dish.id, index: index, step: step),
         if (showGuideButton)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: _GuideButton(dish: dish, people: people),
-          ),
-        if (guide?.source case final String source)
-          TextButton.icon(
-            onPressed: () async {
-              try {
-                await kitchenDevice.invokeMethod<void>('recipeSource', {
-                  'url': source,
-                });
-              } catch (_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(const SnackBar(content: Text('暂时无法打开参考网页。')));
-                }
-              }
-            },
-            icon: const Icon(Icons.open_in_new, size: 17),
-            label: const Text('查看做法参考 · The Woks of Life'),
+            child: _GuideButton(dish: dish, people: peopleForRecipe),
           ),
         const SizedBox(height: 12),
       ],
@@ -311,7 +335,7 @@ class _ImportedRecipe extends StatelessWidget {
   });
   final Dish dish;
   final RecipeProfile profile;
-  final int people;
+  final num people;
   final double? spoonMl;
   final int? sourcePeople;
   final bool showGuideButton;
@@ -446,23 +470,6 @@ class _ImportedRecipe extends StatelessWidget {
             padding: const EdgeInsets.only(top: 12),
             child: _GuideButton(dish: dish, people: people),
           ),
-        TextButton.icon(
-          onPressed: () async {
-            try {
-              await kitchenDevice.invokeMethod<void>('recipeSource', {
-                'url': profile.source.toString(),
-              });
-            } catch (_) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('暂时无法打开原菜谱。')));
-              }
-            }
-          },
-          icon: const Icon(Icons.open_in_new, size: 17),
-          label: const Text('打开原菜谱与作者信息'),
-        ),
-        Text(profile.license, style: Theme.of(context).textTheme.labelMedium),
         const SizedBox(height: 12),
       ],
     );
