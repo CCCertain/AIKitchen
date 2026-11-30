@@ -312,7 +312,8 @@ class _MealRequestPageState extends State<MealRequestPage> {
     final inferred = _mealContext(description);
     final people =
         int.tryParse(_people.text.trim()) ??
-        (widget.forArrangement && description.isEmpty ? 2 : inferred.people);
+        inferred.people ??
+        (widget.forArrangement && description.isEmpty ? 2 : 4);
     final budget = double.tryParse(_budget.text.trim());
     final cents = budget == null
         ? inferred.budgetCents ??
@@ -323,7 +324,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
         : (budget * 100).round();
     final prefs = kitchen.object('preferences');
     final cookingHistory = exact.isEmpty
-        ? cookingHistoryFor('不知道吃什么', kitchen.rows('cooked'))
+        ? cookingHistoryFor(description, kitchen.rows('cooked'))
         : const <CookedDish>[];
     MealBrief briefFor(int count) => MealBrief(
       scene: inferred.scene,
@@ -334,8 +335,9 @@ class _MealRequestPageState extends State<MealRequestPage> {
       request: [
         if (widget.slot != null) widget.slot!.label,
         description,
+      ].join(' '),
+      savedTaste: [
         if (prefs['咸淡'] case final String salt) salt == '偏淡' ? '清淡' : salt,
-        '${prefs['忌口'] ?? ''}',
         '${prefs['辣度'] ?? ''}',
         '${prefs['自定义口味'] ?? ''}',
       ].join(' '),
@@ -386,16 +388,33 @@ class _MealRequestPageState extends State<MealRequestPage> {
           .containsAll(constraints.locked)) {
         throw const MealProblem('指定的菜品与当前预算、忌口或厨具条件有冲突，请检查后重试。');
       }
-      final model = withModel && exact.isEmpty
+      var model = withModel && exact.isEmpty
           ? await _proposeWithModel(constraints, candidates, single: single)
           : null;
-      final menu = exact.isNotEmpty
+      var menu = exact.isNotEmpty
           ? exact
           : model != null
           ? _checkProposal(constraints, candidates, model.ids)
           : single
           ? chooseMenu(constraints, candidates)
           : _offlineMenu(constraints, candidates, briefFor);
+      if (model != null && menu.length >= 3) {
+        final balanced = improveMenuBalance(
+          constraints,
+          menu,
+          candidates,
+          availableMinutes: constraints.serveAt
+              .difference(DateTime.now())
+              .inMinutes,
+        );
+        if (balanced != menu) {
+          menu = balanced;
+          model = (
+            ids: menu.map((dish) => dish.id).toList(),
+            reason: '根据本餐的口味、预算和厨具，调整了主食、蔬菜和蛋白质菜的搭配。',
+          );
+        }
+      }
       if (menu.fold(0, (sum, dish) => sum + dish.costCents(people)) > cents) {
         throw const MealProblem('这组菜超过了本餐预算，请调整菜品或预算。');
       }
@@ -485,6 +504,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
   @override
   Widget build(BuildContext context) {
     final inferredTime = _suggestedServeAt(_request.text);
+    final describedPeople = _mealContext(_request.text).people;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -529,6 +549,9 @@ class _MealRequestPageState extends State<MealRequestPage> {
                 maxLines: 4,
                 maxLength: 800,
                 decoration: InputDecoration(
+                  helperText: describedPeople != null
+                      ? '从描述识别到 $describedPeople 人，可在下方修改'
+                      : null,
                   hintText: widget.forArrangement
                       ? '例如：三人晚餐，想半小时内上桌，不吃辣'
                       : '例如：两人家常，清淡一点，预算 50 元',
@@ -671,7 +694,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
   }
 }
 
-({String scene, int people, int? budgetCents}) _mealContext(
+({String scene, int? people, int? budgetCents}) _mealContext(
   String description,
 ) {
   final scene = RegExp(r'正式|招待|领导|宴请').hasMatch(description)
@@ -679,9 +702,11 @@ class _MealRequestPageState extends State<MealRequestPage> {
       : RegExp(r'朋友|下酒|小聚').hasMatch(description)
       ? '朋友小聚'
       : '家常';
-  final match = RegExp(r'([0-9]{1,2}|十[一二三四五六]?|[一二两三四五六七八九])\s*(?:个人|人份|人|位)')
-      .firstMatch(description);
-  final term = match?.group(1) ?? '';
+  const diners = r'(?<!\d)([0-9]{1,2}|十[一二三四五六]?|[一二两三四五六七八九])';
+  final match = RegExp(
+    '(?:一家|全家)\\s*$diners\\s*(?:口|个人|人)|$diners\\s*口之家|$diners\\s*(?:个大人|个人|人份|人|位)',
+  ).firstMatch(description);
+  final term = match?[1] ?? match?[2] ?? match?[3] ?? '';
   const chinese = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
   final int? number =
       int.tryParse(term) ??
@@ -698,7 +723,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
   final yuan = double.tryParse(money?.group(1) ?? '');
   return (
     scene: scene,
-    people: (number ?? 4).clamp(1, 16),
+    people: number?.clamp(1, 16),
     budgetCents: yuan != null && yuan > 0 ? (yuan * 100).round() : null,
   );
 }
@@ -768,14 +793,16 @@ Future<ModelMenu> _proposeWithModel(
           'id': dish.id,
           'name': dish.name,
           'kind': dish.kind,
+          'course': dish.mealCourse.label,
           'family': dish.family,
           'estimated_minutes': dish.steps.fold(
             0,
             (sum, step) => sum + step.minutes,
           ),
           'tags': dish.tags,
-          'ingredient_names': dish.ingredientNames
-              .take(7)
+          'ingredient_names': dish.amounts
+              .map((amount) => amount.displayName)
+              .take(9)
               .map((name) => name.length > 26 ? name.substring(0, 26) : name)
               .toList(),
           'total_cents': dish.costCents(brief.people),
@@ -803,7 +830,13 @@ Future<ModelMenu> _proposeWithModel(
       reason.trim().isEmpty) {
     throw const MealProblem('没有收到模型的有效结果。');
   }
-  return (ids: ids.cast<String>().toList(), reason: reason);
+  final reasonPeople = _mealContext(reason).people;
+  return (
+    ids: ids.cast<String>().toList(),
+    reason: reasonPeople != null && reasonPeople != brief.people
+        ? '按本餐需求从候选菜谱搭配。'
+        : reason,
+  );
 }
 
 class _MealRecipesPage extends StatelessWidget {
@@ -821,7 +854,18 @@ class _MealRecipesPage extends StatelessWidget {
   final void Function(BuildContext) onPlan;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: kitchen,
+    builder: (context, _) => _buildMenu(context),
+  );
+
+  Widget _buildMenu(BuildContext context) {
+    final portions = mealPortionFactors(
+      menu,
+      brief.people,
+      portionBases: kitchen.recipePortionBases,
+    );
+    final courses = menu.map((dish) => dish.mealCourse).toSet();
     final cost = menu.fold(
       0,
       (sum, dish) => sum + dish.costCents(brief.people),
@@ -837,10 +881,18 @@ class _MealRecipesPage extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '${menu.any((dish) => !dish.hasPrice) ? '已标价食材' : '食材估算'} ${_money(cost)} / 预算 ${_money(brief.budgetCents)}',
+            '${menu.any((dish) => !dish.hasPrice) ? '已标价食材估算' : '常规份量估算'} ${_money(cost)} / 预算 ${_money(brief.budgetCents)}',
           ),
           const SizedBox(height: 8),
           Text(summary),
+          const SizedBox(height: 12),
+          Text('搭配 · ${courses.map((course) => course.label).join('、')}'),
+          if (mealCoreCourses.difference(courses) case final missing
+              when missing.isNotEmpty)
+            Text(
+              '本菜单未单列${missing.map((course) => course.label).join('、')}，可按需要补充。',
+            ),
+          Text('按 ${brief.people} 人共享换算。整桌备料量会随主食、配菜和汤一起调整。'),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -862,14 +914,30 @@ class _MealRecipesPage extends StatelessWidget {
               childrenPadding: const EdgeInsets.only(bottom: 12),
               initiallyExpanded: index == 0,
               leading: RecipeThumbnail(dish: dish),
-              subtitle: dish.profile?.originLabel == null
-                  ? null
-                  : Text(dish.profile!.originLabel!),
+              subtitle: Text(
+                [
+                  if (dish.profile?.originLabel case final String origin)
+                    origin,
+                  dish.mealCourse.label,
+                  mealPortionLabel(
+                    dish,
+                    brief.people,
+                    portions[dish.id] ?? 1,
+                    kitchen.recipePortionBases,
+                  ),
+                ].join(' · '),
+              ),
               title: Text(
                 dish.name,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              children: [RecipeDetails(dish: dish, people: brief.people)],
+              children: [
+                RecipeDetails(
+                  dish: dish,
+                  people: brief.people,
+                  portionFactor: portions[dish.id] ?? 1,
+                ),
+              ],
             ),
         ],
       ),
@@ -904,6 +972,7 @@ class _MenuPage extends StatefulWidget {
 
 class _MenuPageState extends State<_MenuPage> {
   late final _menu = List<Dish>.of(widget.menu);
+  late var _portionFactors = _calculatePortions(_menu);
   var _prepared = <String>{};
   int? _preparedAt;
   late ServingPlan _serving;
@@ -999,6 +1068,7 @@ class _MenuPageState extends State<_MenuPage> {
           begin: _serving.begin,
           target: widget.brief.serveAt,
           brief: widget.brief,
+          portionFactors: _portionFactors,
           menu: List.of(_menu),
           prepared: Set.of(_prepared),
           preparedAt: _preparedAt,
@@ -1038,13 +1108,36 @@ class _MenuPageState extends State<_MenuPage> {
       _preparedAt = DateTime.now().millisecondsSinceEpoch;
     }
     setState(() {
-      _menu
-        ..clear()
-        ..addAll(option.menu);
+      _replaceMenu(option.menu);
       _prepared = Set.of(option.prepared);
       _changed = true;
       _refreshPlan();
     });
+  }
+
+  Map<String, double> _calculatePortions(
+    List<Dish> menu, {
+    Map<String, double> fixed = const {},
+  }) => mealPortionFactors(
+    menu,
+    widget.brief.people,
+    portionBases: kitchen.recipePortionBases,
+    fixedFactors: fixed,
+  );
+
+  void _replaceMenu(List<Dish> menu) {
+    _portionFactors = _calculatePortions(
+      menu,
+      fixed: {
+        for (final dish in menu)
+          if (_portionFactors.containsKey(dish.id) &&
+              (_prepared.contains('${dish.id}-0') || _purchased.isNotEmpty))
+            dish.id: _portionFactors[dish.id]!,
+      },
+    );
+    _menu
+      ..clear()
+      ..addAll(menu);
   }
 
   Widget _adjustmentList() => FutureBuilder<List<MenuAdjustment>>(
@@ -1137,7 +1230,7 @@ class _MenuPageState extends State<_MenuPage> {
     );
     if (choice != null && mounted) {
       setState(() {
-        _menu[index] = choice;
+        _replaceMenu(List.of(_menu)..[index] = choice);
         _changed = true;
         _refreshPlan();
       });
@@ -1150,6 +1243,7 @@ class _MenuPageState extends State<_MenuPage> {
       _menu,
       widget.brief.people,
       portionBases: kitchen.recipePortionBases,
+      portionFactors: _portionFactors,
     );
     return Scaffold(
       appBar: AppBar(title: const Text('开饭安排')),
@@ -1166,7 +1260,7 @@ class _MenuPageState extends State<_MenuPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${_menu.any((dish) => !dish.hasPrice) ? '已标价食材' : '食材估算'} ${_money(_cost)} / 预算 ${_money(widget.brief.budgetCents)}',
+                  '${_menu.any((dish) => !dish.hasPrice) ? '已标价食材估算' : '常规份量估算'} ${_money(_cost)} / 预算 ${_money(widget.brief.budgetCents)}',
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -1226,7 +1320,12 @@ class _MenuPageState extends State<_MenuPage> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: RecipeThumbnail(dish: dish),
-              onTap: () => openRecipe(context, dish, widget.brief.people),
+              onTap: () => openRecipe(
+                context,
+                dish,
+                widget.brief.people,
+                portionFactor: _portionFactors[dish.id] ?? 1,
+              ),
               title: Text(
                 dish.name,
                 style: const TextStyle(fontWeight: FontWeight.w700),
@@ -1294,7 +1393,7 @@ class _MenuPageState extends State<_MenuPage> {
             ],
           ),
           const _Heading('采购清单'),
-          const Text('食材用量按已知份量换算。标为原谱用量时请对照菜谱。'),
+          const Text('食材用量按整桌分量换算。标为原谱用量的食材可在菜谱里补原方人数。'),
           if (_menu.any((dish) => !dish.hasPrice))
             const Text('部分菜品暂无价格，食材估算只计已标价部分。'),
           const SizedBox(height: 6),
@@ -1334,11 +1433,13 @@ class _PlanPage extends StatefulWidget {
     required this.target,
     required this.brief,
     required this.menu,
+    required this.portionFactors,
     required this.prepared,
     required this.preparedAt,
   });
   final MealBrief brief;
   final List<Dish> menu;
+  final Map<String, double> portionFactors;
   final Set<String> prepared;
   final int? preparedAt;
   final List<ScheduledStep> steps;
@@ -1452,6 +1553,7 @@ class _PlanPageState extends State<_PlanPage> {
                         context,
                         brief: widget.brief,
                         menu: widget.menu,
+                        portionFactors: widget.portionFactors,
                         prepared: widget.prepared,
                         preparedAt: widget.preparedAt,
                       ),

@@ -17,7 +17,7 @@ Map<String, dynamic>? recipeCookingDraft(String dishId) =>
 Future<void> openRecipeCooking(
   BuildContext context,
   Dish dish,
-  int people,
+  num people,
 ) async {
   await kitchen.load();
   if (!context.mounted) return;
@@ -29,7 +29,7 @@ Future<void> openRecipeCooking(
     MaterialPageRoute(
       builder: (_) => RecipeCookingPage(
         dish: dish,
-        people: saved?['people'] as int? ?? people,
+        people: saved?['people'] as num? ?? people,
         sourcePeople: saved == null
             ? sourcePeople
             : saved['source_people'] as int?,
@@ -87,7 +87,7 @@ class RecipeCookingPage extends StatefulWidget {
   });
 
   final Dish dish;
-  final int people;
+  final num people;
   final int? sourcePeople;
   final Map<String, dynamic>? draft;
   final DateTime Function() clock;
@@ -396,7 +396,9 @@ class _RecipeCookingPageState extends State<RecipeCookingPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
         children: [
-          Text('${widget.people} 人份 · 第 ${_index + 1} / ${_steps.length} 步'),
+          Text(
+            '${recipeQuantity(widget.people.toDouble(), '人份')} · 第 ${_index + 1} / ${_steps.length} 步',
+          ),
           const SizedBox(height: 8),
           LinearProgressIndicator(value: (_index + 1) / _steps.length),
           const SizedBox(height: 18),

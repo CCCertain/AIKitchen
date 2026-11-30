@@ -33,7 +33,7 @@ class RecipeAmount {
     translatedRaw: raw,
   );
 
-  String? scaled(int people, int? sourcePeople) {
+  String? scaled(num people, int? sourcePeople) {
     if (sourcePeople == null || quantity == null || unit == null) return null;
     return recipeQuantity(
       quantity! * people / sourcePeople,
@@ -173,7 +173,7 @@ RecipeAmount parseRecipeAmount(RecipeAmount original) {
 
 final _stepAmount = RegExp(r'\{\{(\d+(?:\.\d+)?):([^{}]+)\}\}');
 
-String scaleRecipeInstruction(String text, int people, int? sourcePeople) =>
+String scaleRecipeInstruction(String text, num people, int? sourcePeople) =>
     text.replaceAllMapped(
       _stepAmount,
       (match) => recipeQuantity(

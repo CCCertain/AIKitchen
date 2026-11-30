@@ -3,22 +3,7 @@ import 'recipe_guides.dart';
 import 'recipe_portions.dart' show scaleRecipeInstruction;
 import 'recipe_step_visual.dart';
 
-const recipeLiquidSeasonings = {
-  'egg': (name: '食用油', ml: 12),
-  'fish': (name: '蒸鱼豉油', ml: 20),
-  'cucumber': (name: '香醋', ml: 16),
-};
-
-List<RecipeAmount> recipeCookingAmounts(Dish dish) => [
-  ...dish.amounts,
-  if (recipeLiquidSeasonings[dish.id] case final seasoning?)
-    RecipeAmount(
-      seasoning.name,
-      quantity: seasoning.ml.toDouble(),
-      unit: 'mL',
-      seasoning: true,
-    ),
-];
+List<RecipeAmount> recipeCookingAmounts(Dish dish) => dish.amounts;
 
 class RecipeCookingStep {
   const RecipeCookingStep(
@@ -152,7 +137,7 @@ const _expandedSteps = {
 
 List<RecipeCookingStep> recipeCookingSteps(
   Dish dish,
-  int people,
+  num people,
   int? sourcePeople,
 ) {
   final expanded = _expandedSteps[dish.id];
@@ -321,7 +306,7 @@ List<String> _splitDirections(String text) {
 
 Iterable<RecipeCookingStep> _fromDirection(
   String detail,
-  int people,
+  num people,
   int? sourcePeople, {
   bool international = false,
   String? title,

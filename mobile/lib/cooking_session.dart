@@ -35,6 +35,7 @@ Future<void> openCooking(
   BuildContext context, {
   MealBrief? brief,
   List<Dish>? menu,
+  Map<String, double> portionFactors = const {},
   Set<String> prepared = const {},
   int? preparedAt,
 }) async {
@@ -67,6 +68,7 @@ Future<void> openCooking(
     'oven': brief.hasOven,
     'microwave': brief.hasMicrowave,
     'dish_ids': menu.map((dish) => dish.id).toList(),
+    'portion_factors': portionFactors,
     'facts': <String, dynamic>{
       for (final task in mealTasks(menu))
         if (task.advancePrep && prepared.contains(task.id))
@@ -148,6 +150,12 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   bool? _exact;
 
   MealBrief get _brief => _restoreBrief(_data);
+  Map<String, double> get _portionFactors => {
+    for (final entry in (_data['portion_factors'] as Map? ?? const {}).entries)
+      if (entry.key is String && entry.value is num)
+        entry.key as String: (entry.value as num).toDouble(),
+  };
+
   List<Dish> get _menu => [
     for (final id in (_data['dish_ids'] as List))
       dishes.firstWhere((dish) => dish.id == id),
@@ -383,9 +391,23 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     );
     if (replacement == null || !mounted) return;
     setState(() {
-      _data['dish_ids'] = [
-        for (final dish in _menu) dish == from ? replacement.id : dish.id,
+      final menu = [
+        for (final dish in _menu) dish == from ? replacement : dish,
       ];
+      final portions = _portionFactors;
+      _data['dish_ids'] = menu.map((dish) => dish.id).toList();
+      if (portions.isNotEmpty) {
+        _data['portion_factors'] = mealPortionFactors(
+          menu,
+          _brief.people,
+          portionBases: kitchen.recipePortionBases,
+          fixedFactors: {
+            for (final dish in menu)
+              if (_facts.keys.any((key) => taskDishId(key) == dish.id))
+                dish.id: portions[dish.id] ?? 1,
+          },
+        );
+      }
       _update = '已将${from.name}换成${replacement.name}，剩余步骤重新安排。';
     });
     await _save(_update!);
@@ -467,6 +489,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       menu,
       brief.people,
       portionBases: kitchen.recipePortionBases,
+      portionFactors: _portionFactors,
     );
     return Scaffold(
       appBar: AppBar(title: const Text('做菜计时')),
@@ -526,7 +549,12 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                   leading: RecipeThumbnail(dish: dish),
                   title: Text(dish.name),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => openRecipe(context, dish, brief.people),
+                  onTap: () => openRecipe(
+                    context,
+                    dish,
+                    brief.people,
+                    portionFactor: _portionFactors[dish.id] ?? 1,
+                  ),
                 ),
             ],
           ),
