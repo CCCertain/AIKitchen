@@ -65,15 +65,17 @@ List<MenuAdjustment> calculateAdjustments(AdjustmentRequest input) {
     result[kind] = MenuAdjustment(kind, title, menu, prepared, plan);
   }
 
+  final byDuration = List<Dish>.of(input.candidates)
+    ..sort((a, b) => a.estimatedMinutes.compareTo(b.estimatedMinutes));
   for (final (index, current) in input.menu.indexed) {
     if (input.brief.locked.contains(current.id) ||
         input.prepared.contains('${current.id}-0')) {
       continue;
     }
     final remaining = cost - current.costCents(input.brief.people);
-    final alternatives =
-        input.candidates.where((dish) => dish.family != current.family).toList()
-          ..sort((a, b) => a.estimatedMinutes.compareTo(b.estimatedMinutes));
+    final alternatives = byDuration.where(
+      (dish) => dish.family != current.family,
+    );
     final options = {
       ...input.candidates.where((dish) => dish.family == current.family),
       ...alternatives.where((dish) => dish.kind == current.kind).take(10),

@@ -46,6 +46,16 @@ String recipeTimerClock(int seconds) {
   return '${hours == 0 ? '' : '${pad(hours)}:'}${pad(minutes)}:${pad(seconds % 60)}';
 }
 
+Future<int?> showRecipeTimerDuration(
+  BuildContext context, {
+  int? initialSeconds,
+  String title = '自定计时',
+  String confirm = '开始计时',
+}) => showDialog<int>(
+  context: context,
+  builder: (_) => _SetRecipeTimer(initialSeconds, title, confirm),
+);
+
 class _Reminder {
   const _Reminder(this.title, {required this.deadline, required this.pausedMs});
 
@@ -199,10 +209,7 @@ class _RecipeCookingPageState extends State<RecipeCookingPage> {
   }
 
   Future<void> _beginTimer(RecipeCookingStep step, int? seconds) async {
-    seconds ??= await showDialog<int>(
-      context: context,
-      builder: (_) => const _SetRecipeTimer(),
-    );
+    seconds ??= await showRecipeTimerDuration(context);
     if (seconds == null || !mounted) return;
     final end = widget.clock().millisecondsSinceEpoch + seconds * 1000;
     await _update(
@@ -454,15 +461,27 @@ class _RecipeCookingPageState extends State<RecipeCookingPage> {
 }
 
 class _SetRecipeTimer extends StatefulWidget {
-  const _SetRecipeTimer();
+  const _SetRecipeTimer(this.initialSeconds, this.title, this.confirm);
+
+  final int? initialSeconds;
+  final String title;
+  final String confirm;
 
   @override
   State<_SetRecipeTimer> createState() => _SetRecipeTimerState();
 }
 
 class _SetRecipeTimerState extends State<_SetRecipeTimer> {
-  final _minutes = TextEditingController();
-  final _seconds = TextEditingController();
+  late final _minutes = TextEditingController(
+    text: widget.initialSeconds == null
+        ? null
+        : '${widget.initialSeconds! ~/ 60}',
+  );
+  late final _seconds = TextEditingController(
+    text: widget.initialSeconds == null
+        ? null
+        : '${widget.initialSeconds! % 60}',
+  );
   final _form = GlobalKey<FormState>();
 
   @override
@@ -478,7 +497,7 @@ class _SetRecipeTimerState extends State<_SetRecipeTimer> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('自定计时'),
+    title: Text(widget.title),
     scrollable: true,
     content: Form(
       key: _form,
@@ -516,7 +535,7 @@ class _SetRecipeTimerState extends State<_SetRecipeTimer> {
         onPressed: () {
           if (_form.currentState!.validate()) Navigator.pop(context, _total);
         },
-        child: const Text('开始计时'),
+        child: Text(widget.confirm),
       ),
     ],
   );

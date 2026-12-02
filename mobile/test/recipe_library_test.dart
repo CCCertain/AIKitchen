@@ -69,6 +69,42 @@ void main() {
     expect(cake.profile!.directions.first.detail, contains('Preheat'));
   });
 
+  test('Searches the full library for regional requests and rotates past recent dishes', () {
+    final first = shortlistRecipes(brief, brief.candidates(), 26);
+    final varied = MealBrief(
+      scene: '家常',
+      people: 2,
+      count: 5,
+      budgetCents: 20000,
+      serveAt: brief.serveAt,
+      request: '我们想吃菲律宾风味',
+      avoid: '',
+      cooks: 1,
+      burners: 1,
+      hasWok: true,
+      hasSteamer: true,
+      hasRiceCooker: true,
+      hasOven: true,
+      hasMicrowave: true,
+      recentSuggestions: first.map((dish) => dish.id).toSet(),
+    );
+    final next = shortlistRecipes(varied, varied.candidates(), 26);
+    expect(
+      next.where((dish) => dish.profile?.origins.contains('菲律宾') ?? false),
+      isNotEmpty,
+    );
+    expect(next.where((dish) => dish.profile != null).length, greaterThan(5));
+    expect(
+      next
+          .map((dish) => dish.id)
+          .toSet()
+          .difference(varied.recentSuggestions)
+          .length,
+      greaterThan(8),
+    );
+    expect(chooseMenu(varied, varied.candidates()).length, 5);
+  });
+
   test('Every packaged recipe exposes its directions and compatible schedulable tasks', () {
     expect(catalog.length, greaterThan(1000));
     expect(dishes.length, catalog.length + 28);

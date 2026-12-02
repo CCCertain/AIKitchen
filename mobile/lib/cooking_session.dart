@@ -10,9 +10,10 @@ import 'kitchen_notes.dart';
 import 'kitchen_store.dart';
 import 'meal_planner.dart';
 import 'recipe_cover.dart' show RecipeThumbnail;
+import 'recipe_cooking.dart' show recipeTimerClock, showRecipeTimerDuration;
 import 'serving_plan.dart';
 
-const _minute = 60000;
+const _second = 1000;
 
 MealBrief _restoreBrief(Map<String, dynamic> data) => MealBrief(
   scene: data['scene'] as String,
@@ -107,10 +108,14 @@ MealSchedule remainingMeal(
     final status = fact['status'];
     final lanes = (fact['lanes'] as List).cast<String>();
     final start = fact['start'] as int;
+    final estimateBuffer = fact['estimate_buffer'] as int? ?? 0;
     final end = switch (status) {
       'done' || 'cancelled' => fact['end'] as int,
-      'paused' => now + (fact['remaining'] as int),
-      _ => math.max(fact['deadline'] as int, now + 15000),
+      'paused' => now + (fact['remaining'] as int) + estimateBuffer,
+      _ => switch ((fact['deadline'] as int) + estimateBuffer) {
+        final end when end > now => end,
+        _ => now + minuteMs,
+      },
     };
     final slot = (start: start, end: end, lanes: lanes);
     if (status == 'running' || status == 'paused') {
@@ -133,8 +138,9 @@ MealSchedule remainingMeal(
 }
 
 class CookingPage extends StatefulWidget {
-  const CookingPage({super.key, required this.data});
+  const CookingPage({super.key, required this.data, this.clock = DateTime.now});
   final Map<String, dynamic> data;
+  final DateTime Function() clock;
 
   @override
   State<CookingPage> createState() => _CookingPageState();
@@ -144,10 +150,15 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   late final _data = Map<String, dynamic>.of(widget.data);
   late final _facts = Map<String, dynamic>.from(_data['facts'] as Map);
   late final _events = List<dynamic>.from(_data['events'] as List);
+  final _timerOverrides = <String, int>{};
   Timer? _tick;
   var _saving = false;
   String? _update;
   bool? _exact;
+  MealSchedule? _forecast;
+  int _forecastRefreshAt = 0;
+  int get _now => widget.clock().millisecondsSinceEpoch;
+  late final _dishesById = {for (final dish in dishes) dish.id: dish};
 
   MealBrief get _brief => _restoreBrief(_data);
   Map<String, double> get _portionFactors => {
@@ -157,8 +168,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   };
 
   List<Dish> get _menu => [
-    for (final id in (_data['dish_ids'] as List))
-      dishes.firstWhere((dish) => dish.id == id),
+    for (final id in (_data['dish_ids'] as List)) ?_dishesById[id],
   ];
 
   @override
@@ -186,7 +196,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   String _key(String task) => '${_data['id']}:$task';
 
   Future<void> _restoreAlarms() async {
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = _now;
     for (final task in mealTasks(_menu)) {
       final fact = _facts[task.id] as Map?;
       if (fact?['status'] == 'running' && (fact!['deadline'] as int) > now) {
@@ -213,7 +223,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
 
   Future<void> _updateAlarm(DishTask task) async {
     final fact = _facts[task.id] as Map?;
-    if (fact?['status'] != 'running') {
+    if (fact?['status'] != 'running' || (fact!['deadline'] as int) <= _now) {
       await _deviceAction('cancelAlarm', {'key': _key(task.id)});
       return;
     }
@@ -221,7 +231,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       final exact = await kitchenDevice.invokeMethod<bool>('setAlarm', {
         'key': _key(task.id),
         'title': '${task.dish} · ${task.recipe.title}',
-        'when': fact!['deadline'],
+        'when': fact['deadline'],
       });
       if (mounted) setState(() => _exact = exact);
     } on MissingPluginException {
@@ -236,7 +246,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
 
   Future<void> _save(String reason, {String? taskId}) async {
     _events.add({
-      'at': DateTime.now().toIso8601String(),
+      'at': widget.clock().toIso8601String(),
       'message': reason,
       'task': taskId,
     });
@@ -247,13 +257,40 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _act(DishTask task, ActualWindow slot, String action) async {
+  Future<void> _setTimer(
+    DishTask task,
+    ActualWindow slot,
+    int seconds, {
+    required bool beforeStart,
+  }) async {
+    final duration = await showRecipeTimerDuration(
+      context,
+      initialSeconds: seconds.clamp(1, 43200),
+      title: beforeStart ? '修改计时时长' : '修改剩余时间',
+      confirm: beforeStart ? '保存时长' : '保存时间',
+    );
+    if (!mounted || duration == null) return;
+    if (beforeStart) {
+      setState(() => _timerOverrides[task.id] = duration);
+    } else {
+      await _act(task, slot, 'retime', seconds: duration);
+    }
+  }
+
+  Future<void> _act(
+    DishTask task,
+    ActualWindow slot,
+    String action, {
+    int? seconds,
+  }) async {
     if (_saving) return;
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = _now;
     final before = _facts[task.id] as Map?;
     final updated = before == null
         ? <String, dynamic>{}
         : Map<String, dynamic>.from(before);
+    final status = before?['status'];
+    if (action != 'start' && status != 'running' && status != 'paused') return;
     String reason;
     switch (action) {
       case 'start':
@@ -270,13 +307,14 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         )) {
           return;
         }
+        final timer = seconds! * _second;
         updated.addAll({
           'status': 'running',
           'start': now,
-          'deadline': now + task.recipe.minutes * _minute,
+          'deadline': now + timer,
           'lanes': slot.lanes,
         });
-        reason = '实际开始，按确认时间计时';
+        reason = '已开始计时 ${recipeTimerClock(timer ~/ _second)}';
       case 'pause':
         updated['remaining'] = math.max(0, (before!['deadline'] as int) - now);
         updated['status'] = 'paused';
@@ -285,14 +323,21 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         updated['status'] = 'running';
         updated['deadline'] = now + (before!['remaining'] as int);
         reason = '计时已恢复';
+      case 'retime':
       case 'extend':
-        if (before!['status'] == 'paused') {
-          updated['remaining'] = (before['remaining'] as int) + 5 * _minute;
+        final remaining = status == 'paused'
+            ? before!['remaining'] as int
+            : math.max(0, (before!['deadline'] as int) - now);
+        final duration = seconds == null
+            ? remaining + 5 * minuteMs
+            : seconds * _second;
+        if (status == 'paused') {
+          updated['remaining'] = duration;
         } else {
-          updated['deadline'] =
-              math.max(now, before['deadline'] as int) + 5 * _minute;
+          updated['deadline'] = now + duration;
         }
-        reason = '延长 5 分钟，后续安排已更新';
+        if (action == 'retime') updated['estimate_buffer'] = 0;
+        reason = action == 'extend' ? '延长 5 分钟，后续安排已更新' : '剩余时间已调整，后续安排已更新';
       case 'done':
         updated['status'] = 'done';
         updated['end'] = now;
@@ -307,6 +352,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     setState(() {
       _saving = true;
       _facts[task.id] = updated;
+      _forecast = null;
       if (action == 'cancel') {
         for (final pending in mealTasks(
           _menu,
@@ -396,6 +442,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       ];
       final portions = _portionFactors;
       _data['dish_ids'] = menu.map((dish) => dish.id).toList();
+      _forecast = null;
       if (portions.isNotEmpty) {
         _data['portion_factors'] = mealPortionFactors(
           menu,
@@ -424,7 +471,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         ? 0
         : ((dates.map((f) => f['end'] as int).reduce(math.max) -
                       dates.map((f) => f['start'] as int).reduce(math.min)) /
-                  _minute)
+                  minuteMs)
               .ceil();
     final ids = [
       for (final dish in _menu)
@@ -464,10 +511,21 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final menu = _menu;
     final tasks = mealTasks(menu);
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = _now;
     final brief = _brief;
     final target = brief.serveAt.millisecondsSinceEpoch;
-    final forecast = remainingMeal(tasks, brief.resources, _facts, now, target);
+    if (_forecast == null || now >= _forecastRefreshAt) {
+      _forecast = remainingMeal(tasks, brief.resources, _facts, now, target);
+      _forecastRefreshAt = (now ~/ minuteMs + 1) * minuteMs;
+      for (final fact in _facts.values.cast<Map>()) {
+        if (fact['status'] != 'running') continue;
+        final deadline = fact['deadline'] as int;
+        if (deadline > now) {
+          _forecastRefreshAt = math.min(_forecastRefreshAt, deadline);
+        }
+      }
+    }
+    final forecast = _forecast!;
     final remaining = forecast.windows;
     final actualEnd = forecast.ready;
     final allFinished = tasks.every(
@@ -520,6 +578,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                     : () async {
                         setState(() {
                           _data['cooks'] = brief.cooks + 1;
+                          _forecast = null;
                           _update = '增加一位帮手，仅重新安排未开始的任务。';
                         });
                         await _save(_update!);
@@ -607,7 +666,15 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       'paused' => fact!['remaining'] as int,
       _ => 0,
     };
-    final temperatureCheck = task.recipe.needs.contains('burner');
+    final recommendedSeconds = status == null
+        ? (slot.end - slot.start) ~/ _second
+        : task.recipe.minutes * 60;
+    final selectedSeconds = _timerOverrides[task.id] ?? recommendedSeconds;
+    final timerSeconds = (ms / _second).ceil();
+    final clock = recipeTimerClock(timerSeconds);
+    final temperatureCheck = task.recipe.needs.any(
+      const {'burner', 'steamer', 'rice_cooker', 'oven', 'microwave'}.contains,
+    );
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -621,13 +688,21 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             Text(
               '${_time(slot.start)}–${_time(slot.end)} · ${slot.lanes.join('、')}',
             ),
+            if (status == null)
+              Text(
+                '推荐时长 ${recommendedSeconds ~/ 60} 分钟',
+                style: Theme.of(context).textTheme.titleMedium,
+              )
+            else
+              Text('计划用时 ${task.recipe.minutes} 分钟'),
             if (status == 'running' || status == 'paused') ...[
               Text(
                 status == 'paused'
-                    ? '已暂停 · ${_remaining(ms)}'
+                    ? '已暂停 · 剩余 $clock'
                     : ms > 0
-                    ? _remaining(ms)
-                    : '已到时，请检查并确认实际状态。',
+                    ? '剩余 $clock'
+                    : '计时到，请检查状态，再延长或确认完成。',
+                style: Theme.of(context).textTheme.titleMedium,
               ),
               if (temperatureCheck)
                 Text(
@@ -639,7 +714,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                 spacing: 5,
                 children: [
                   TextButton(
-                    onPressed: _saving
+                    onPressed: _saving || ms <= 0
                         ? null
                         : () => _act(
                             task,
@@ -653,6 +728,17 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                         ? null
                         : () => _act(task, slot, 'extend'),
                     child: const Text('延长 5 分钟'),
+                  ),
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => _setTimer(
+                            task,
+                            slot,
+                            timerSeconds,
+                            beforeStart: false,
+                          ),
+                    child: const Text('修改剩余时间'),
                   ),
                   TextButton(
                     onPressed: _saving ? null : () => _act(task, slot, 'done'),
@@ -673,9 +759,42 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             else if (ready) ...[
               if (slot.start > now + minuteMs)
                 Text('建议 ${_time(slot.start)} 开始，提前操作会重新估算上桌时间。'),
-              TextButton(
-                onPressed: _saving ? null : () => _act(task, slot, 'start'),
-                child: const Text('开始计时'),
+              if (selectedSeconds != recommendedSeconds)
+                Text('本次计时 ${recipeTimerClock(selectedSeconds)}'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  FilledButton(
+                    onPressed: _saving
+                        ? null
+                        : () => _act(
+                            task,
+                            slot,
+                            'start',
+                            seconds: selectedSeconds,
+                          ),
+                    child: const Text('开始计时'),
+                  ),
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => _setTimer(
+                            task,
+                            slot,
+                            selectedSeconds,
+                            beforeStart: true,
+                          ),
+                    child: const Text('修改时长'),
+                  ),
+                  if (selectedSeconds != recommendedSeconds)
+                    TextButton(
+                      onPressed: _saving
+                          ? null
+                          : () =>
+                                setState(() => _timerOverrides.remove(task.id)),
+                      child: const Text('恢复推荐'),
+                    ),
+                ],
               ),
             ] else
               const Text('等待前置步骤或厨具'),
@@ -817,9 +936,4 @@ class _MealFeedbackPageState extends State<MealFeedbackPage> {
 String _time(int stamp) {
   final d = DateTime.fromMillisecondsSinceEpoch(stamp);
   return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-}
-
-String _remaining(int ms) {
-  final seconds = (ms / 1000).ceil();
-  return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 }

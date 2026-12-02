@@ -254,6 +254,14 @@ MealSchedule scheduleForServing(
       .toList();
   final fixed = {...done, ...active};
   final pending = tasks.where((task) => !fixed.containsKey(task.id)).toList();
+  final lanesByNeeds = <String, List<List<String>>>{};
+  final laneOptions = {
+    for (final task in pending)
+      task.id: lanesByNeeds.putIfAbsent(
+        task.recipe.needs.join(','),
+        () => _availableLanes(task, resources),
+      ),
+  };
   final byId = {for (final task in pending) task.id: task};
   final successors = {for (final task in pending) task.previous: task.id};
   final tail = <String, int>{};
@@ -299,7 +307,7 @@ MealSchedule scheduleForServing(
       byId,
       successors,
       tail,
-      resources,
+      laneOptions,
       fixed,
       active,
       from,
@@ -315,7 +323,8 @@ MealSchedule scheduleForServing(
   final horizon = math.max(target, earliest ?? from);
   for (final forward in forwardPlans) {
     final anchor = math.max(target, _readyAt(servingTasks, forward, from));
-    consider(_rightShift(pending, successors, forward, anchor));
+    consider(_rightShift(pending, successors, forward, active, anchor));
+    if (!thorough && best!.score[0] == 0 && best!.score[2] == 0) return best!;
   }
   for (final anchor in {target, horizon}) {
     if (anchor < from) continue;
@@ -325,7 +334,7 @@ MealSchedule scheduleForServing(
         byId,
         successors,
         tail,
-        resources,
+        laneOptions,
         fixed,
         active,
         from,
@@ -343,6 +352,7 @@ Map<String, ActualWindow> _rightShift(
   List<DishTask> pending,
   Map<String?, String> successors,
   Map<String, ActualWindow> forward,
+  Map<String, ActualWindow> active,
   int target,
 ) {
   final shifted = {...forward};
@@ -356,6 +366,12 @@ Map<String, ActualWindow> _rightShift(
     end = math.min(end, shifted[successors[task.id]]?.start ?? end);
     for (final lane in original.lanes) {
       end = math.min(end, nextOnLane[lane] ?? end);
+      for (final reservation in active.values) {
+        if (reservation.start >= original.end &&
+            reservation.lanes.contains(lane)) {
+          end = math.min(end, reservation.start);
+        }
+      }
     }
     // A feasible forward plan may have a long tail of post-serve cleanup.
     end = math.max(end, original.end);
@@ -390,7 +406,7 @@ Map<String, ActualWindow>? _trial(
   Map<String, DishTask> byId,
   Map<String?, String> successors,
   Map<String, int> tail,
-  Map<String, List<String>> resources,
+  Map<String, List<List<String>>> laneOptions,
   Map<String, ActualWindow> fixed,
   Map<String, ActualWindow> active,
   int from,
@@ -424,7 +440,13 @@ Map<String, ActualWindow>? _trial(
           ? placed[successor]?.start ??
                 (task.servingWindow == null ? target + length : target)
           : math.max(floor, placed[task.previous]?.end ?? from);
-      final slot = _findSlot(task, resources, used, boundary, backwards);
+      final slot = _findSlot(
+        laneOptions[task.id]!,
+        length,
+        used,
+        boundary,
+        backwards,
+      );
       if (backwards && slot.start < floor) return null;
       final window = task.servingWindow ?? byId[successor]?.servingWindow ?? 75;
       final edge = backwards ? -slot.end : slot.start;
@@ -449,14 +471,10 @@ Map<String, ActualWindow>? _trial(
   return placed;
 }
 
-ActualWindow _findSlot(
+List<List<String>> _availableLanes(
   DishTask task,
   Map<String, List<String>> resources,
-  Map<String, List<ResourceInterval>> used,
-  int boundary,
-  bool backwards,
 ) {
-  final length = task.recipe.minutes * minuteMs;
   var choices = <List<String>>[const []];
   for (final need in task.recipe.needs) {
     choices = [
@@ -464,6 +482,16 @@ ActualWindow _findSlot(
         for (final lane in resources[need]!) [...prefix, lane],
     ];
   }
+  return choices;
+}
+
+ActualWindow _findSlot(
+  List<List<String>> choices,
+  int length,
+  Map<String, List<ResourceInterval>> used,
+  int boundary,
+  bool backwards,
+) {
   ActualWindow? best;
   for (final lanes in choices) {
     var start = backwards ? boundary - length : boundary;

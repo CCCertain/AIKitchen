@@ -32,11 +32,15 @@ class TasteInsights extends StatelessWidget {
         .entries
         .where((entry) => entry.value is String && saved[entry.key] == null)
         .toList();
+    final completed = kitchen.rows('cooked');
+    final tastes = cookingTasteClues(completed).entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
     final oftenCooked = cookingHistoryFor(
       '不知道吃什么',
-      kitchen.rows('cooked'),
+      completed,
     ).where((entry) => entry.meals >= 2).take(3);
     if (inferred.isEmpty &&
+        tastes.isEmpty &&
         oftenCooked.isEmpty &&
         kitchen.object(_cluesKey).isEmpty) {
       return const SizedBox.shrink();
@@ -58,6 +62,12 @@ class TasteInsights extends StatelessWidget {
               }),
               child: const Text('确认记住'),
             ),
+          ),
+        for (final entry in tastes.take(4))
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('可能偏好${entry.key}'),
+            subtitle: Text('最近做过的 ${entry.value} 餐里有这个味型'),
           ),
         for (final entry in oftenCooked)
           ListTile(

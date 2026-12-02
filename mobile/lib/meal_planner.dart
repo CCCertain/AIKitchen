@@ -150,9 +150,9 @@ Map<String, double> mealPortionFactors(
   }
   final totalTargets = groups.keys.fold(
     0.0,
-    (sum, role) => sum + _foodByCourse[role]!,
+    (sum, role) => sum + _foodByCourse[role]! * math.sqrt(groups[role]!.length),
   );
-  final tableScale = math.min(1.0, _tableFoodPerDiner / totalTargets);
+  final tableScale = _tableFoodPerDiner / totalTargets;
   final result = <String, double>{};
   for (final entry in groups.entries) {
     final role = entry.key;
@@ -175,8 +175,11 @@ Map<String, double> mealPortionFactors(
                 ),
         ),
     };
-    var foodLeft = _foodByCourse[role]! * tableScale * people;
-    var brothLeft = _brothPerDiner * people;
+    final foodBudget =
+        _foodByCourse[role]! * math.sqrt(dishes.length) * tableScale * people;
+    final brothBudget = _brothPerDiner * people * math.min(1.0, tableScale);
+    var foodLeft = foodBudget;
+    var brothLeft = brothBudget;
     var platesLeft = dishes.length;
     for (final dish in dishes) {
       final factor = fixedFactors[dish.id];
@@ -186,10 +189,10 @@ Map<String, double> mealPortionFactors(
           ? null
           : people * factor / original.base!;
       foodLeft -= scale == null || original.food == null
-          ? _foodByCourse[role]! * tableScale * people / dishes.length
+          ? foodBudget / dishes.length
           : original.food! * scale;
       brothLeft -= scale == null || original.broth == null
-          ? _brothPerDiner * people / dishes.length
+          ? brothBudget / dishes.length
           : original.broth! * scale;
       platesLeft--;
       result[dish.id] = factor;
@@ -681,11 +684,12 @@ typedef RecipeRequest = ({
   bool single,
   bool exact,
   bool unavailable,
+  int? requestedCount,
 });
 
 RecipeRequest recipeRequest(String request) {
   final whitespace = RegExp(r'\s+');
-  final text = request.replaceAll(whitespace, '');
+  final text = request.replaceAll(whitespace, '').toLowerCase();
   const aliases = {
     'egg': ['西红柿炒鸡蛋', '西红柿炒蛋', '番茄炒鸡蛋'],
     'greens': ['清炒青菜', '清炒生菜', '炒青菜'],
@@ -705,19 +709,19 @@ RecipeRequest recipeRequest(String request) {
       if (dish.profile?.originalName case final String name) name,
       ...?aliases[dish.id],
     }) {
-      for (final match in RegExp(
-        RegExp.escape(phrase.replaceAll(whitespace, '')),
-        caseSensitive: false,
-      ).allMatches(text)) {
-        final prefix = text
-            .substring(0, match.start)
-            .split(RegExp(r'[，,。；;、]'))
-            .last;
+      final needle = phrase.replaceAll(whitespace, '').toLowerCase();
+      if (needle.isEmpty) continue;
+      for (
+        var start = text.indexOf(needle);
+        start != -1;
+        start = text.indexOf(needle, start + needle.length)
+      ) {
+        final prefix = text.substring(0, start).split(RegExp(r'[，,。；;、]')).last;
         if (RegExp(r'(?:不想|不要|不吃|别做|已有|已经有|家里有|有剩)(?:吃|做)?$')
             .hasMatch(prefix)) {
           continue;
         }
-        hits.add((dish: dish, start: match.start, end: match.end));
+        hits.add((dish: dish, start: start, end: start + needle.length));
       }
     }
   }
@@ -734,9 +738,11 @@ RecipeRequest recipeRequest(String request) {
     if (!named.contains(hit.dish)) named.add(hit.dish);
   }
   final instructions = RegExp(r'怎么(?:做|炒|煮|蒸|烧|煎)|做法|求菜谱|怎么下锅').hasMatch(text);
-  final countMatch = RegExp(r'([二两三四五六七八九十2-9])道').firstMatch(text);
+  final countMatch = RegExp(r'(?<![0-9])([一二两三四五六七八九十]|[0-9]{1,2})道(?:菜)?')
+      .firstMatch(text);
   final countText = countMatch?.group(1) ?? '';
   const chineseCounts = {
+    '一': 1,
     '二': 2,
     '两': 2,
     '三': 3,
@@ -766,10 +772,9 @@ RecipeRequest recipeRequest(String request) {
   final exact =
       named.isNotEmpty &&
       (instructions || cooking || justNames) &&
-      (!addsDishes ||
-          (!wantsMore && named.length > 1 && requestedCount == named.length));
+      (!addsDishes || (!wantsMore && requestedCount == named.length));
   final single =
-      !addsDishes &&
+      (!addsDishes || requestedCount == 1) &&
       named.length < 2 &&
       (asksForOne || (exact && named.length == 1));
   final unavailable =
@@ -785,22 +790,26 @@ RecipeRequest recipeRequest(String request) {
     single: single,
     exact: exact,
     unavailable: unavailable,
+    requestedCount: requestedCount ?? (asksForOne ? 1 : null),
   );
 }
 
 typedef CookedDish = ({Dish dish, int meals});
 
-List<CookedDish> cookingHistoryFor(
-  String request,
-  Iterable<Map<String, dynamic>> completedMeals,
-) {
+bool needsMealIdeas(String request) {
   final description = request.replaceAll(RegExp(r'\s+'), '');
-  final needsIdeas = RegExp(
+  return RegExp(
     r'(?:不知道|不确定|没想好|没决定|想不出|想不到|纠结)[^，。！？；,]{0,12}(?:吃|做|煮)(?:点)?(?:什么|啥|哪道菜|哪些菜)'
     r'|(?:吃|做)(?:点)?(?:什么|啥)(?:好|呢)?(?=$|[？?。！，,；;])'
     r'|没主意|菜单灵感|随便推荐(?:几个|几道)?菜',
   ).hasMatch(description);
-  if (!needsIdeas) return const [];
+}
+
+List<CookedDish> cookingHistoryFor(
+  String request,
+  Iterable<Map<String, dynamic>> completedMeals,
+) {
+  if (!needsMealIdeas(request)) return const [];
   final known = {for (final dish in dishes) dish.id: dish};
   final counts = <String, int>{};
   for (final meal in completedMeals.take(10)) {
@@ -828,6 +837,48 @@ List<CookedDish> cookingHistoryFor(
   ];
 }
 
+final _tastePatterns = <String, RegExp>{
+  '清淡': RegExp(r'清淡|清蒸|清炒|白灼|白切|清汤'),
+  '香辣': RegExp(r'麻辣|香辣|辣椒|辣酱|干锅|水煮牛肉|泡椒|\b(chilli|chili|cayenne)\b'),
+  '酸甜': RegExp(r'酸甜|糖醋|咕噜|sweet and sour'),
+  '酸辣': RegExp(r'酸辣|hot and sour'),
+  '酱香': RegExp(r'酱香|红烧|香菇焖|卤味|照烧|teriyaki'),
+  '蒜香': RegExp(r'蒜香|蒜蓉|蒜泥'),
+  '咖喱': RegExp(r'咖喱|curry'),
+};
+final _recipeTastes = Expando<Set<String>>();
+Set<String> recipeTastes(Dish dish) =>
+    _recipeTastes[dish] ??= _inferTastes(dish);
+
+Set<String> _inferTastes(Dish dish) {
+  final text = [
+    dish.name,
+    ...dish.tags,
+    ...dish.ingredientNames,
+    ...dish.amounts.map((item) => item.displayName),
+  ].join(' ').toLowerCase();
+  return {
+    for (final entry in _tastePatterns.entries)
+      if (entry.value.hasMatch(text)) entry.key,
+  };
+}
+
+Map<String, int> cookingTasteClues(Iterable<Map<String, dynamic>> completed) {
+  final byId = {for (final dish in dishes) dish.id: dish};
+  final counts = <String, int>{};
+  for (final meal in completed.take(10)) {
+    if (meal['dish_ids'] is! List) continue;
+    final tastes = {
+      for (final id in (meal['dish_ids'] as List).whereType<String>())
+        if (byId[id] case final dish?) ...recipeTastes(dish),
+    };
+    for (final taste in tastes) {
+      counts.update(taste, (value) => value + 1, ifAbsent: () => 1);
+    }
+  }
+  return Map.fromEntries(counts.entries.where((entry) => entry.value >= 2));
+}
+
 class MealBrief {
   MealBrief({
     required this.scene,
@@ -851,6 +902,8 @@ class MealBrief {
     this.goal = '',
     this.skill = '',
     this.savedTaste = '',
+    this.historyTastes = const {},
+    this.recentSuggestions = const {},
   });
 
   final String scene;
@@ -874,6 +927,8 @@ class MealBrief {
   final String goal;
   final String skill;
   final String savedTaste;
+  final Map<String, int> historyTastes;
+  final Set<String> recentSuggestions;
 
   MealBrief withPeople(int servings) => MealBrief(
     scene: scene,
@@ -897,6 +952,8 @@ class MealBrief {
     goal: goal,
     skill: skill,
     savedTaste: savedTaste,
+    historyTastes: historyTastes,
+    recentSuggestions: recentSuggestions,
   );
 
   bool hasFood(String name) => inventory.contains(normalizeFood(name));
@@ -963,6 +1020,45 @@ class MealBrief {
     });
   });
 
+  late final _positiveRequest = request.toLowerCase().replaceAll(
+    RegExp(r'(?:不吃|不想吃|不放|不要|不能吃|不喜欢|讨厌|去掉)[^，。；！？,;\s]{1,16}'),
+    ' ',
+  );
+
+  late final _queryTopics = _mealTopics.entries
+      .where((entry) => entry.value.hasMatch(_positiveRequest))
+      .map((entry) => entry.key)
+      .toSet();
+
+  int discoveryFit(Dish dish) {
+    final entry = _searchRecipe(dish);
+    final named = _positiveRequest.contains(entry.name);
+    final ingredientMatches = entry.foods
+        .where(
+          (name) =>
+              name.length > 1 &&
+              (_positiveRequest.contains(name) || inventory.contains(name)),
+        )
+        .length;
+    final topics = entry.topics.intersection(_queryTopics).length;
+    final originMatch =
+        dish.profile?.origins.any(
+          (origin) =>
+              origin.length > 1 &&
+              _positiveRequest.contains(origin.toLowerCase()),
+        ) ??
+        false;
+    final repeat = recentSuggestions.contains(dish.id) && !named;
+    final quick =
+        _positiveRequest.contains('省时') || _positiveRequest.contains('快手');
+    return (quick ? math.max(-15, 23 - dish.estimatedMinutes) : 0) +
+        (named ? 64 : 0) +
+        math.min(ingredientMatches, 3) * 14 +
+        topics * 14 +
+        (originMatch ? 32 : 0) +
+        (repeat ? -26 : 0);
+  }
+
   int tasteFit(Dish dish) {
     final wantsLight = _lightTaste.hasMatch(request);
     final wantsSpicy =
@@ -973,7 +1069,24 @@ class MealBrief {
         !excluded.contains('辣') &&
         (wantsSpicy || (!wantsLight && _asksForSpicy.hasMatch(savedTaste)));
     final tags = [dish.name, ...dish.tags].join(' ');
-    return (light && _lightDish.hasMatch(tags) ? 18 : 0) +
+    final tastes = recipeTastes(dish);
+    final requestedFlavors = _tastePatterns.keys.where(
+      _positiveRequest.contains,
+    );
+    final history =
+        wantsLight ||
+            wantsSpicy ||
+            requestedFlavors.isNotEmpty ||
+            savedTaste.trim().isNotEmpty
+        ? 0
+        : tastes.fold(
+            0,
+            (score, tag) =>
+                math.max(score, math.min(historyTastes[tag] ?? 0, 4) * 2),
+          );
+    return history +
+        20 * requestedFlavors.where(tastes.contains).length +
+        (light && _lightDish.hasMatch(tags) ? 18 : 0) +
         (light && _heavyDish.hasMatch(tags) ? -24 : 0) +
         (spicy && _spicyDish.hasMatch(tags) ? 18 : 0) +
         (request.contains('酸甜') && tags.contains('酸甜') ? 12 : 0);
@@ -987,6 +1100,9 @@ class MealBrief {
     'serve_at': serveAt.toIso8601String(),
     'request_text': request,
     if (savedTaste.trim().isNotEmpty) 'saved_taste': savedTaste,
+    if (historyTastes.isNotEmpty) 'history_tastes': historyTastes,
+    if (recentSuggestions.isNotEmpty)
+      'recent_suggestions': recentSuggestions.toList(),
     'excluded': excluded.toList(),
     'resources': resources,
     'inventory': inventory.toList(),
@@ -1008,7 +1124,7 @@ class MealBrief {
   };
 }
 
-final _lightTaste = RegExp(r'清淡|偏淡|少油|少盐|低油|低盐|口味淡');
+final _lightTaste = RegExp(r'清淡|清爽|偏淡|少油|少盐|低油|低盐|口味淡');
 final _avoidsSpicy = RegExp(r'不辣|不(?:想|爱|能|喜欢)?吃辣|不放辣|不要辣|忌辣|零辣');
 final _asksForSpicy = RegExp(r'微辣|中辣|重辣|麻辣|口味偏辣|喜欢吃辣|想吃辣|爱吃辣');
 final _lightDish = RegExp(r'清淡|清蒸|清炒|白灼|水煮青菜');
@@ -1028,80 +1144,85 @@ final _excludedEnglish = <String, RegExp>{
   '辣': RegExp(r'\b(chil+l?i|cayenne|hot sauce)s?\b'),
 };
 
-List<Dish> shortlistRecipes(MealBrief brief, List<Dish> candidates, int limit) {
-  if (candidates.length <= limit) return candidates;
-  final query = brief.request.toLowerCase();
-  final terms = <String>{
-    for (final word in [
-      '早餐',
-      '川菜',
-      '汤',
-      '面',
-      '西餐',
-      '甜点',
-      '牛肉',
-      '鸡肉',
-      '牛奶',
-      '豆腐',
-      '番茄',
-      '虾',
-      '鱼',
-      '烤',
-      '蒸',
-      '清淡',
-      '下酒',
-      '素菜',
-    ])
-      if (query.contains(word)) word,
-  };
-  final ranked =
-      candidates.map((dish) {
-        final foods = [for (final item in dish.amounts) item.displayName];
-        final text = [
+final _mealTopics = <String, RegExp>{
+  '早餐': RegExp(r'早餐|早饭|粥|燕麦|oatmeal'),
+  '汤': RegExp(r'汤|羹|soup'),
+  '川味': RegExp(r'川菜|川味|四川|麻辣|回锅|宫保'),
+  '粤味': RegExp(r'粤菜|广东|广式|广东菜'),
+  '日式': RegExp(r'日本|日式|味噌|寿司|teriyaki'),
+  '韩式': RegExp(r'韩国|韩式|泡菜|韩餐|kimchi'),
+  '意式': RegExp(r'意大利|意式|意面|披萨|risotto|pasta'),
+  '西式': RegExp(r'西餐|西式|牛排|三明治|披萨|焗|沙拉|西班牙|意大利|法国|美式'),
+  '主食': RegExp(r'主食|米饭|拌饭|炒饭|粥|面条|拌面|盖饭'),
+  '菜': RegExp(r'炒菜|家常菜|热菜|蔬菜|主菜|蛋白质菜'),
+  '清爽': RegExp(r'清爽|清淡|清炒|清蒸|白灼|沙拉|凉拌'),
+  '下饭': RegExp(r'下饭|香辣|红烧|酱香|糖醋|咖喱|干锅'),
+  '素菜': RegExp(r'素菜|蔬菜|豆腐|豆类|菌菇|菌类'),
+};
+typedef _SearchRecipe = ({String name, Set<String> foods, Set<String> topics});
+final _searchRecipes = Expando<_SearchRecipe>();
+_SearchRecipe _searchRecipe(Dish dish) => _searchRecipes[dish] ??= (
+  name: dish.name.toLowerCase(),
+  foods: {
+    for (final item in dish.amounts)
+      if (!item.seasoning) normalizeFood(item.displayName).toLowerCase(),
+  },
+  topics: {
+    for (final entry in _mealTopics.entries)
+      if (entry.value.hasMatch(
+        [
           dish.name,
           dish.kind,
           ...dish.tags,
-          ...dish.ingredientNames,
-          ...foods,
-        ].join(' ').toLowerCase();
+          ...?dish.profile?.origins,
+          dish.profile?.originalName ?? '',
+        ].join(' ').toLowerCase(),
+      ))
+        entry.key,
+  },
+);
+
+List<Dish> shortlistRecipes(MealBrief brief, List<Dish> candidates, int limit) {
+  if (candidates.length <= limit) return candidates;
+  final ranked =
+      candidates.map((dish) {
         final score =
-            (query.contains(dish.name.toLowerCase()) ? 38 : 0) +
-            8 * terms.where(text.contains).length +
+            brief.discoveryFit(dish) +
             brief.tasteFit(dish) +
             (dish.profile == null || dish.profile!.servings != null ? 3 : 0) +
-            13 * dish.ingredientNames.where(brief.hasFood).length +
             (dish.tags.contains(brief.scene) ? 6 : 0) +
-            (brief.favorites.contains(dish.id) ? 16 : 0) +
-            _historyFit(dish, brief.cookingHistory) +
-            (dish.hasPrice ? 2 : 0);
+            (brief.favorites.contains(dish.id) ? 14 : 0) +
+            _historyFit(dish, brief.cookingHistory);
         return (dish: dish, score: score);
-      }).toList()..sort((a, b) {
-        final byScore = b.score.compareTo(a.score);
-        return byScore != 0
-            ? byScore
-            : a.dish.estimatedMinutes.compareTo(b.dish.estimatedMinutes);
+      }).toList()..sort((left, right) {
+        final score = right.score.compareTo(left.score);
+        return score != 0
+            ? score
+            : left.dish.estimatedMinutes.compareTo(right.dish.estimatedMinutes);
       });
   final chosen = <Dish>{
     ...candidates.where((dish) => brief.locked.contains(dish.id)),
   };
-  for (final row in ranked.take(limit ~/ 2)) {
-    chosen.add(row.dish);
-  }
-  final coveredCourses = chosen.map((dish) => dish.mealCourse).toSet();
+  chosen.addAll(ranked.take(limit ~/ 2).map((row) => row.dish));
+  final covered = chosen.map((dish) => dish.mealCourse).toSet();
   for (final row in ranked) {
-    if (chosen.length == limit) break;
-    final course = row.dish.mealCourse;
-    if (mealCoreCourses.contains(course) && coveredCourses.add(course)) {
-      chosen.add(row.dish);
-    }
+    if (chosen.length >= limit) break;
+    if (covered.add(row.dish.mealCourse)) chosen.add(row.dish);
   }
-  final coveredKinds = chosen.map((dish) => dish.kind).toSet();
-  for (final row in ranked) {
-    if (chosen.length == limit) break;
-    if (coveredKinds.add(row.dish.kind)) chosen.add(row.dish);
+  final catalogCount =
+      (limit ~/ 4) - chosen.where((dish) => dish.profile != null).length;
+  if (catalogCount > 0) {
+    chosen.addAll(
+      ranked
+          .where(
+            (row) => row.dish.profile != null && !chosen.contains(row.dish),
+          )
+          .take(math.min(catalogCount, math.max(0, limit - chosen.length)))
+          .map((row) => row.dish),
+    );
   }
   for (final row in ranked) {
-    if (chosen.length == limit) break;
+    if (chosen.length >= limit) break;
     chosen.add(row.dish);
   }
   return chosen.toList();
@@ -1167,15 +1288,8 @@ List<Dish> chooseMenu(
           (ranks.isEmpty ? 0 : math.max(0, 36 - (ranks[dish.id] ?? 36) * 2)) +
           (dish.tags.contains(brief.scene) ? 12 : 0) +
           historyFit[dish.id]! +
-          (brief.request.contains(dish.name) ? 32 : 0) +
+          brief.discoveryFit(dish) +
           (brief.favorites.contains(dish.id) ? 13 : 0) +
-          (brief.inventory.isEmpty
-              ? 0
-              : dish.ingredientNames.where(brief.hasFood).length * 13 -
-                    dish.ingredientNames
-                            .where((food) => !brief.hasFood(food))
-                            .length *
-                        5) +
           (brief.goal.contains('减脂') && dish.tags.contains('清淡') ? 11 : 0) +
           (brief.skill == '轻松' && dish.steps.length < 3 ? 6 : 0) +
           brief.tasteFit(dish) +

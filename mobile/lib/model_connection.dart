@@ -54,7 +54,11 @@ class ModelConnection {
     throw const MealProblem('这台手机尚未开通推荐。你仍可以先用本机菜谱。');
   }
 
-  Future<Map> request(String path, {Map<String, Object>? body}) async {
+  Future<Map> request(
+    String path, {
+    Map<String, Object>? body,
+    Duration? responseTimeout,
+  }) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final target = origin.resolve(path);
@@ -72,7 +76,8 @@ class ModelConnection {
         request.add(payload);
       }
       final response = await request.close().timeout(
-        Duration(seconds: origin.scheme == 'https' ? 100 : 32),
+        responseTimeout ??
+            Duration(seconds: origin.scheme == 'https' ? 100 : 32),
       );
       if (response.statusCode == HttpStatus.unauthorized) {
         throw const MealProblem('这台手机的推荐权限已失效，本机菜谱仍可使用。');

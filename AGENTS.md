@@ -15,7 +15,7 @@
 
 ## 同步课堂演示
 
-本机主项目在 `D:\GitCode\AIKitchen`。老师查看的独立课堂演示在 `D:\软创\GitCode\AIKitchen\python_demo`。
+本机主项目在 `D:\GitCode\AIKitchen`，仓库内的 `python_demo/` 随主项目同步。老师使用的本机独立演示副本在 `D:\软创\GitCode\AIKitchen\python_demo`。
 
 每次修改主项目后，交付前核对课堂演示是否需要更新。把相关的后端、数据结构、读写和演示行为同步到该目录的 Python、建表 SQL、查询 SQL 和说明。按实际变化维护这些文件，例如纯界面样式调整无需改写 SQL。
 

@@ -56,6 +56,39 @@ void main() {
     },
   );
 
+  testWidgets(
+    'An undecided diner can answer a taste question and request five dishes',
+    (tester) async {
+      await _openMealForm(tester);
+      await tester.enterText(
+        find.byKey(const Key('meal-description')),
+        '两个人，不知道吃什么，想做五道菜',
+      );
+      await tester.tap(find.text('离线搭配'));
+      await tester.pumpAndSettle();
+      expect(find.text('今天更想吃哪种口味？'), findsOneWidget);
+      await tester.tap(find.text('清爽家常'));
+      await tester.pumpAndSettle();
+      expect(find.text('家常 · 2 人 · 5 道'), findsOneWidget);
+      expect(find.byKey(const Key('menu-feasibility')), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'A missing online connection falls back to the requested dish count',
+    (tester) async {
+      await _openMealForm(tester);
+      await tester.enterText(
+        find.byKey(const Key('meal-description')),
+        '两个人吃两道菜，想吃清淡的',
+      );
+      await tester.tap(find.text('推荐菜单'));
+      await tester.pumpAndSettle();
+      expect(find.text('家常 · 2 人 · 2 道'), findsOneWidget);
+      expect(find.textContaining('已用本机菜谱搭配'), findsOneWidget);
+    },
+  );
+
   testWidgets('A casual two-person description produces a smaller menu', (
     tester,
   ) async {

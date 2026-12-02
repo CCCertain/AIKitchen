@@ -53,6 +53,47 @@ void main() {
     );
   });
 
+  test(
+    'Two diners get smaller individual plates when two dishes become five',
+    () {
+      Dish dish(String id) => dishes.firstWhere((value) => value.id == id);
+      final two = [dish('egg'), dish('broccoli')];
+      final five = [...two, dish('soup'), dish('rice'), dish('chicken')];
+      final first = mealPortionFactors(two, 2);
+      final expanded = mealPortionFactors(five, 2);
+      for (final dish in two) {
+        expect(expanded[dish.id]!, lessThan(first[dish.id]!));
+      }
+      final sameCourses = [
+        ...two,
+        dish('chicken'),
+        dish('tofu'),
+        dish('greens'),
+      ];
+      final shared = mealPortionFactors(sameCourses, 2);
+      for (final dish in two) {
+        expect(shared[dish.id]!, lessThan(first[dish.id]!));
+      }
+      expect(recipeRequest('两人吃两道菜').requestedCount, 2);
+      expect(recipeRequest('两人吃五道菜').requestedCount, 5);
+    },
+  );
+
+  test('Taste clues count separate meals and exclude browse history', () {
+    final mild = cookingTasteClues([
+      {
+        'dish_ids': ['greens', 'broccoli', 'broccoli'],
+      },
+      {
+        'dish_ids': ['steamed_broccoli'],
+      },
+      {
+        'dish_ids': ['ribs'],
+      },
+    ]);
+    expect(mild, {'清淡': 2});
+  });
+
   test('Four two-serving recipes share one three-person meal', () {
     Dish twoServingRecipe(
       String id,
@@ -86,10 +127,10 @@ void main() {
     expect(portions.values, everyElement(lessThan(1)));
     final amounts = shoppingAmounts(meal, 3, portionFactors: portions);
     expect(amounts.map((item) => item.amount), [
-      '165 克',
-      '137.5 克',
-      '140 克',
-      '255 克',
+      '150 克',
+      '187.5 克',
+      '190 克',
+      '240 克',
     ]);
     expect(portions['chicken'], isNot(portions['shrimp']));
     final lighterMeal = meal.where((dish) => dish.id != 'shrimp').toList();

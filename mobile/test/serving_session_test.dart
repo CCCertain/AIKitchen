@@ -1,6 +1,9 @@
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:zhiwei_kitchen/kitchen_store.dart';
 import 'package:zhiwei_kitchen/cooking_session.dart';
 import 'package:zhiwei_kitchen/meal_planner.dart';
 import 'package:zhiwei_kitchen/menu_adjustments.dart';
@@ -99,6 +102,158 @@ void main() {
       expect(results['cucumber-0']!.start, greaterThanOrEqualTo(now));
     },
   );
+
+  test('An early recipe reminder keeps the original equipment estimate', () {
+    final menu = dishes.where((dish) => dish.id == 'fish').toList();
+    final tasks = mealTasks(menu);
+    final facts = <String, dynamic>{
+      for (final id in ['fish-0', 'fish-1'])
+        id: {'status': 'done', 'start': 0, 'end': 60000, 'lanes': <String>[]},
+      'fish-2': {
+        'status': 'running',
+        'start': 60000,
+        'deadline': 540000,
+        'estimate_buffer': 240000,
+        'lanes': ['灶口 1', '蒸锅'],
+      },
+    };
+    final early = remainingMeal(
+      tasks,
+      brief().resources,
+      facts,
+      550000,
+      960000,
+    );
+    expect(early.windows['fish-2']!.end, 780000);
+    expect(early.windows['fish-3']!.start, greaterThanOrEqualTo(780000));
+
+    final late = remainingMeal(tasks, brief().resources, facts, 800000, 960000);
+    expect(late.windows['fish-3']!.start, greaterThanOrEqualTo(860000));
+  });
+
+  testWidgets('Meal timers stay independent and wait for completion', (
+    tester,
+  ) async {
+    final messages = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(kitchenDevice, (call) async {
+      messages.add(call);
+      return switch (call.method) {
+        'write' || 'setAlarm' => true,
+        _ => null,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(kitchenDevice, null));
+    tester.view.physicalSize = const Size(480, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var now = DateTime(2026, 12, 2, 18);
+    final startedAt = now.millisecondsSinceEpoch;
+    final data = <String, dynamic>{
+      'id': 'meal-timer-demo',
+      'scene': '家常',
+      'people': 2,
+      'budget': 10000,
+      'target': startedAt + 50 * minuteMs,
+      'request': '',
+      'avoid': '',
+      'cooks': 1,
+      'burners': 1,
+      'wok': true,
+      'steamer': true,
+      'rice_cooker': true,
+      'dish_ids': ['fish', 'rice'],
+      'facts': {
+        for (final id in ['fish-0', 'fish-1', 'rice-0'])
+          id: {
+            'status': 'done',
+            'start': startedAt - minuteMs,
+            'end': startedAt,
+            'lanes': <String>[],
+          },
+      },
+      'events': <dynamic>[],
+    };
+    Widget page(Map<String, dynamic> saved) => MaterialApp(
+      home: CookingPage(data: saved, clock: () => now),
+    );
+    Finder card(String text) =>
+        find.ancestor(of: find.text(text), matching: find.byType(Card));
+    Finder action(Finder parent, String text) =>
+        find.descendant(of: parent, matching: find.text(text));
+    Future<void> tap(Finder button) async {
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(page(data));
+    final fish = card('清蒸鲈鱼 · 蒸锅占用');
+    final rice = card('米饭 · 电饭锅运行');
+    final plating = card('清蒸鲈鱼 · 取出、装盘');
+    expect(action(fish, '推荐时长 12 分钟'), findsOneWidget);
+    expect(action(rice, '推荐时长 28 分钟'), findsOneWidget);
+
+    await tap(action(fish, '修改时长'));
+    final dialog = find.byType(AlertDialog);
+    final fields = find.descendant(
+      of: dialog,
+      matching: find.byType(TextFormField),
+    );
+    expect(tester.widget<TextFormField>(fields.first).controller!.text, '12');
+    expect(tester.widget<TextFormField>(fields.last).controller!.text, '0');
+    await tester.enterText(fields.first, '0');
+    await tester.enterText(fields.last, '10');
+    await tap(action(dialog, '保存时长'));
+    expect(action(fish, '本次计时 00:10'), findsOneWidget);
+    expect(messages.where((call) => call.method == 'setAlarm'), isEmpty);
+    await tap(action(fish, '开始计时'));
+    expect(action(fish, '剩余 00:10'), findsOneWidget);
+
+    await tap(action(rice, '开始计时'));
+    expect(action(rice, '剩余 28:00'), findsOneWidget);
+    expect(
+      [
+        for (final call in messages.where((call) => call.method == 'setAlarm'))
+          call.arguments['key'],
+      ],
+      ['meal-timer-demo:fish-2', 'meal-timer-demo:rice-1'],
+    );
+
+    now = now.add(const Duration(seconds: 11));
+    await tester.pump(const Duration(seconds: 1));
+    expect(action(fish, '计时到，请检查状态，再延长或确认完成。'), findsOneWidget);
+    expect(action(rice, '剩余 27:49'), findsOneWidget);
+    expect(action(plating, '等待前置步骤或厨具'), findsOneWidget);
+
+    await tap(action(fish, '延长 5 分钟'));
+    expect(action(fish, '剩余 05:00'), findsOneWidget);
+    final extended = messages.lastWhere((call) => call.method == 'setAlarm');
+    expect(extended.arguments['key'], 'meal-timer-demo:fish-2');
+    expect(extended.arguments['when'], startedAt + 311000);
+
+    await tap(action(fish, '修改剩余时间'));
+    await tester.enterText(fields.first, '1');
+    await tester.enterText(fields.last, '15');
+    await tap(action(dialog, '保存时间'));
+    expect(action(fish, '剩余 01:15'), findsOneWidget);
+    await tap(action(fish, '暂停'));
+    now = now.add(const Duration(seconds: 10));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(page(kitchen.object('active_meal')));
+    await tester.pumpAndSettle();
+    expect(action(fish, '已暂停 · 剩余 01:15'), findsOneWidget);
+    expect(action(rice, '剩余 27:39'), findsOneWidget);
+    await tap(action(fish, '继续'));
+    expect(action(fish, '剩余 01:15'), findsOneWidget);
+    await tap(action(fish, '确认完成'));
+    expect(action(fish, '已确认完成'), findsOneWidget);
+    expect(action(plating, '开始计时'), findsOneWidget);
+    expect(action(rice, '剩余 27:39'), findsOneWidget);
+  });
 
   test('The same single-stove menu gets different feasibility results for different deadlines', () {
     final request = brief();

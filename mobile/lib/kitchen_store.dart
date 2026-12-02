@@ -9,9 +9,11 @@ const kitchenDevice = MethodChannel('zhiwei/kitchen');
 class KitchenStore extends ChangeNotifier {
   Map<String, dynamic> _data = {};
   Future<void>? _load;
+  bool _ready = false;
   Future<void> _writes = Future.value();
 
-  Future<void> load() => _load ??= _read();
+  Future<void> load() =>
+      _ready ? SynchronousFuture<void>(null) : (_load ??= _read());
 
   Future<void> _read() async {
     try {
@@ -21,6 +23,7 @@ class KitchenStore extends ChangeNotifier {
     } on MissingPluginException {
       // Host-side Flutter widget tests use an in-memory workspace.
     }
+    _ready = true;
   }
 
   Map<String, dynamic> object(String key) {
