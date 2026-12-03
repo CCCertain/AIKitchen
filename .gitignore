@@ -238,3 +238,4 @@ key.properties
 # Keep Flutter source visible even with a Python ignore template.
 !mobile/lib/
 !mobile/lib/**
+/知味厨房-前端后端数据库源码.zip

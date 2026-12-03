@@ -34,7 +34,10 @@ String planOutcome(ServingPlan plan) => switch (plan.status) {
     plan.lateMinutes > 0 ? '本轮安排比目标晚 ${plan.lateMinutes} 分钟' : '能按时完成，部分菜品出锅偏早',
 };
 
-List<MenuAdjustment> calculateAdjustments(AdjustmentRequest input) {
+List<MenuAdjustment> calculateAdjustments(
+  AdjustmentRequest input, {
+  ServingPlan Function(List<Dish> menu, Set<String> prepared)? planMenu,
+}) {
   final result = <AdjustmentKind, MenuAdjustment>{};
   final baseScore = _quality(input.baseline);
   final cost = input.menu.fold(
@@ -48,13 +51,15 @@ List<MenuAdjustment> calculateAdjustments(AdjustmentRequest input) {
     List<Dish> menu,
     Set<String> prepared,
   ) {
-    final plan = planForServing(
-      input.brief,
-      menu,
-      availableFrom: input.availableFrom,
-      prepared: prepared,
-      thorough: false,
-    );
+    final plan =
+        planMenu?.call(menu, prepared) ??
+        planForServing(
+          input.brief,
+          menu,
+          availableFrom: input.availableFrom,
+          prepared: prepared,
+          thorough: false,
+        );
     final newScore = _quality(plan);
     if (compareScheduleScore(newScore, baseScore) >= 0) return;
     final old = result[kind];

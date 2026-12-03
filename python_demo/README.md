@@ -48,6 +48,6 @@
 | `backend/demo_server.py` | 当前项目 Python 推荐服务的源码副本。`/demo/menu/propose` 是实际模型请求入口，调用它需要配置模型密钥。 |
 | `runtime/kitchen_demo.sqlite3` | 实际生成的本机数据库。把建表 SQL、查询和样例提交到 Git，运行数据留在本机。 |
 
-课堂代码随仓库的 `main` 分支更新。推荐后端以 `server/demo/demo_server.py` 为源，独立课堂使用的 `backend/demo_server.py` 与其同步。调度和推荐时长由 Android 端计算。
+课堂代码随仓库的 `main` 分支更新。推荐后端以 `backend/demo_server.py` 为源，独立课堂使用的 `backend/demo_server.py` 与其同步。调度和推荐时长由 Android 端计算。
 
 [PyCharm 官方解释器配置说明](https://www.jetbrains.com/help/pycharm/configuring-python-interpreter.html)

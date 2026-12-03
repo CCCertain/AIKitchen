@@ -3,7 +3,6 @@
 from database import DATABASE_PATH, list_menu_dishes, save_menu
 
 
-# 初次练习可以把 2 改成 4，再运行一次并观察输出。
 PEOPLE = 2
 MENU_KEY = 'classroom-dinner'
 TITLE = '家常晚餐'

@@ -97,8 +97,11 @@ ServingPlan planForServing(
   required DateTime availableFrom,
   Set<String> prepared = const {},
   bool thorough = true,
+  List<DishTask>? taskGraph,
+  Map<String, List<String>>? kitchenResources,
 }) {
-  final tasks = mealTasks(menu);
+  final tasks = taskGraph ?? mealTasks(menu);
+  final resources = kitchenResources ?? brief.resources;
   final now =
       ((availableFrom.millisecondsSinceEpoch + minuteMs - 1) ~/ minuteMs) *
       minuteMs;
@@ -110,7 +113,7 @@ ServingPlan planForServing(
   };
   final schedule = scheduleForServing(
     tasks,
-    brief.resources,
+    resources,
     now,
     target,
     done: done,
@@ -149,7 +152,7 @@ ServingPlan planForServing(
       lastOnLane[lane] = task.id;
     }
   }
-  final required = _lowerBound(pending, brief.resources);
+  final required = _lowerBound(pending, resources);
   final status = schedule.ready <= target && schedule.freshness.isEmpty
       ? ServingStatus.feasible
       : now + required.minutes * minuteMs > target
@@ -263,10 +266,18 @@ MealSchedule scheduleForServing(
       ),
   };
   final byId = {for (final task in pending) task.id: task};
-  final successors = {for (final task in pending) task.previous: task.id};
+  final successors = <String, List<String>>{};
+  for (final task in pending) {
+    if (task.previous case final previous?) {
+      (successors[previous] ??= []).add(task.id);
+    }
+  }
   final tail = <String, int>{};
   for (final task in pending.reversed) {
-    tail[task.id] = task.recipe.minutes + (tail[successors[task.id]] ?? 0);
+    final next = successors[task.id] ?? const [];
+    tail[task.id] =
+        task.recipe.minutes +
+        next.fold<int>(0, (best, id) => math.max(best, tail[id] ?? 0));
   }
 
   MealSchedule? best;
@@ -350,7 +361,7 @@ MealSchedule scheduleForServing(
 
 Map<String, ActualWindow> _rightShift(
   List<DishTask> pending,
-  Map<String?, String> successors,
+  Map<String, List<String>> successors,
   Map<String, ActualWindow> forward,
   Map<String, ActualWindow> active,
   int target,
@@ -363,7 +374,9 @@ Map<String, ActualWindow> _rightShift(
     final original = forward[task.id]!;
     final length = original.end - original.start;
     var end = target + (task.servingWindow == null ? length : 0);
-    end = math.min(end, shifted[successors[task.id]]?.start ?? end);
+    for (final next in successors[task.id] ?? const <String>[]) {
+      end = math.min(end, shifted[next]!.start);
+    }
     for (final lane in original.lanes) {
       end = math.min(end, nextOnLane[lane] ?? end);
       for (final reservation in active.values) {
@@ -404,7 +417,7 @@ int compareScheduleScore(List<int> left, List<int> right) {
 Map<String, ActualWindow>? _trial(
   List<DishTask> pending,
   Map<String, DishTask> byId,
-  Map<String?, String> successors,
+  Map<String, List<String>> successors,
   Map<String, int> tail,
   Map<String, List<List<String>>> laneOptions,
   Map<String, ActualWindow> fixed,
@@ -431,15 +444,20 @@ Map<String, ActualWindow>? _trial(
     ActualWindow? bestSlot;
     List<int>? bestScore;
     for (final task in remaining) {
-      final successor = successors[task.id];
-      final dependency = backwards ? successor : task.previous;
-      if (dependency != null && !placed.containsKey(dependency)) continue;
-      final floor = math.max(from, fixed[task.previous]?.end ?? from);
+      final next = successors[task.id] ?? const <String>[];
+      final previous = task.previous;
+      if (backwards
+          ? next.any((id) => !placed.containsKey(id))
+          : previous != null && !placed.containsKey(previous)) {
+        continue;
+      }
+      final floor = math.max(from, fixed[previous]?.end ?? from);
       final length = task.recipe.minutes * minuteMs;
       final boundary = backwards
-          ? placed[successor]?.start ??
-                (task.servingWindow == null ? target + length : target)
-          : math.max(floor, placed[task.previous]?.end ?? from);
+          ? next.isEmpty
+                ? (task.servingWindow == null ? target + length : target)
+                : next.map((id) => placed[id]!.start).reduce(math.min)
+          : math.max(floor, placed[previous]?.end ?? from);
       final slot = _findSlot(
         laneOptions[task.id]!,
         length,
@@ -448,7 +466,12 @@ Map<String, ActualWindow>? _trial(
         backwards,
       );
       if (backwards && slot.start < floor) return null;
-      final window = task.servingWindow ?? byId[successor]?.servingWindow ?? 75;
+      final window =
+          task.servingWindow ??
+          next.fold<int>(
+            75,
+            (shortest, id) => math.min(shortest, byId[id]?.servingWindow ?? 75),
+          );
       final edge = backwards ? -slot.end : slot.start;
       final priority = backwards ? window : -tail[task.id]!;
       final score = switch (preference) {

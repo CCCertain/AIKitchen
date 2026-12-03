@@ -3,7 +3,7 @@ services:
     name: zhiwei-kitchen-api
     runtime: python
     plan: free
-    buildCommand: python -m compileall -q server/demo
+    buildCommand: python -m compileall -q backend server/demo
     startCommand: python server/demo/demo_server.py --host 0.0.0.0
     healthCheckPath: /demo/health
     autoDeployTrigger: "off"
