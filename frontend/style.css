@@ -704,3 +704,37 @@ body:has(#planner-page:not([hidden]) #execution:not([hidden])) #notice { top: 14
 @media (prefers-reduced-motion: reduce) {
   .station[data-status="busy"] :is(.tool-flames, .tool-indicator, .tool-heat, .tool-vapor) { opacity: 1; }
 }
+
+/* Navigation, form, and menu details. */
+:root {
+  --bg: #f6f4ef;
+  --paper: #fffdf8;
+  --ink: #202c25;
+  --muted: #59655b;
+  --accent: #315c47;
+  --accent-hover: #254736;
+  --border: #e0ded3;
+  --rail: #f0eee5;
+}
+.top { color: var(--ink); border-right: 1px solid #e1ddd1; }
+.brand-mark { border: none; background: #315742; color: #fff8e4; }
+.top nav button { color: #475749; }
+.top nav button span { color: #5a725f; }
+.top nav button:hover { background: #e6e8dc; }
+.top nav button[aria-current] { color: #244632; background: #dfe8d9; border-color: #d7e1d2; }
+.top nav button[aria-current] span { color: #315742; }
+.connection { border-color: #dddcd0; color: #576958; }
+.connection::before { background: #67895e; }
+
+.library-toolbar { margin-top: 13px; }
+#recipe-list .recipe:hover { border-color: #abbda7; }
+#meal-form { border-color: #dcdfd2; }
+#meal-form textarea { background: #fbfaf5; min-height: 80px; }
+#meal-form > .heading { align-items: flex-start; }
+.portion-caption { margin-top: 6px; color: #3d5144; font-size: .84rem; line-height: 1.55; }
+.menu-evidence { margin: 7px 0 10px; color: #315542; font-size: .82rem; }
+.menu-evidence summary { cursor: pointer; font-weight: 700; }
+.menu-evidence ul { padding-left: 18px; margin-bottom: 0; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .top { border-right: 0; border-bottom: 1px solid #e1ddd1; }
+}

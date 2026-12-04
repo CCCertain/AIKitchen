@@ -91,6 +91,7 @@ MealBrief _brief(Map values) => MealBrief(
   inventory: ingredientNames(values['inventory'] as String),
   savedTaste: values['taste'] as String? ?? '',
   favorites: (values['favorites'] as List? ?? []).cast<String>().toSet(),
+  lessLiked: (values['lessLiked'] as List? ?? []).cast<String>().toSet(),
   cookingHistory: [
     for (final entry in (values['history'] as Map? ?? const {}).entries)
       if (_byId[entry.key] case final dish?)
@@ -155,19 +156,9 @@ Map<String, Object?> _propose(MealBrief brief, bool autoCount) {
                   .difference(DateTime.now())
                   .inMinutes,
             },
-            'candidates': [
-              for (final dish in shortlistRecipes(brief, candidates, 24))
-                {
-                  'id': dish.id,
-                  'name': dish.name,
-                  'family': dish.family,
-                  'course': dish.mealCourse.label,
-                  'total_cents': dish.costCents(brief.people),
-                  'estimated_minutes': dish.estimatedMinutes,
-                  'tags': dish.tags.take(6).toList(),
-                  'tastes': recipeTastes(dish).toList(),
-                },
-            ],
+            'eligible_ids': candidates.map((dish) => dish.id).toList(),
+            'preferred_ids': brief.favorites.take(24).toList(),
+            'less_liked_ids': brief.lessLiked.take(24).toList(),
           },
   };
 }

@@ -15,7 +15,7 @@ const currency = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: '
 let catalog = [];
 let catalogById = new Map();
 let selected = new Set();
-let state = { current: null, history: [], favorites: [], calendar: {}, profile: {}, guides: {}, posts: [] };
+let state = { current: null, history: [], favorites: [], lessLiked: [], calendar: {}, profile: {}, guides: {}, posts: [] };
 let revision = 0;
 let saved = Promise.resolve();
 let plan;
@@ -155,6 +155,7 @@ function readForm() {
     autoCount: explicitCount === 0,
     taste: state.profile.taste || '',
     favorites: state.favorites,
+    lessLiked: state.lessLiked,
     history: /(不知道|吃什么|没想好|推荐给我)/.test(request) ? cookingHistory() : {},
     ...Object.fromEntries(['scene', 'request', 'avoid', 'inventory'].map((name) => [name, controls[name].value.trim()])),
     target: new Date(controls.target.value).getTime(),
@@ -287,6 +288,14 @@ function showRecipe(id, current, override) {
       persist();
       if (page === 'library' && recipeFilter === '收藏') renderLibrary();
     }, 'secondary', { 'aria-pressed': String(favorite) });
+    const feedback = () => state.lessLiked.includes(id);
+    const less = button(feedback() ? '恢复推荐' : '少推荐这道', () => {
+      state.lessLiked = feedback() ? state.lessLiked.filter((entry) => entry !== id) : [...state.lessLiked.slice(-23), id];
+      less.textContent = feedback() ? '恢复推荐' : '少推荐这道';
+      less.setAttribute('aria-pressed', String(feedback()));
+      persist();
+    }, 'text-action', { 'aria-pressed': String(feedback()) });
+
     get('recipe-detail').replaceChildren(
       el('header', { class: 'recipe-lead' + (cover ? ' with-cover' : '') },
         cover,
@@ -297,7 +306,7 @@ function showRecipe(id, current, override) {
           el('p', { class: 'recipe-length' }, '约 ' + dish.minutes + ' 分钟'),
           el('div', { class: 'actions' },
             dish.directions.length ? button(state.guides[id] ? '继续跟做' : '开始跟做',
-              () => openGuide(id, input), 'primary') : null, save))),
+              () => openGuide(id, input), 'primary') : null, save, less))),
       el('div', { class: 'recipe-body' },
         el('section', { class: 'recipe-ingredients' },
           el('h3', {}, current ? '本餐备料' : '食材用量'),
@@ -329,33 +338,44 @@ async function generate(event) {
   if (brief.target < Date.now()) return notify('请把开饭时间设在当前时间之后。');
   if (state.current?.phase === 'cooking' && !window.confirm('开始新计划会替换正在进行的这餐，继续吗？')) return;
   const run = get('generate');
+  if (run.disabled) return;
   run.disabled = true;
-  run.textContent = '正在规划…';
+  run.textContent = '正在搭配这顿饭…';
   try {
     const proposal = compute('propose', { brief, autoCount: brief.autoCount, now: Date.now() });
     const current = { brief, ids: proposal.ids, facts: {}, durations: {}, phase: 'review', tableGuide: true,
       source: proposal.modelRequest ? '本机菜谱推荐' : '自选菜单', events: [] };
     let resolved = computeFor('plan', current);
-    if (modelAvailable && proposal.modelRequest) {
-      run.textContent = '正在分析菜单…';
+    if (proposal.modelRequest) {
       try {
-        const recommendation = await json('/demo/menu/propose', {
+        const recommendation = await json('/web/recommend-menu', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(proposal.modelRequest),
-          signal: AbortSignal.timeout(9000),
+          body: JSON.stringify({ ...proposal.modelRequest, fallback_ids: current.ids, use_model: modelAvailable }),
+          signal: AbortSignal.timeout(modelAvailable ? 10_000 : 1_500),
         });
-        const suggested = {
-          ...current, ids: recommendation.dish_ids,
-          brief: { ...brief, count: brief.autoCount ? recommendation.dish_ids.length : brief.count },
-        };
-        resolved = computeFor('plan', suggested);
-        current.ids = suggested.ids;
-        current.brief = suggested.brief;
-        current.source = '联网菜单推荐';
-        current.reason = recommendation.reason;
+        if (recommendation.source === 'deepseek') {
+          const suggested = {
+            ...current, ids: recommendation.dish_ids,
+            brief: { ...brief, count: brief.autoCount ? recommendation.dish_ids.length : brief.count },
+          };
+          const suggestion = computeFor('plan', suggested);
+          if (suggestion.ready > Math.max(brief.target, resolved.ready) ||
+              (resolved.status === 'feasible' && suggestion.status !== 'feasible')) {
+            notify('联网推荐不符合这餐的出菜安排，已采用本机搭配。');
+          } else {
+            resolved = suggestion;
+            current.ids = suggested.ids;
+            current.brief = suggested.brief;
+            current.source = '联网菜单推荐';
+            current.reason = recommendation.reason;
+            current.evidence = recommendation.evidence;
+          }
+        } else {
+          current.evidence = recommendation.evidence;
+          if (recommendation.notice) notify(recommendation.notice + ' 已采用本机搭配。');
+        }
       } catch (_) {
-        current.source = '本机菜谱推荐';
-        notify('联网推荐暂不可用，已生成本机计划。');
+        if (modelAvailable) notify('联网推荐暂不可用，已采用本机搭配。');
       }
     }
     state.current = current;
@@ -377,11 +397,16 @@ function metrics(entries) {
 }
 
 function reviewCard(dish, current) {
+  const evidence = current.evidence?.find((entry) => entry.recipe_id === dish.id);
   return el('article', { class: 'menu-card' }, photo(dish),
     el('div', { class: 'card-copy' },
       button(dish.name, () => showRecipe(dish.id, current), 'card-title'),
       el('p', { class: 'meta' }, dish.kind + (dish.cost == null ? ' · 价格待补' : ' · 约 ' + money(dish.cost))),
-      el('p', { class: 'meta' }, dish.portion),
+      el('p', { class: 'portion-caption' }, dish.portion),
+      evidence?.facts?.length
+        ? el('details', { class: 'menu-evidence' }, el('summary', {}, '菜谱依据'),
+            el('ul', {}, ...evidence.facts.map((fact) => el('li', {}, fact))))
+        : null,
       button('查看做法', () => showRecipe(dish.id, current))));
 }
 
@@ -521,6 +546,11 @@ function applyAdjustment(option) {
   if (option.prepared.length > (current.prepared?.length ?? 0) &&
       !window.confirm('这些食材已经备好了吗？确认后会从剩余计划中移除对应备菜步骤。')) return;
   const updated = { ...current, ids: option.ids, prepared: option.prepared };
+  if (option.ids.some((id) => !current.ids.includes(id))) {
+    updated.source = '已调整菜单';
+    updated.reason = undefined;
+    updated.evidence = current.evidence?.filter((entry) => option.ids.includes(entry.recipe_id));
+  }
   try {
     plan = computeFor('plan', updated);
     state.current = updated;
@@ -1008,10 +1038,9 @@ async function init() {
   }
 
   const service = get('service');
-  service.textContent = '本机菜谱可用';
+  service.textContent = '菜谱已就绪';
   json('/demo/health').then((health) => {
     modelAvailable = health.configured;
-    if (modelAvailable) service.textContent = '在线推荐已配置';
   }).catch(() => {});
   try {
     const workspace = await json('/web/workspace', { headers: workspaceHeaders });

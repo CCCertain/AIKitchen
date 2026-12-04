@@ -149,7 +149,7 @@ def recommend_menu(payload, *, propose):
         raise ServiceError(502, "模型这次没有给出符合条件的菜单，请重试。") from None
 
 
-def model_json(system, payload, key, model):
+def model_json(system, payload, key, model, *, timeout=25):
     body = json.dumps(
         {
             "model": model,
@@ -171,7 +171,7 @@ def model_json(system, payload, key, model):
     if not MODEL_SLOTS.acquire(blocking=False):
         raise ServiceError(429, "模型正在处理其他请求，请稍后重试。")
     try:
-        with urlopen(req, timeout=25) as upstream:
+        with urlopen(req, timeout=timeout) as upstream:
             answer = json.load(upstream)
         choice = answer["choices"][0]
         if choice.get("finish_reason") != "stop":

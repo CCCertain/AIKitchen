@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 import webbrowser
 
@@ -17,10 +18,12 @@ PROJECT = Path(__file__).resolve().parent.parent
 FRONTEND = PROJECT / 'frontend'
 WEB_RUNTIME = PROJECT / 'web'
 sys.path.insert(0, str(PROJECT))
-from backend.demo_server import Handler, MenuServer
+from backend.demo_server import Handler, MenuServer, ServiceError
+from backend.recipe_search import recommend_from_catalog
 from database.workspace import prepare_database, read_workspace, write_workspace
 
 ASSETS = PROJECT / 'mobile' / 'assets'
+RECIPE_INDEX = WEB_RUNTIME / 'build' / 'recommendation-catalog.json'
 UUID = re.compile(r'[a-f0-9-]{36}')
 STATIC = {
     '/': FRONTEND / 'index.html',
@@ -113,15 +116,39 @@ class DesktopHandler(Handler):
         self.send_json(200, {'revision': updated})
 
     def do_POST(self):
-        if self._local_request():
+        if not self._local_request():
+            return
+        if self.path != '/web/recommend-menu':
             super().do_POST()
+            return
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 1 <= length <= 64_000:
+                self.send_json(413, {'error': '本餐设置内容过大。'})
+                return
+            payload = json.loads(self.rfile.read(length))
+            if not isinstance(payload, dict):
+                raise ValueError
+            self.send_json(200, recommend_from_catalog(payload, RECIPE_INDEX))
+        except ServiceError as error:
+            self.send_json(error.status, {'error': str(error)})
+        except (ValueError, UnicodeError):
+            self.send_json(400, {'error': '请检查本餐设置后重试。'})
+
+
+def _up_to_date(output, dependencies):
+    return output.exists() and all(output.stat().st_mtime_ns >= source.stat().st_mtime_ns
+                                   for source in dependencies)
 
 
 def compile_planner():
     source = FRONTEND / 'planner.dart'
     output = STATIC['/planner.js']
     dependencies = [*FRONTEND.glob('*.dart'), *(PROJECT / 'mobile' / 'lib').glob('*.dart')]
-    if output.exists() and all(output.stat().st_mtime >= p.stat().st_mtime for p in dependencies):
+    index_dependencies = [*dependencies, ASSETS / 'recipe_library.json', ASSETS / 'recipe_localizations.json']
+    build_planner = not _up_to_date(output, dependencies)
+    build_index = not _up_to_date(RECIPE_INDEX, index_dependencies)
+    if not build_planner and not build_index:
         return
     dart = os.getenv('KITCHEN_DART') or shutil.which('dart.exe')
     if not dart and os.name == 'nt':
@@ -134,7 +161,14 @@ def compile_planner():
     if not dart:
         raise SystemExit('请先安装 Flutter 或 Dart，并把 Flutter 的 bin 目录加入 PATH。')
     output.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run([dart, 'compile', 'js', '-O2', str(source), '-o', str(output)], check=True)
+    if build_planner:
+        subprocess.run([dart, 'compile', 'js', '-O2', str(source), '-o', str(output)], check=True)
+    if build_index:
+        with TemporaryDirectory(dir=output.parent) as temporary:
+            generated = Path(temporary) / RECIPE_INDEX.name
+            subprocess.run([dart, 'run', str(FRONTEND / 'export_recipe_catalog.dart'), str(generated)],
+                           check=True, cwd=PROJECT)
+            generated.replace(RECIPE_INDEX)
 
 
 def main():

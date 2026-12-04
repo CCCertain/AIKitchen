@@ -1,0 +1,47 @@
+import 'dart:convert';
+import 'dart:io';
+
+import '../mobile/lib/meal_planner.dart';
+import '../mobile/lib/recipe_data.dart';
+import '../mobile/lib/recipe_guides.dart';
+
+void main(List<String> args) {
+  final project = File.fromUri(Platform.script).parent.parent;
+  final assets = '${project.path}/mobile/assets';
+  installRecipeData(
+    readRecipeData(
+      File('$assets/recipe_library.json').readAsStringSync(),
+      localization: File('$assets/recipe_localizations.json')
+          .readAsStringSync(),
+    ),
+  );
+  final rows = [
+    for (final dish in dishes)
+      if (dish.hasPrice)
+        {
+          'id': dish.id,
+          'name': dish.name,
+          'family': dish.family,
+          'course': dish.mealCourse.label,
+          'price_for_four': dish.priceForFour,
+          'minutes': dish.estimatedMinutes,
+          'ingredients': dish.amounts
+              .map((item) => normalizeFood(item.displayName))
+              .toSet()
+              .toList(),
+          'flavors': recipeTastes(dish).toList()..sort(),
+          'tags': dish.tags.toSet().toList(),
+          'origins': dish.profile?.origins ?? const [],
+          'methods':
+              (dish.profile?.directions.map((step) => step.title) ??
+                      recipeGuides[dish.id]?.steps.map((step) => step.title) ??
+                      dish.steps.map((step) => step.title))
+                  .toSet()
+                  .take(4)
+                  .toList(),
+          'resources': dish.steps.expand((step) => step.needs).toSet().toList()
+            ..sort(),
+        },
+  ];
+  File(args.single).writeAsStringSync(jsonEncode(rows));
+}

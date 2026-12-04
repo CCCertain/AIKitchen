@@ -898,6 +898,7 @@ class MealBrief {
     this.inventory = const {},
     this.locked = const {},
     this.favorites = const {},
+    this.lessLiked = const {},
     this.cookingHistory = const [],
     this.goal = '',
     this.skill = '',
@@ -923,6 +924,7 @@ class MealBrief {
   final Set<String> inventory;
   final Set<String> locked;
   final Set<String> favorites;
+  final Set<String> lessLiked;
   final List<CookedDish> cookingHistory;
   final String goal;
   final String skill;
@@ -948,6 +950,7 @@ class MealBrief {
     inventory: inventory,
     locked: locked,
     favorites: favorites,
+    lessLiked: lessLiked,
     cookingHistory: cookingHistory,
     goal: goal,
     skill: skill,
@@ -1056,7 +1059,8 @@ class MealBrief {
         math.min(ingredientMatches, 3) * 14 +
         topics * 14 +
         (originMatch ? 32 : 0) +
-        (repeat ? -26 : 0);
+        (repeat ? -26 : 0) -
+        (lessLiked.contains(dish.id) && !named ? 90 : 0);
   }
 
   int tasteFit(Dish dish) {

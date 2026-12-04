@@ -31,3 +31,10 @@
 ## 模块边界
 
 HTTP 层负责身份校验、请求与响应。业务模块提供菜单提议、排程和状态转换。数据访问层负责存储和事务，手机端通过接口显示菜单、时间线和计时状态。
+## 当前电脑网页推荐接口
+
+`POST /web/recommend-menu` 接收 `meal`（保留桌面已确认的人数、菜数、场合、预算、忌口、厨具和描述）及 `eligible_ids`（共用算法筛选后的菜品编号）、`fallback_ids`（本机已排出的备用菜单）和 `use_model`（是否尝试联网）。可选的 `preferred_ids` 和 `less_liked_ids` 只影响检索排序。仓库的菜谱数据提供食材、做法、资源和价格估算。服务端仅将命中的候选及其依据传给模型。
+
+成功时返回 `dish_ids`、`reason`、`evidence` 和 `candidate_count`。`evidence` 每行含 `recipe_id` 及来自库内记录的 `facts`，依据由后端按模型返回的菜谱编号读取，字段来自本机菜谱记录。模型输出校验人数相关预算、指定菜数、保留菜和同类菜冲突，浏览器照常按本餐份量和真实厨具生成、校验排程。模型不可用、返回错误或候选无法执行时，使用本机方案。
+
+例如两人晚餐可提交 `meal: {people: 2, dish_count: 2, budget_cents: 5000, request_text: "番茄，少辣", locked_ids: []}`，其中保留本次从做饭表单读到的 `resources` 和 `excluded`。具体 `eligible_ids` 由前端筛选后提交。手机继续调用现有的 `/demo/menu/propose`，兼容原字段。
