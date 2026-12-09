@@ -419,6 +419,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
           'status': 'running',
           'start': now,
           'deadline': now + timer,
+          'timer_total_ms': timer,
           'lanes': lanes,
         });
         reason = '已开始计时 ${recipeTimerClock(timer ~/ _second)}';
@@ -438,6 +439,11 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         final duration = seconds == null
             ? remaining + 5 * minuteMs
             : seconds * _second;
+        final previousTotal =
+            before['timer_total_ms'] as int? ??
+            (_timerOverrides[task.id] ?? task.recipe.minutes * 60) * _second;
+        updated['timer_total_ms'] =
+            math.max(0, previousTotal - remaining) + duration;
         if (status == 'paused') {
           updated['remaining'] = duration;
         } else {
@@ -1166,6 +1172,12 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     final selectedSeconds = _timerOverrides[task.id] ?? recommendedSeconds;
     final timerSeconds = (ms / _second).ceil();
     final clock = recipeTimerClock(timerSeconds);
+    final timerTotal = math.max(
+      ms,
+      fact?['timer_total_ms'] as int? ?? selectedSeconds * _second,
+    );
+    final timerProgress = 1 - ms / math.max(1, timerTotal);
+    final colors = Theme.of(context).colorScheme;
     final temperatureCheck = task.recipe.needs.any(
       const {'burner', 'steamer', 'rice_cooker', 'oven', 'microwave'}.contains,
     );
@@ -1190,13 +1202,34 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             else
               Text('计划用时 ${task.recipe.minutes} 分钟'),
             if (status == 'running' || status == 'paused') ...[
-              Text(
-                status == 'paused'
-                    ? '已暂停 · 剩余 $clock'
-                    : ms > 0
-                    ? '剩余 $clock'
-                    : '计时到，请检查状态，再延长或确认完成。',
-                style: Theme.of(context).textTheme.titleMedium,
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Row(
+                  spacing: 11,
+                  children: [
+                    ExcludeSemantics(
+                      child: SizedBox.square(
+                        dimension: 32,
+                        child: CircularProgressIndicator(
+                          value: timerProgress,
+                          strokeWidth: 3,
+                          backgroundColor: colors.outlineVariant,
+                          color: ms == 0 ? colors.error : colors.primary,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        status == 'paused'
+                            ? '已暂停 · 剩余 $clock'
+                            : ms > 0
+                            ? '剩余 $clock'
+                            : '计时到，请检查状态，再延长或确认完成。',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               if (temperatureCheck)
                 Text(

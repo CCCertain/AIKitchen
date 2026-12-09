@@ -29,7 +29,7 @@ import 'serving_plan.dart';
 import 'taste_insights.dart';
 
 const appDisplayName = '知味厨房';
-const _paper = Color(0xFFFAF9F6);
+const _paper = Color(0xFFFAF3E8);
 const _ink = Color(0xFF30291F);
 const _red = Color(0xFF913E2C);
 const _leaf = Color(0xFF46604D);
@@ -684,24 +684,27 @@ class _MealRequestPageState extends State<MealRequestPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.forArrangement) ...[
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('选择这餐要做的菜'),
-                  subtitle: Text(
-                    _selectedDishes.isEmpty
-                        ? '从菜谱库选择最多 8 道菜'
-                        : _selectedDishes
-                              .map(
-                                (id) => dishes
-                                    .firstWhere((dish) => dish.id == id)
-                                    .name,
-                              )
-                              .join('、'),
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: ListTile(
+                    leading: const Icon(Icons.restaurant_menu),
+                    title: const Text('选择这餐要做的菜'),
+                    subtitle: Text(
+                      _selectedDishes.isEmpty
+                          ? '从菜谱库选择最多 8 道菜'
+                          : _selectedDishes
+                                .map(
+                                  (id) => dishes
+                                      .firstWhere((dish) => dish.id == id)
+                                      .name,
+                                )
+                                .join('、'),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _selectDishes,
                   ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _selectDishes,
                 ),
-                const Divider(),
+                const SizedBox(height: 16),
               ],
               _Heading(widget.forArrangement ? '这餐有什么要求？' : '这餐想怎么吃？'),
               const SizedBox(height: 8),

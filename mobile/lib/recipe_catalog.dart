@@ -37,6 +37,8 @@ class _RecipeCatalogPageState extends State<RecipeCatalogPage> {
                   _collection == (dish.profile?.collection ?? '知味精选')),
         )
         .toList();
+    final showGallery =
+        _search.text.trim().isEmpty && _kind == '全部' && _collection == '全部';
     return Scaffold(
       appBar: AppBar(title: const Text('菜谱查询')),
       body: CustomScrollView(
@@ -54,6 +56,14 @@ class _RecipeCatalogPageState extends State<RecipeCatalogPage> {
                     hintText: '搜索中英文菜名、食材或国家地区',
                   ),
                 ),
+                if (showGallery) ...[
+                  const SizedBox(height: 12),
+                  _RecipeGallery(
+                    recipes: dishes
+                        .where((dish) => featuredRecipes.contains(dish.id))
+                        .toList(),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 6,
@@ -123,6 +133,105 @@ class _RecipeCatalogPageState extends State<RecipeCatalogPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _RecipeGallery extends StatefulWidget {
+  const _RecipeGallery({required this.recipes});
+  final List<Dish> recipes;
+
+  @override
+  State<_RecipeGallery> createState() => _RecipeGalleryState();
+}
+
+class _RecipeGalleryState extends State<_RecipeGallery> {
+  final _pages = PageController();
+  var _index = 0;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _move(int direction) {
+    final index = (_index + direction) % widget.recipes.length;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pages.jumpToPage(index);
+    } else {
+      _pages.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.recipes.isEmpty) return const SizedBox.shrink();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(13),
+      child: SizedBox(
+        height: 172,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PageView.builder(
+              controller: _pages,
+              itemCount: widget.recipes.length,
+              onPageChanged: (value) => setState(() => _index = value),
+              itemBuilder: (context, index) {
+                final dish = widget.recipes[index];
+                return GestureDetector(
+                  onTap: () => openRecipe(context, dish, 2),
+                  child: Semantics(
+                    button: true,
+                    label: '查看${dish.name}的做法',
+                    child: RecipePhoto(dish: dish),
+                  ),
+                );
+              },
+            ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Material(
+                color: const Color(0xEB382820),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: '上一道推荐菜',
+                      color: Colors.white,
+                      onPressed: widget.recipes.length > 1
+                          ? () => _move(-1)
+                          : null,
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    Expanded(
+                      child: Text(
+                        widget.recipes[_index].name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '下一道推荐菜',
+                      color: Colors.white,
+                      onPressed: widget.recipes.length > 1
+                          ? () => _move(1)
+                          : null,
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

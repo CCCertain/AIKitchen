@@ -96,7 +96,7 @@ class CookingStepRow extends StatelessWidget {
         2.5 +
         2.5 * scale.scale(titleSize) +
         1.25 * scale.scale(captionSize);
-    return Padding(
+    final row = Padding(
       padding: EdgeInsets.only(bottom: compact ? 4 : 7),
       child: Semantics(
         button: true,
@@ -171,6 +171,16 @@ class CookingStepRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (!current || MediaQuery.disableAnimationsOf(context)) return row;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(step.id),
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) =>
+          Transform.translate(offset: Offset(0, (1 - value) * 7), child: child),
+      child: row,
     );
   }
 }

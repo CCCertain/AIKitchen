@@ -154,210 +154,184 @@ class _Home extends StatelessWidget {
         if (byId[id] case final Dish dish) dish,
     ];
     void openCatalog() => _open(context, const RecipeCatalogPage());
-    return ListView(
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-      children: [
-        Material(
-          color: const Color(0xFFF0EEEA),
-          borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            onTap: openCatalog,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SupperCover(onPlan: onArrange),
+          const SizedBox(height: 14),
+          Material(
+            color: const Color(0xFFF0EEEA),
             borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-              child: Row(
-                spacing: 9,
-                children: [
-                  const Icon(Icons.search, color: _muted),
-                  Expanded(
-                    child: Text(
-                      '搜索菜谱',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: _muted,
+            child: InkWell(
+              onTap: openCatalog,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 13,
+                ),
+                child: Row(
+                  spacing: 9,
+                  children: [
+                    const Icon(Icons.search, color: _muted),
+                    Expanded(
+                      child: Text(
+                        '搜索菜谱',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: _muted,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 14),
-        _SupperCover(onTap: onArrange),
-        AnimatedBuilder(
-          animation: kitchen,
-          builder: (context, _) => kitchen.object('active_meal').isEmpty
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: TextButton.icon(
-                    onPressed: () => openCooking(context),
-                    icon: const Icon(Icons.timer_outlined),
-                    label: const Text('继续上次做菜'),
-                  ),
-                ),
-        ),
-        const SizedBox(height: 18),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
-            final columns = constraints.maxWidth >= 305 * scale ? 5 : 3;
-            final width = (constraints.maxWidth / columns).floorToDouble();
-            return Wrap(
-              alignment: WrapAlignment.center,
-              runSpacing: 10,
-              children: [
-                _HomeLink(
-                  width: width,
-                  title: '三餐搭配',
-                  icon: Icons.restaurant_menu_outlined,
-                  onTap: onDesign,
-                ),
-                _HomeLink(
-                  width: width,
-                  title: '膳食计划',
-                  icon: Icons.calendar_month_outlined,
-                  onTap: onCalendar,
-                ),
-                for (final shortcut in _KitchenShortcut.values)
-                  _HomeLink(
-                    width: width,
-                    title: shortcut.title,
-                    icon: shortcut.icon,
-                    onTap: () => shortcut.open(context),
-                  ),
-                _HomeLink(
-                  width: width,
-                  title: '热门话题',
-                  icon: Icons.forum_outlined,
-                  onTap: onTopics,
-                ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 12),
-        _SectionTitle(title: '家常菜谱', action: '查看全部', onTap: openCatalog),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            const gap = 12.0;
-            final width = (constraints.maxWidth - gap) / 2;
-            return Wrap(
-              spacing: gap,
-              runSpacing: 16,
-              children: [
-                for (final dish in recipes)
-                  SizedBox(
-                    width: width,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => openRecipe(context, dish, 2),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          AspectRatio(
-                            aspectRatio: 1.4,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: RecipePhoto(dish: dish),
-                            ),
-                          ),
-                          const SizedBox(height: 7),
-                          Text(
-                            dish.name,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
+          const SizedBox(height: 14),
+          AnimatedBuilder(
+            animation: kitchen,
+            builder: (context, _) => kitchen.object('active_meal').isEmpty
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: TextButton.icon(
+                      onPressed: () => openCooking(context),
+                      icon: const Icon(Icons.timer_outlined),
+                      label: const Text('继续上次做菜'),
                     ),
                   ),
-              ],
-            );
-          },
-        ),
-      ],
+          ),
+          const SizedBox(height: 18),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+              final columns = constraints.maxWidth >= 305 * scale ? 5 : 3;
+              final width = (constraints.maxWidth / columns).floorToDouble();
+              return Wrap(
+                alignment: WrapAlignment.center,
+                runSpacing: 10,
+                children: [
+                  _HomeLink(
+                    width: width,
+                    title: '三餐搭配',
+                    icon: Icons.restaurant_menu_outlined,
+                    onTap: onDesign,
+                  ),
+                  _HomeLink(
+                    width: width,
+                    title: '膳食计划',
+                    icon: Icons.calendar_month_outlined,
+                    onTap: onCalendar,
+                  ),
+                  for (final shortcut in _KitchenShortcut.values)
+                    _HomeLink(
+                      width: width,
+                      title: shortcut.title,
+                      icon: shortcut.icon,
+                      onTap: () => shortcut.open(context),
+                    ),
+                  _HomeLink(
+                    width: width,
+                    title: '热门话题',
+                    icon: Icons.forum_outlined,
+                    onTap: onTopics,
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          _SectionTitle(title: '家常菜谱', action: '查看全部', onTap: openCatalog),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = 12.0;
+              final width = (constraints.maxWidth - gap) / 2;
+              return Wrap(
+                spacing: gap,
+                runSpacing: 16,
+                children: [
+                  for (final dish in recipes)
+                    SizedBox(
+                      width: width,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => openRecipe(context, dish, 2),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AspectRatio(
+                              aspectRatio: 1.4,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: RecipePhoto(dish: dish),
+                              ),
+                            ),
+                            const SizedBox(height: 7),
+                            Text(
+                              dish.name,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }
 
 class _SupperCover extends StatelessWidget {
-  const _SupperCover({required this.onTap});
-  final VoidCallback onTap;
+  const _SupperCover({required this.onPlan});
+
+  final VoidCallback onPlan;
 
   @override
   Widget build(BuildContext context) => Material(
-    color: const Color(0xFFF0E3D8),
+    color: const Color(0xFFF2E2CF),
     clipBehavior: Clip.antiAlias,
-    borderRadius: BorderRadius.circular(14),
-    child: InkWell(
-      onTap: onTap,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final theme = Theme.of(context);
-          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-          final showPhoto = constraints.maxWidth >= 280 * scale;
-          final pictureWidth = showPhoto ? constraints.maxWidth * .42 : 0.0;
-          return Stack(
+    borderRadius: BorderRadius.circular(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AspectRatio(
+          aspectRatio: 1.95,
+          child: Image.asset(
+            'assets/supper-table.jpg',
+            fit: BoxFit.cover,
+            semanticLabel: '家常晚餐：清蒸鱼、番茄炒蛋、香菇鸡、青菜和米饭',
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (showPhoto)
-                Positioned(
-                  top: 0,
-                  bottom: 0,
-                  right: 0,
-                  width: pictureWidth,
-                  child: Image.asset(
-                    'assets/supper-table.jpg',
-                    fit: BoxFit.cover,
-                    alignment: const Alignment(.18, 0),
-                    excludeFromSemantics: true,
-                  ),
-                ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(16, 14, pictureWidth + 12, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '做饭计划',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF3F2D23),
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '备菜、占锅和上桌顺序',
-                      style: theme.textTheme.bodySmall?.copyWith(color: _muted),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      spacing: 4,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            '安排一桌菜',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: _terracotta,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const Icon(
-                          Icons.arrow_forward,
-                          color: _terracotta,
-                          size: 18,
-                        ),
-                      ],
-                    ),
-                  ],
+              Text(
+                '今天，做什么菜？',
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: const Color(0xFF3B2B24),
+                  fontWeight: FontWeight.w800,
                 ),
               ),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: onPlan,
+                icon: const Icon(Icons.schedule_outlined, size: 17),
+                label: const Text('做饭计划'),
+              ),
             ],
-          );
-        },
-      ),
+          ),
+        ),
+      ],
     ),
   );
 }

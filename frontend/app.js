@@ -1636,124 +1636,6 @@ async function init() {
     }
   }, 60_000);
 }
-const tableChoices = ['rice', 'egg', 'fish', 'cucumber', 'noodle', 'broccoli'];
-const tableSelection = new Set(['rice', 'egg', 'fish', 'cucumber']);
-
-function placeDish(id) {
-  const adding = !tableSelection.has(id);
-  const picker = get('table-picker');
-  const control = picker.querySelector('[data-table-choice="' + id + '"]');
-  const source = (control.querySelector('img') ?? control).getBoundingClientRect();
-  const stage = get('table-builder');
-  const table = get('table-dishes');
-  const positions = positionsOf(table.children);
-  const existingGhost = stage.querySelector('[data-returning-dish="' + id + '"]');
-  existingGhost?.remove();
-  const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (adding) tableSelection.add(id);
-  else {
-    tableSelection.delete(id);
-    if (animate) {
-      const visual = get('table-dishes').querySelector('[data-plate="' + id + '"] .plate-rim');
-      if (visual) returnPlate(visual, stage, source, id);
-    }
-  }
-  renderTable(adding && animate ? { id, source } : undefined);
-  animatePositions(positions, table);
-}
-
-function plateOffsets(from, to) {
-  return {
-    x: (from.left + from.width / 2) - (to.left + to.width / 2),
-    y: (from.top + from.height / 2) - (to.top + to.height / 2),
-    scale: Math.max(.15, Math.min(.6, from.width / to.width)),
-  };
-}
-
-function returnPlate(visual, stage, source, id) {
-  const current = visual.getBoundingClientRect();
-  const bounds = stage.getBoundingClientRect();
-  const ghost = visual.cloneNode(true);
-  ghost.classList.add('table-plate-ghost');
-  ghost.setAttribute('aria-hidden', 'true');
-  ghost.dataset.returningDish = id;
-  ghost.style.left = (current.left - bounds.left) + 'px';
-  ghost.style.top = (current.top - bounds.top) + 'px';
-  ghost.style.width = current.width + 'px';
-  ghost.style.height = current.height + 'px';
-  stage.append(ghost);
-  const { x, y, scale } = plateOffsets(source, current);
-  const animation = ghost.animate([
-    { opacity: 1, transform: 'none' },
-    { opacity: .9, transform: 'translate(' + x * .5 + 'px,' + (y * .5 - 16) + 'px) scale(.66) rotate(12deg)', offset: .56 },
-    { opacity: 0, transform: 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ') rotate(25deg)' },
-  ], { duration: 470, easing: 'cubic-bezier(.35,.04,.22,1)' });
-  const clean = () => ghost.remove();
-  animation.finished.then(clean, clean);
-}
-
-function renderTable(arrival) {
-
-  const picker = get('table-picker');
-  if (!picker.children.length) {
-    picker.replaceChildren(...tableChoices.map((id) => {
-      const dish = catalogById.get(id);
-      const image = photo(dish, 'picker-photo');
-      if (image) image.alt = '';
-      return el('button', {
-        type: 'button', class: 'pick-dish', 'data-table-choice': id, click: () => placeDish(id),
-      }, image, el('span', { class: 'pick-name' }, dish.name),
-      el('span', { class: 'pick-mark', 'aria-hidden': 'true' }, '＋'));
-    }));
-  }
-  for (const control of picker.children) {
-    const selected = tableSelection.has(control.dataset.tableChoice);
-    control.setAttribute('aria-pressed', String(selected));
-    control.querySelector('.pick-mark').textContent = selected ? '✓' : '＋';
-  }
-
-  const plateZone = get('table-dishes');
-  plateZone.classList.toggle('is-empty', !tableSelection.size);
-  const plates = new Map([...plateZone.children].map((plate) => [plate.dataset.plate, plate]));
-  for (const [id, plate] of plates) if (!tableSelection.has(id)) plate.remove();
-  for (const id of tableSelection) {
-    if (plates.has(id)) continue;
-    const dish = catalogById.get(id);
-    const image = photo(dish, 'plate-photo');
-    if (image) image.alt = '';
-    const visual = el('span', { class: 'plate-rim' }, image ||
-      el('span', { class: 'plate-missing', 'aria-hidden': 'true' }, dish.kind));
-    const plate = el('button', {
-      type: 'button', class: 'table-plate', 'data-plate': id,
-      'aria-label': '移走' + dish.name,
-      click: () => { placeDish(id); picker.querySelector('[data-table-choice="' + id + '"]').focus(); },
-    }, visual, el('span', { class: 'plate-caption' }, dish.name));
-    plateZone.append(plate);
-    if (id === arrival?.id) {
-      const { x, y, scale } = plateOffsets(arrival.source, visual.getBoundingClientRect());
-      plate.classList.add('table-plate-moving');
-      const animation = visual.animate([
-        { opacity: .55, transform: 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ') rotate(27deg)' },
-        { opacity: 1, transform: 'translate(' + x * .39 + 'px,' + (y * .31 - 23) + 'px) scale(.87) rotate(-10deg)', offset: .66 },
-        { opacity: 1, transform: 'none' },
-      ], { duration: 530, easing: 'cubic-bezier(.23,.65,.26,1)' });
-      const settle = () => plate.classList.remove('table-plate-moving');
-      animation.finished.then(settle, settle);
-    }
-
-  }
-
-  get('place-meal').disabled = !tableSelection.size;
-  get('table-count').textContent = tableSelection.size
-    ? tableSelection.size + ' 道菜已上桌'
-    : '选一道菜，开始摆桌';
-}
-
-get('place-meal').addEventListener('click', () => {
-  if (!tableSelection.size) return;
-  prepareFrom({ ids: [...tableSelection] });
-});
-
 function recipePhoto(dish, click) {
   const image = photo(dish);
   return image ? el('button', { type: 'button', class: 'recipe-photo',
@@ -1761,7 +1643,6 @@ function recipePhoto(dish, click) {
 }
 
 function renderHome() {
-  if (catalog.length) renderTable();
   get('resume-home').hidden = state.current?.phase !== 'cooking';
   const picks = ['egg', 'fish', 'noodle', 'cucumber'].map((id) => catalogById.get(id)).filter(Boolean);
   get('featured-recipes').replaceChildren(...picks.map((dish) =>
