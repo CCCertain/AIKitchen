@@ -6,6 +6,7 @@ import 'kitchen_store.dart';
 import 'kitchen_topics.dart';
 import 'meal_calendar.dart';
 import 'meal_planner.dart';
+import 'personal_kitchen.dart';
 import 'recipe_catalog.dart';
 import 'sample_meal.dart';
 
@@ -60,7 +61,7 @@ class _KitchenHubState extends State<KitchenHub> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        ['知味厨房', '三餐搭配', '厨房动态', '我的厨房'][_tab],
+        ['知味厨房', '三餐搭配', '厨房动态', '我的厨房', '个性化厨房'][_tab],
         style: TextStyle(
           fontSize: _tab == 0 ? 24 : 20,
           fontWeight: FontWeight.w700,
@@ -84,6 +85,7 @@ class _KitchenHubState extends State<KitchenHub> {
             _MealDesign(onCustom: widget.onDesign, onArrange: widget.onArrange),
             const KitchenTopicsPage(),
             _Profile(onArrange: widget.onArrange),
+            const PersonalKitchenPage(),
           ],
         ),
       ),
@@ -119,6 +121,11 @@ class _KitchenHubState extends State<KitchenHub> {
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person, color: _terracotta),
             label: '我的',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.kitchen_outlined),
+            selectedIcon: Icon(Icons.kitchen, color: _terracotta),
+            label: '个性化厨房',
           ),
         ],
       ),

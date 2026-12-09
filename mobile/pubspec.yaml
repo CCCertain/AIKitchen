@@ -59,6 +59,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/demo_cases.json
+    - assets/kitchen_room.json
     - assets/recipe_library.json
     - assets/recipe_localizations.json
     - assets/recipe_covers.json

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'recipe_portions.dart';
+import 'preference_ranker.dart';
 
 export 'recipe_portions.dart' show RecipeAmount, recipeQuantity;
 
@@ -15,6 +16,15 @@ const kitchenResourceNames = {
   'rice_cooker': '电饭锅',
   'oven': '烤箱',
   'microwave': '微波炉',
+  'board': '菜板',
+  'sink': '水槽',
+  'prep_bowl': '备料碗',
+  'frying_pan': '平底锅',
+  'stockpot': '汤锅',
+  'air_fryer': '空气炸锅',
+  'pressure_cooker': '电压力锅',
+  'blender': '料理机',
+  'kettle': '电水壶',
 };
 
 typedef RecipeDirection = ({
@@ -66,6 +76,63 @@ enum MealCourse {
   const MealCourse(this.label);
   final String label;
 }
+
+enum TableRole {
+  meat('荤菜'),
+  vegetable('素菜'),
+  meatlessProtein('蛋豆类'),
+  staple('主食'),
+  soup('汤'),
+  other('其他');
+
+  const TableRole(this.label);
+  final String label;
+}
+
+final _animalIngredient = RegExp(
+  r'猪肉|猪排|猪肘|猪蹄|牛肉|牛腩|牛排|羊肉|羊排|五花|排骨|肉末|肉馅|瘦肉|碎肉|培根|火腿|香肠|腊肉|叉烧|里脊|猪油|鸡(?:肉|胸|腿|翅|爪|汤|油|胗|肝)|鸭(?:肉|腿|胸|血)|鹅肉|鸡精|鸡粉|^鸡$|^鸭$|鱼(?!香|腥草)|虾(?!米椒)|蟹|蛤蜊|花蛤|扇贝|瑶柱|贝柱|牡蛎|生蚝|蚝油|鱿鱼|章鱼|墨鱼|鱼露|骨汤|骨头汤|鲍鱼|海参|肉松|明胶|\b(?:meat|beef|veal|pork|lard|lamb|mutton|bacon|ham|sausage|anchov(?:y|ies)|gelatin|gelatine|chicken|duck|turkey|fish|salmon|tuna|cod|shrimp|prawns?|crab|scallops?|oyster|clams?|mussels?|squid|octopus)\b',
+  caseSensitive: false,
+);
+final _eggDairy = RegExp(
+  r'鸡蛋|鸭蛋|鹌鹑蛋|蛋黄|蛋清|蛋白液|牛奶|奶粉|乳酪|奶酪|芝士|黄油|酸奶|奶油|炼乳|\b(?:eggs?|milk|butter|cheese|yogurt|yoghurt|whey|cream|ghee)\b',
+  caseSensitive: false,
+);
+final _plantVariant = RegExp(
+  r'^(?:素鸡|素鸭|素火腿|素蚝油|素肉|植物肉|植物黄油|燕麦奶|豆奶|椰奶|椰浆|纯素|vegan\b|vegetarian\b|plant[- ]based\b|oyster mushrooms?\b|(?:coconut|oat|soy|almond) milk\b|coconut cream\b|peanut butter\b|almond butter\b)',
+  caseSensitive: false,
+);
+bool _containsIngredient(RecipeAmount amount, RegExp pattern) => [
+  amount.displayName,
+  amount.name,
+].any((text) => !_plantVariant.hasMatch(text.trim()) && pattern.hasMatch(text));
+
+final _meatContent =
+    Expando<({bool animal, bool eggDairy, bool meatMain, bool savoryStock})>();
+({bool animal, bool eggDairy, bool meatMain, bool savoryStock})
+_tableIngredients(Dish dish) => _meatContent[dish] ??= (
+  animal: dish.amounts.any(
+    (amount) => _containsIngredient(amount, _animalIngredient),
+  ),
+  eggDairy: dish.amounts.any(
+    (amount) => _containsIngredient(amount, _eggDairy),
+  ),
+  meatMain: _mainIngredients(dish)
+      .any((amount) => _containsIngredient(amount, _animalIngredient)),
+  savoryStock: dish.amounts.any(
+    (amount) =>
+        _brothIngredient(amount) &&
+        !RegExp(
+          r'蔬菜|菌菇|素高汤|vegetable|mushroom|vegan',
+          caseSensitive: false,
+        ).hasMatch('${amount.name} ${amount.displayName}') &&
+        !RegExp(
+          r'^\s*(?:温水|热水|凉水|清水|水|water)\s*$',
+          caseSensitive: false,
+        ).hasMatch(amount.name),
+  ),
+);
+
+final _tableRoles = Expando<TableRole>();
 
 const mealCoreCourses = {
   MealCourse.staple,
@@ -351,6 +418,19 @@ class Dish {
     return MealCourse.other;
   }
 
+  bool get containsAnimalFlesh => _tableIngredients(this).animal;
+  bool get containsEggOrDairy => _tableIngredients(this).eggDairy;
+  bool get usesUnverifiedStock => _tableIngredients(this).savoryStock;
+
+  TableRole get tableRole => _tableRoles[this] ??= switch (mealCourse) {
+    MealCourse.staple => TableRole.staple,
+    MealCourse.soup => TableRole.soup,
+    _ when _tableIngredients(this).meatMain => TableRole.meat,
+    MealCourse.vegetable => TableRole.vegetable,
+    MealCourse.protein when !containsAnimalFlesh => TableRole.meatlessProtein,
+    _ => TableRole.other,
+  };
+
   int? portionBase(Map<String, int> overrides) =>
       profile == null ? 4 : profile!.servings ?? overrides[id];
 
@@ -383,6 +463,24 @@ const _stew = [_prep, (title: '焖煮、装盘', minutes: 16, needs: _wok), _was
 
 List<Dish> _dishes = _legacyDishes;
 List<Dish> get dishes => _dishes;
+Map<String, Set<String>>? _cachedPreferenceFeatures;
+Map<String, Set<String>> get _catalogPreferenceFeatures =>
+    _cachedPreferenceFeatures ??= {
+      for (final dish in dishes)
+        dish.id: {
+          'course:${dish.kind}',
+          for (final origin in dish.profile?.origins ?? const [])
+            'origin:$origin',
+          for (final taste in recipeTastes(dish)) 'taste:$taste',
+          for (final item
+              in dish.amounts.where((item) => !item.seasoning).take(5))
+            'ingredient:${normalizeFood(item.displayName).toLowerCase()}',
+          for (final method in RegExp(
+            r'清蒸|蒸|烤|炸|煎|炒|炖|焖|煮|凉拌',
+          ).allMatches([dish.name, ...dish.tags].join(' ')))
+            'method:${method.group(0)}',
+        },
+    };
 
 void installRecipeData(List<Dish> loaded) {
   final byId = {for (final dish in _legacyDishes) dish.id: dish};
@@ -393,6 +491,19 @@ void installRecipeData(List<Dish> loaded) {
     byId[dish.id] = dish;
   }
   _dishes = List.unmodifiable(byId.values);
+  _cachedPreferenceFeatures = null;
+}
+
+Map<String, int> completedRecipeCounts(Iterable<Map<String, dynamic>> meals) {
+  final counts = <String, int>{};
+  for (final meal in meals.take(24)) {
+    if (meal['dish_ids'] case final List ids) {
+      for (final id in ids.whereType<String>().toSet()) {
+        counts.update(id, (value) => value + 1, ifAbsent: () => 1);
+      }
+    }
+  }
+  return counts;
 }
 
 const _legacyDishes = [
@@ -879,6 +990,34 @@ Map<String, int> cookingTasteClues(Iterable<Map<String, dynamic>> completed) {
   return Map.fromEntries(counts.entries.where((entry) => entry.value >= 2));
 }
 
+Map<String, List<String>> kitchenAppliances({
+  required int burners,
+  required bool wok,
+  required bool steamer,
+  required bool riceCooker,
+  required bool oven,
+  required bool microwave,
+  Map<String, int> quantities = const {},
+}) => {
+  'burner': [for (var i = 1; i <= burners; i++) '灶口 $i'],
+  'wok': kitchenSlots('wok', wok ? quantities['wok'] ?? 1 : 0),
+  'steamer': kitchenSlots('steamer', steamer ? quantities['steamer'] ?? 1 : 0),
+  'rice_cooker': kitchenSlots(
+    'rice_cooker',
+    riceCooker ? quantities['rice_cooker'] ?? 1 : 0,
+  ),
+  'oven': kitchenSlots('oven', oven ? quantities['oven'] ?? 1 : 0),
+  'microwave': kitchenSlots(
+    'microwave',
+    microwave ? quantities['microwave'] ?? 1 : 0,
+  ),
+};
+
+List<String> kitchenSlots(String kind, int quantity) {
+  final name = kitchenResourceNames[kind]!;
+  return [for (var i = 0; i < quantity; i++) i == 0 ? name : '$name ${i + 1}'];
+}
+
 class MealBrief {
   MealBrief({
     required this.scene,
@@ -895,11 +1034,13 @@ class MealBrief {
     required this.hasRiceCooker,
     this.hasOven = false,
     this.hasMicrowave = false,
+    this.toolQuantities = const {},
     this.inventory = const {},
     this.locked = const {},
     this.favorites = const {},
     this.lessLiked = const {},
     this.cookingHistory = const [],
+    this.completedRecipeCounts = const {},
     this.goal = '',
     this.skill = '',
     this.savedTaste = '',
@@ -921,11 +1062,13 @@ class MealBrief {
   final bool hasRiceCooker;
   final bool hasOven;
   final bool hasMicrowave;
+  final Map<String, int> toolQuantities;
   final Set<String> inventory;
   final Set<String> locked;
   final Set<String> favorites;
   final Set<String> lessLiked;
   final List<CookedDish> cookingHistory;
+  final Map<String, int> completedRecipeCounts;
   final String goal;
   final String skill;
   final String savedTaste;
@@ -947,11 +1090,13 @@ class MealBrief {
     hasRiceCooker: hasRiceCooker,
     hasOven: hasOven,
     hasMicrowave: hasMicrowave,
+    toolQuantities: toolQuantities,
     inventory: inventory,
     locked: locked,
     favorites: favorites,
     lessLiked: lessLiked,
     cookingHistory: cookingHistory,
+    completedRecipeCounts: completedRecipeCounts,
     goal: goal,
     skill: skill,
     savedTaste: savedTaste,
@@ -961,14 +1106,24 @@ class MealBrief {
 
   bool hasFood(String name) => inventory.contains(normalizeFood(name));
 
+  late final preferenceRanker = PreferenceRanker(
+    _catalogPreferenceFeatures,
+    favorites: favorites,
+    lessLiked: lessLiked,
+    cooked: completedRecipeCounts,
+  );
+
   late final resources = <String, List<String>>{
     'cook': [for (var i = 1; i <= cooks; i++) '备餐人 $i'],
-    'burner': [for (var i = 1; i <= burners; i++) '灶口 $i'],
-    'wok': [if (hasWok) '炒锅'],
-    'steamer': [if (hasSteamer) '蒸锅'],
-    'rice_cooker': [if (hasRiceCooker) '电饭锅'],
-    'oven': [if (hasOven) '烤箱'],
-    'microwave': [if (hasMicrowave) '微波炉'],
+    ...kitchenAppliances(
+      burners: burners,
+      wok: hasWok,
+      steamer: hasSteamer,
+      riceCooker: hasRiceCooker,
+      oven: hasOven,
+      microwave: hasMicrowave,
+      quantities: toolQuantities,
+    ),
   };
 
   late final excluded = <String>{
@@ -994,10 +1149,25 @@ class MealBrief {
         term,
   };
 
+  late final _dietText = '$request $avoid'.replaceAll(RegExp(r'\s+'), '');
+  late final vegan = RegExp(r'全素|纯素|严格素食|纯植物|不吃任何动物').hasMatch(_dietText);
+  late final meatless =
+      vegan ||
+      RegExp(
+        r'(?:不(?:想|能|爱|喜欢)?吃|不要|不做|不放|忌)(?:任何|一点)?(?:肉类|肉(?!丸|末|馅|松)|荤菜|荤腥|荤食|荤)|只(?:想)?吃素|吃素食|素食餐|素食者|素食主义|只做素菜',
+      ).hasMatch(_dietText) ||
+      avoid.trim() == '肉' ||
+      avoid.trim() == '荤';
+  late final skipStaple = RegExp(r'不(?:想|能)?吃主食|不要主食|不做主食|低碳|生酮')
+      .hasMatch(_dietText);
+  late final skipVegetable = RegExp(
+    r'不(?:想|能)?吃(?:蔬菜|素菜)|不要(?:蔬菜|素菜)|只(?:想)?吃肉',
+  ).hasMatch(_dietText);
+
   List<Dish> candidates({bool requirePrices = false}) => dishes.where((dish) {
     if (requirePrices && !dish.hasPrice) return false;
     if (dish.steps.any(
-      (step) => step.needs.any((need) => resources[need]!.isEmpty),
+      (step) => step.needs.any((need) => resources[need]?.isNotEmpty != true),
     )) {
       return false;
     }
@@ -1005,7 +1175,14 @@ class MealBrief {
     return allowsIngredients(dish);
   }).toList();
 
-  bool allowsIngredients(Dish dish) => !excluded.any((term) {
+  bool allowsIngredients(Dish dish) =>
+      (!meatless || !(dish.containsAnimalFlesh || dish.usesUnverifiedStock)) &&
+      (!vegan || !dish.containsEggOrDairy) &&
+      (!skipStaple || dish.tableRole != TableRole.staple) &&
+      (!skipVegetable || dish.tableRole != TableRole.vegetable) &&
+      !_matchesExclusion(dish);
+
+  bool _matchesExclusion(Dish dish) => excluded.any((term) {
     final translated = _excludedEnglish[term];
     return [
       dish.name,
@@ -1096,7 +1273,10 @@ class MealBrief {
         (request.contains('酸甜') && tags.contains('酸甜') ? 12 : 0);
   }
 
-  Map<String, Object> toJson({bool includeDishCount = true}) => {
+  Map<String, Object> toJson({
+    bool includeDishCount = true,
+    bool includeFeedback = true,
+  }) => {
     'occasion': scene,
     'people': people,
     if (includeDishCount) 'dish_count': count,
@@ -1104,15 +1284,18 @@ class MealBrief {
     'serve_at': serveAt.toIso8601String(),
     'request_text': request,
     if (savedTaste.trim().isNotEmpty) 'saved_taste': savedTaste,
-    if (historyTastes.isNotEmpty) 'history_tastes': historyTastes,
-    if (recentSuggestions.isNotEmpty)
+    if (includeFeedback && historyTastes.isNotEmpty)
+      'history_tastes': historyTastes,
+    if (includeFeedback && recentSuggestions.isNotEmpty)
       'recent_suggestions': recentSuggestions.toList(),
     'excluded': excluded.toList(),
+    if (meatless) 'meatless': true,
+    if (vegan) 'vegan': true,
     'resources': resources,
     'inventory': inventory.toList(),
     'locked_ids': locked.toList(),
-    'favorites': favorites.toList(),
-    if (cookingHistory.isNotEmpty)
+    if (includeFeedback) 'favorites': favorites.toList(),
+    if (includeFeedback && cookingHistory.isNotEmpty)
       'cooking_history': [
         for (final entry in cookingHistory)
           {
@@ -1187,7 +1370,6 @@ _SearchRecipe _searchRecipe(Dish dish) => _searchRecipes[dish] ??= (
 );
 
 List<Dish> shortlistRecipes(MealBrief brief, List<Dish> candidates, int limit) {
-  if (candidates.length <= limit) return candidates;
   final ranked =
       candidates.map((dish) {
         final score =
@@ -1195,6 +1377,11 @@ List<Dish> shortlistRecipes(MealBrief brief, List<Dish> candidates, int limit) {
             brief.tasteFit(dish) +
             (dish.profile == null || dish.profile!.servings != null ? 3 : 0) +
             (dish.tags.contains(brief.scene) ? 6 : 0) +
+            brief.preferenceRanker.score(dish.id) * 2 -
+            (brief.recentSuggestions.contains(dish.id) &&
+                    !brief.locked.contains(dish.id)
+                ? 10
+                : 0) +
             (brief.favorites.contains(dish.id) ? 14 : 0) +
             _historyFit(dish, brief.cookingHistory);
         return (dish: dish, score: score);
@@ -1202,16 +1389,28 @@ List<Dish> shortlistRecipes(MealBrief brief, List<Dish> candidates, int limit) {
         final score = right.score.compareTo(left.score);
         return score != 0
             ? score
-            : left.dish.estimatedMinutes.compareTo(right.dish.estimatedMinutes);
+            : left.dish.estimatedMinutes != right.dish.estimatedMinutes
+            ? left.dish.estimatedMinutes.compareTo(right.dish.estimatedMinutes)
+            : left.dish.id.compareTo(right.dish.id);
       });
   final chosen = <Dish>{
     ...candidates.where((dish) => brief.locked.contains(dish.id)),
   };
-  chosen.addAll(ranked.take(limit ~/ 2).map((row) => row.dish));
-  final covered = chosen.map((dish) => dish.mealCourse).toSet();
-  for (final row in ranked) {
-    if (chosen.length >= limit) break;
-    if (covered.add(row.dish.mealCourse)) chosen.add(row.dish);
+  for (final role in TableRole.values) {
+    final options = ranked
+        .where((row) => row.dish.tableRole == role)
+        .map((row) => row.dish)
+        .toList();
+    if (options.isEmpty || role == TableRole.other) continue;
+    for (final option in options.take(2)) {
+      if (chosen.length >= limit) break;
+      chosen.add(option);
+    }
+    if (chosen.length < limit && limit >= 18) {
+      chosen.add(
+        options.reduce((a, b) => a.priceForFour <= b.priceForFour ? a : b),
+      );
+    }
   }
   final catalogCount =
       (limit ~/ 4) - chosen.where((dish) => dish.profile != null).length;
@@ -1229,7 +1428,12 @@ List<Dish> shortlistRecipes(MealBrief brief, List<Dish> candidates, int limit) {
     if (chosen.length >= limit) break;
     chosen.add(row.dish);
   }
-  return chosen.toList();
+  return [
+    ...chosen.where((dish) => brief.locked.contains(dish.id)),
+    for (final row in ranked)
+      if (chosen.contains(row.dish) && !brief.locked.contains(row.dish.id))
+        row.dish,
+  ];
 }
 
 String normalizeFood(String name) => switch (name.trim()) {
@@ -1249,6 +1453,43 @@ Set<String> ingredientNames(String text) => text
 class MealProblem implements Exception {
   const MealProblem(this.message);
   final String message;
+}
+
+// Count actual dish roles, independent of the separate portions/ingredient weights.
+int _mixPenalty(MealBrief brief, List<int> roles, int count, int remaining) {
+  if (count < 2) return 0;
+  int have(TableRole role) => roles[role.index];
+  int lacks(TableRole role, int expected) =>
+      math.max(0, expected - have(role) - remaining);
+  int excess(TableRole role, int maximum) => math.max(0, have(role) - maximum);
+  return (brief.meatless ? 0 : lacks(TableRole.meat, count >= 7 ? 2 : 1) * 12) +
+      (brief.skipVegetable
+          ? 0
+          : lacks(TableRole.vegetable, count >= 6 ? 2 : 1) * 12) +
+      (brief.skipStaple || count < 3 ? 0 : lacks(TableRole.staple, 1) * 5) +
+      (brief.meatless && count >= 3
+          ? lacks(TableRole.meatlessProtein, 1) * 7
+          : 0) +
+      (count >= 6 ? lacks(TableRole.soup, 1) * 2 : 0) +
+      excess(
+            TableRole.meat,
+            count >= 6
+                ? 3
+                : count >= 4
+                ? 2
+                : 1,
+          ) *
+          5 +
+      excess(TableRole.staple, 1) * 9 +
+      excess(TableRole.soup, 1) * 6;
+}
+
+int menuMixPenalty(MealBrief brief, List<Dish> menu) {
+  final counts = List.filled(TableRole.values.length, 0);
+  for (final dish in menu) {
+    counts[dish.tableRole.index]++;
+  }
+  return _mixPenalty(brief, counts, menu.length, 0);
 }
 
 List<Dish> chooseMenu(
@@ -1277,7 +1518,11 @@ List<Dish> chooseMenu(
   if (candidates.length < brief.count) {
     throw MealProblem('现有厨具、预算和忌口下只有 ${candidates.length} 道候选。可以减少菜数或补充厨具。');
   }
-  candidates = shortlistRecipes(brief, candidates, 18);
+  final rankedDishes = {for (final dish in candidates) dish.id: dish};
+  candidates = {
+    ...shortlistRecipes(brief, candidates, 18),
+    for (final id in ranking ?? const <String>[]) ?rankedDishes[id],
+  }.toList();
   final ranks = {
     for (final (index, id) in (ranking ?? <String>[]).indexed) id: index,
   };
@@ -1289,25 +1534,54 @@ List<Dish> chooseMenu(
   final bonuses = {
     for (final dish in candidates)
       dish.id:
-          (ranks.isEmpty ? 0 : math.max(0, 36 - (ranks[dish.id] ?? 36) * 2)) +
+          (ranks.containsKey(dish.id) ? 85 - ranks[dish.id]! * 2 : 0) +
           (dish.tags.contains(brief.scene) ? 12 : 0) +
           historyFit[dish.id]! +
           brief.discoveryFit(dish) +
+          brief.preferenceRanker.score(dish.id) * 2 -
+          (brief.recentSuggestions.contains(dish.id) &&
+                  !brief.locked.contains(dish.id)
+              ? 10
+              : 0) +
           (brief.favorites.contains(dish.id) ? 13 : 0) +
           (brief.goal.contains('减脂') && dish.tags.contains('清淡') ? 11 : 0) +
           (brief.skill == '轻松' && dish.steps.length < 3 ? 6 : 0) +
           brief.tasteFit(dish) +
           (brief.request.contains('下酒') && dish.tags.contains('下酒') ? 10 : 0),
   };
+  var bestPenalty = 1 << 30;
   var bestScore = -1000000;
   List<Dish>? best;
-  final selected = <Dish>[];
+  final selected = [...reserved];
+  final families = reserved.map((dish) => dish.family).toSet();
+  final roleCounts = List.filled(TableRole.values.length, 0);
+  for (final dish in reserved) {
+    roleCounts[dish.tableRole.index]++;
+  }
+  final options = candidates
+      .where((dish) => !families.contains(dish.family))
+      .toList();
+  final needed = brief.count - reserved.length;
+  // A suffix cost bound avoids completing branches that cannot fit the budget.
+  final minimum = List.generate(
+    options.length + 1,
+    (_) => List<int>.filled(needed + 1, 1 << 30)..[0] = 0,
+  );
+  for (var i = options.length - 1; i >= 0; i--) {
+    for (var k = 1; k <= needed; k++) {
+      minimum[i][k] = math.min(
+        minimum[i + 1][k],
+        options[i].costCents(brief.people) + minimum[i + 1][k - 1],
+      );
+    }
+  }
 
   void search(int next, int cost, int points) {
-    if (selected.length == brief.count) {
-      if (!selected.map((dish) => dish.id).toSet().containsAll(brief.locked)) {
-        return;
-      }
+    final left = brief.count - selected.length;
+    if (cost + minimum[next][left] > brief.budgetCents) return;
+    final penalty = _mixPenalty(brief, roleCounts, brief.count, left);
+    if (penalty > bestPenalty) return;
+    if (left == 0) {
       final kinds = selected.map((dish) => dish.kind).toSet();
       final familiarKinds = selected
           .where((dish) => historyFit[dish.id]! >= 8)
@@ -1322,6 +1596,7 @@ List<Dish> chooseMenu(
           complementary +
           kinds.length * 8 +
           covered.intersection(mealCoreCourses).length * 24 -
+          _overlappingIngredients(brief, selected) * 28 -
           math.max(
                 0,
                 selected
@@ -1333,25 +1608,33 @@ List<Dish> chooseMenu(
           (brief.scene == '正式招待' && selected.any((dish) => dish.id == 'fish')
               ? 12
               : 0);
-      if (score > bestScore) {
+      if (penalty < bestPenalty || score > bestScore) {
         best = List.of(selected);
+        bestPenalty = penalty;
         bestScore = score;
       }
       return;
     }
-    final lastIndex = candidates.length - (brief.count - selected.length);
+    final lastIndex = options.length - left;
     for (var i = next; i <= lastIndex; i++) {
-      final dish = candidates[i];
-      if (selected.any((item) => item.family == dish.family)) continue;
+      final dish = options[i];
       final nextCost = cost + dish.costCents(brief.people);
-      if (nextCost > brief.budgetCents) continue;
+      if (nextCost > brief.budgetCents || !families.add(dish.family)) continue;
+      final role = dish.tableRole.index;
+      roleCounts[role]++;
       selected.add(dish);
       search(i + 1, nextCost, points + bonuses[dish.id]!);
       selected.removeLast();
+      roleCounts[role]--;
+      families.remove(dish.family);
     }
   }
 
-  search(0, 0, 0);
+  search(
+    0,
+    reserved.fold(0, (cost, dish) => cost + dish.costCents(brief.people)),
+    reserved.fold(0, (score, dish) => score + bonuses[dish.id]!),
+  );
   final menu = best;
   if (menu == null) {
     throw const MealProblem('当前预算不足以搭配这么多道菜，请减少菜数或提高预算。');
@@ -1361,80 +1644,61 @@ List<Dish> chooseMenu(
   return menu;
 }
 
+final _mainFoods = Expando<Set<String>>();
+int _overlappingIngredients(MealBrief brief, List<Dish> menu) {
+  final seen = <String>{};
+  var repeats = 0;
+  for (final dish in menu) {
+    final foods = _mainFoods[dish] ??= _mainIngredients(dish)
+        .take(2)
+        .map((food) => normalizeFood(food.displayName).toLowerCase())
+        .toSet();
+    for (final food in foods) {
+      if (food.length > 1 &&
+          !brief._positiveRequest.contains(food) &&
+          !seen.add(food)) {
+        repeats++;
+      }
+    }
+  }
+  return repeats;
+}
+
 List<Dish> improveMenuBalance(
   MealBrief brief,
   List<Dish> proposed,
   List<Dish> candidates, {
   required int availableMinutes,
 }) {
-  final customMix = RegExp(
-    r'不(?:想|要|吃|做|放)(?:主食|米饭|蔬菜|素菜|荤菜)|低碳|生酮|只(?:吃|做|要)|全素',
-  );
-  if (customMix.hasMatch('${brief.request} ${brief.savedTaste}')) {
+  final mix = menuMixPenalty(brief, proposed);
+  final repeats = _overlappingIngredients(brief, proposed);
+  if (proposed.length < 2 || (mix == 0 && repeats < 2)) {
     return proposed;
   }
-
-  final roles = <String, MealCourse>{
-    for (final dish in {...proposed, ...candidates}) dish.id: dish.mealCourse,
-  };
-  int balance(List<Dish> menu) {
-    final courses = menu.map((dish) => roles[dish.id]!).toList();
-    final coverage = courses.toSet().intersection(mealCoreCourses).length;
-    final staples = courses
-        .where((course) => course == MealCourse.staple)
-        .length;
-    return 2 * coverage - math.max(0, staples - 1);
-  }
-
-  var menu = proposed;
-  var score = balance(menu);
-  if (score == 2 * mealCoreCourses.length) return menu;
-  final options = shortlistRecipes(brief, candidates, 26);
-  for (var pass = 0; pass < mealCoreCourses.length; pass++) {
-    final cost = menu.fold(
-      0,
-      (sum, dish) => sum + dish.costCents(brief.people),
+  final chosen = proposed.toSet();
+  final options = candidates
+      .where(
+        (dish) =>
+            chosen.contains(dish) ||
+            (availableMinutes > 0 && dish.estimatedMinutes <= availableMinutes),
+      )
+      .toList();
+  try {
+    final alternative = chooseMenu(
+      brief,
+      options,
+      ranking: proposed.map((dish) => dish.id).toList(),
     );
-    List<Dish>? best;
-    var bestScore = score;
-    var bestFit = -1000;
-    // Try the latest choices first to keep as much of the proposed menu as possible.
-    for (var index = menu.length - 1; index >= 0; index--) {
-      final current = menu[index];
-      if (brief.locked.contains(current.id)) continue;
-      for (final candidate in options) {
-        if (roles[candidate.id] == roles[current.id] ||
-            cost +
-                    candidate.costCents(brief.people) -
-                    current.costCents(brief.people) >
-                brief.budgetCents ||
-            menu.any(
-              (dish) => dish != current && dish.family == candidate.family,
-            )) {
-          continue;
-        }
-        final taste = brief.tasteFit(candidate) - brief.tasteFit(current);
-        if (taste < 0 ||
-            (candidate.estimatedMinutes > current.estimatedMinutes &&
-                candidate.estimatedMinutes > availableMinutes)) {
-          continue;
-        }
-        final trial = List<Dish>.of(menu)..[index] = candidate;
-        final coverage = balance(trial);
-        if (coverage <= score) continue;
-        final fit = taste + (candidate.tags.contains(brief.scene) ? 2 : 0);
-        if (coverage > bestScore || (coverage == bestScore && fit > bestFit)) {
-          best = trial;
-          bestScore = coverage;
-          bestFit = fit;
-        }
-      }
+    final alternativeMix = menuMixPenalty(brief, alternative);
+    if (alternativeMix < mix ||
+        (alternativeMix == mix &&
+            _overlappingIngredients(brief, alternative) < repeats)) {
+      return alternative;
     }
-    if (best == null) break;
-    menu = best;
-    score = bestScore;
+  } on MealProblem {
+    // Keep the valid proposal if there is no better mix under the same constraints.
   }
-  return menu;
+  return proposed;
 }
 
 int _historyFit(Dish dish, List<CookedDish> history) {

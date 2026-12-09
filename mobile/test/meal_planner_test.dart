@@ -190,6 +190,51 @@ void main() {
   });
 
   test(
+    'A small table keeps a meat dish and a vegetable despite ranked repeats',
+    () {
+      final meal = brief('家常', request: '两人晚饭，想吃些家常菜', count: 2);
+      final menu = chooseMenu(
+        meal,
+        meal.candidates(),
+        ranking: ['chicken', 'ribs', 'fish'],
+      );
+      expect(menu.map((dish) => dish.tableRole).toSet(), {
+        TableRole.meat,
+        TableRole.vegetable,
+      });
+    },
+  );
+
+  test('Meatless and vegan requests filter food before ranking', () {
+    Dish named(String id) => dishes.firstWhere((dish) => dish.id == id);
+    final meatless = brief('家常', request: '今天不想吃肉，三个人吃', count: 4);
+    expect(meatless.meatless, isTrue);
+    expect(meatless.allowsIngredients(named('fish')), isFalse);
+    expect(meatless.allowsIngredients(named('egg')), isTrue);
+    final menu = chooseMenu(
+      meatless,
+      meatless.candidates(),
+      ranking: ['fish', 'chicken'],
+    );
+    expect(
+      menu.any((dish) => dish.containsAnimalFlesh || dish.usesUnverifiedStock),
+      isFalse,
+    );
+    expect(menu.map((dish) => dish.tableRole), contains(TableRole.vegetable));
+    expect(
+      menu.map((dish) => dish.tableRole),
+      contains(TableRole.meatlessProtein),
+    );
+    final vegan = brief('家常', request: '今天吃全素', count: 3);
+    expect(vegan.allowsIngredients(named('egg')), isFalse);
+    expect(vegan.allowsIngredients(named('cucumber')), isTrue);
+    final fishFlavored = Dish('fish_flavor', '鱼香茄子', '蔬菜', 6, const [], const [
+      (name: '茄子', grams: 250),
+    ], named('tofu').steps);
+    expect(vegan.allowsIngredients(fishFlavored), isTrue);
+  });
+
+  test(
     'Eight-dish menu respects ingredients, budget and available equipment',
     () {
       final meal = brief(

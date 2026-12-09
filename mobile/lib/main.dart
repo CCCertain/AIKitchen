@@ -14,6 +14,8 @@ import 'package:material_ui/material_ui.dart';
 import 'kitchen_editing.dart';
 
 import 'cooking_session.dart';
+import 'cooking_step_list.dart';
+import 'table_cooking.dart';
 import 'kitchen_equipment.dart';
 import 'kitchen_hub.dart';
 import 'kitchen_notes.dart';
@@ -329,6 +331,9 @@ class _MealRequestPageState extends State<MealRequestPage> {
         : intent.exact
         ? intent.dishes
         : const <Dish>[];
+    final namedIds = (exact.isEmpty ? intent.dishes : exact)
+        .map((dish) => dish.id)
+        .toSet();
     final requestedCount = intent.requestedCount;
     if (requestedCount != null && (requestedCount < 1 || requestedCount > 8)) {
       _showError('一餐可安排 1 到 8 道，请调整菜数。');
@@ -398,9 +403,11 @@ class _MealRequestPageState extends State<MealRequestPage> {
       hasOven: _equipment.oven,
       hasMicrowave: _equipment.microwave,
       inventory: ingredientNames(_inventory.text),
-      locked: exact.map((dish) => dish.id).toSet(),
+      locked: namedIds,
       favorites: kitchen.favorites,
+      lessLiked: kitchen.lessLiked,
       cookingHistory: cookingHistory,
+      completedRecipeCounts: completedRecipeCounts(completed),
       goal: prefs['饮食目标']?.toString() ?? '',
       skill: prefs['难度']?.toString() ?? '',
     );
@@ -465,9 +472,9 @@ class _MealRequestPageState extends State<MealRequestPage> {
                 (fixedCount != null
                     ? chooseMenu(constraints, candidates)
                     : _offlineMenu(constraints, candidates, briefFor));
-      if (model != null && menu.length >= 3) {
+      if (model != null && menu.length >= 2) {
         final balanced = improveMenuBalance(
-          constraints,
+          briefFor(menu.length),
           menu,
           candidates,
           availableMinutes: constraints.serveAt
@@ -478,14 +485,15 @@ class _MealRequestPageState extends State<MealRequestPage> {
           menu = balanced;
           model = (
             ids: menu.map((dish) => dish.id).toList(),
-            reason: '根据本餐的口味、预算和厨具，调整了主食、蔬菜和蛋白质菜的搭配。',
+            reason: '已按这餐的饮食要求、预算和厨具调整菜品搭配。',
           );
         }
       }
       if (menu.fold(0, (sum, dish) => sum + dish.costCents(people)) > cents) {
         throw const MealProblem('这组菜超过了本餐预算，请调整菜品或预算。');
       }
-      if (exact.isEmpty) {
+      void rememberSuggestion() {
+        if (exact.isNotEmpty) return;
         unawaited(
           kitchen
               .put('menu_suggestions', [
@@ -495,9 +503,11 @@ class _MealRequestPageState extends State<MealRequestPage> {
               .onError<PlatformException>((_, _) {}),
         );
       }
-      final brief = briefFor(menu.length);
+
+      var brief = briefFor(menu.length);
       if (!mounted) return;
       if (single || menu.length == 1) {
+        rememberSuggestion();
         await _showSingleRecipe(
           menu.first,
           brief,
@@ -506,6 +516,77 @@ class _MealRequestPageState extends State<MealRequestPage> {
         );
         return;
       }
+      final checkedAt = DateTime.now();
+      ServingPlan previewMenu(List<Dish> selection, MealBrief request) =>
+          planTableForServing(
+            request,
+            selection,
+            availableFrom: checkedAt,
+            portionBases: kitchen.recipePortionBases,
+          );
+      var preview = previewMenu(menu, brief);
+      final mix = menuMixPenalty(brief, menu);
+      if (model != null &&
+          (preview.status != ServingStatus.feasible || mix > 0)) {
+        try {
+          final fallback = fixedCount == null
+              ? _offlineMenu(constraints, candidates, briefFor)
+              : chooseMenu(constraints, candidates);
+          final fallbackBrief = briefFor(fallback.length);
+          final candidate = previewMenu(fallback, fallbackBrief);
+          final fallbackMix = menuMixPenalty(fallbackBrief, fallback);
+          final betterTiming =
+              (preview.status != ServingStatus.feasible &&
+                  candidate.status == ServingStatus.feasible) ||
+              candidate.lateMinutes < preview.lateMinutes ||
+              (candidate.lateMinutes == preview.lateMinutes &&
+                  candidate.freshnessPenalty < preview.freshnessPenalty);
+          final sameTiming =
+              candidate.status == preview.status &&
+              candidate.lateMinutes == preview.lateMinutes &&
+              candidate.freshnessPenalty == preview.freshnessPenalty;
+          if (fallbackMix <= mix &&
+              (betterTiming || (sameTiming && fallbackMix < mix))) {
+            menu = fallback;
+            brief = fallbackBrief;
+            preview = candidate;
+            model = null;
+            modelProblem = '已按开饭时间重新搭配。';
+          }
+        } on MealProblem {
+          // Keep the valid menu and show its actual timing issues.
+        }
+      }
+      if (exact.isEmpty && preview.status != ServingStatus.feasible) {
+        final swap = feasibleMenuSwap(
+          tableAdjustments((
+            (
+              brief: brief,
+              menu: menu,
+              candidates: shortlistRecipes(brief, candidates, 24),
+              availableFrom: checkedAt,
+              prepared: const <String>{},
+              baseline: preview,
+            ),
+            kitchen.recipePortionBases,
+            const <String, double>{},
+          )),
+        );
+        if (swap != null) {
+          final checked = previewMenu(swap.menu, brief);
+          if (checked.status == ServingStatus.feasible) {
+            menu = swap.menu;
+            preview = checked;
+            if (model != null) {
+              model = (
+                ids: menu.map((dish) => dish.id).toList(),
+                reason: '已按这餐的开饭时间调整做法或菜品，保留原有饮食要求和指定菜品。',
+              );
+            }
+          }
+        }
+      }
+      rememberSuggestion();
       final summary = exact.isNotEmpty
           ? '按你指定的菜品整理'
           : model != null
@@ -513,8 +594,6 @@ class _MealRequestPageState extends State<MealRequestPage> {
           : modelProblem != null
           ? '已用本机菜谱搭配。$modelProblem'
           : '离线菜谱推荐';
-      final checkedAt = DateTime.now();
-      final preview = planForServing(brief, menu, availableFrom: checkedAt);
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => _MealRecipesPage(
@@ -872,7 +951,10 @@ Future<ModelMenu> _proposeWithModel(
   final connection = await ModelConnection.current();
   final payload = <String, Object>{
     'meal': {
-      ...brief.toJson(includeDishCount: fixedCount != null),
+      ...brief.toJson(
+        includeDishCount: fixedCount != null,
+        includeFeedback: false,
+      ),
       'available_minutes': brief.serveAt.difference(DateTime.now()).inMinutes,
     },
     'candidates': [
@@ -882,6 +964,9 @@ Future<ModelMenu> _proposeWithModel(
           'name': dish.name,
           'kind': dish.kind,
           'course': dish.mealCourse.label,
+          'table_role': dish.tableRole.label,
+          'animal_flesh': dish.containsAnimalFlesh || dish.usesUnverifiedStock,
+          'egg_dairy': dish.containsEggOrDairy,
           'family': dish.family,
           'estimated_minutes': dish.steps.fold(
             0,
@@ -1147,21 +1232,27 @@ class _MenuPageState extends State<_MenuPage> {
         initial != null &&
             initial.checkedAt.millisecondsSinceEpoch ~/ minuteMs == minute
         ? initial.plan
-        : planForServing(
+        : planTableForServing(
             widget.brief,
             _menu,
             availableFrom: now,
             prepared: _prepared,
+            portionBases: kitchen.recipePortionBases,
+            portionFactors: _portionFactors,
           );
     _adjustments = _serving.status == ServingStatus.feasible
         ? null
-        : compute(calculateAdjustments, (
-            brief: widget.brief,
-            menu: List.of(_menu),
-            candidates: widget.candidates,
-            availableFrom: now,
-            prepared: Set.of(_prepared),
-            baseline: _serving,
+        : compute(tableAdjustments, (
+            (
+              brief: widget.brief,
+              menu: List.of(_menu),
+              candidates: widget.candidates,
+              availableFrom: now,
+              prepared: Set.of(_prepared),
+              baseline: _serving,
+            ),
+            kitchen.recipePortionBases,
+            _portionFactors,
           ));
   }
 
@@ -1171,7 +1262,7 @@ class _MenuPageState extends State<_MenuPage> {
       _menu.fold(0, (sum, dish) => sum + dish.costCents(widget.brief.people));
   final _purchased = <String>{};
 
-  Future<void> _openPlan() async {
+  Future<void> _openPlan([String? stepId]) async {
     setState(() => _refreshPlan(clearAdvice: false));
     await kitchen.upsert('planned', {
       'id': newKitchenId(),
@@ -1192,6 +1283,7 @@ class _MenuPageState extends State<_MenuPage> {
           menu: List.of(_menu),
           prepared: Set.of(_prepared),
           preparedAt: _preparedAt,
+          initialStep: stepId,
         ),
       ),
     );
@@ -1375,6 +1467,17 @@ class _MenuPageState extends State<_MenuPage> {
             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 14),
+          for (final (index, step) in _serving.steps.take(3).indexed)
+            CookingStepRow(
+              key: ValueKey('meal-preview-${step.id}'),
+              number: index + 1,
+              label: cookingStepLabels[index],
+              step: _scheduledSummary(step, _serving.begin, (
+                start: step.start,
+                end: step.end,
+              )),
+              onTap: () => _openPlan(step.id),
+            ),
           _Panel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1556,6 +1659,7 @@ class _PlanPage extends StatefulWidget {
     required this.portionFactors,
     required this.prepared,
     required this.preparedAt,
+    this.initialStep,
   });
   final MealBrief brief;
   final List<Dish> menu;
@@ -1565,6 +1669,7 @@ class _PlanPage extends StatefulWidget {
   final List<ScheduledStep> steps;
   final DateTime begin;
   final DateTime target;
+  final String? initialStep;
 
   @override
   State<_PlanPage> createState() => _PlanPageState();
@@ -1572,15 +1677,24 @@ class _PlanPage extends StatefulWidget {
 
 class _PlanPageState extends State<_PlanPage> {
   var _running = false;
+  late String? _focusedStep = widget.initialStep;
   final _done = <String>{};
   final _active = <String>{};
   final _extra = <String, int>{};
+  late final _graph = buildTableCooking(
+    widget.brief,
+    widget.menu,
+    widget.prepared,
+    portionBases: kitchen.recipePortionBases,
+    portionFactors: widget.portionFactors,
+  );
 
   @override
   Widget build(BuildContext context) {
     final windows = forecastSteps(widget.steps, _extra);
-    final servingSteps = mealTasks(widget.menu)
-        .where((task) => task.servingWindow != null);
+    final servingSteps = _graph.tasks.where(
+      (task) => task.servingWindow != null,
+    );
     final end = servingSteps.fold(
       0,
       (latest, task) => math.max(latest, windows[task.id]?.end ?? 0),
@@ -1602,91 +1716,156 @@ class _PlanPageState extends State<_PlanPage> {
             task.servingWindow! * minuteMs)
           task.dish,
     ];
-    final ordered = [...widget.steps];
-    ordered.sort(
-      (a, b) => windows[a.id]!.start.compareTo(windows[b.id]!.start),
-    );
-    return Scaffold(
-      appBar: AppBar(title: Text(_running ? '下厨演练' : '整桌时间线')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            child: _Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '预计上桌  ${_clock(served)}',
-                    style: const TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    lateBy.inSeconds > 0
-                        ? '比目标晚 ${(lateBy.inSeconds / 60).ceil()} 分钟 · 可减少菜数或延后开饭'
-                        : '目标 ${_clock(widget.target)} · ${earlyDishes.isEmpty ? '预计可按时上桌' : '部分菜品出锅偏早'}',
-                  ),
-                  if (_running)
-                    Text(
-                      '完成 ${_done.length} / ${widget.steps.length} 步 · 手动演练',
-                    ),
-                  if (earlyDishes.isNotEmpty)
-                    Text('偏早出菜 · ${earlyDishes.join('、')}'),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              children: [
-                if (!_running)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 10),
-                    child: Text('时间段重叠的任务使用不同的人员或厨具，可以并行。'),
-                  ),
-                for (final step in ordered) _stepTile(step, windows[step.id]!),
-              ],
-            ),
-          ),
-        ],
+    int phase(ScheduledStep step) => _active.contains(step.id)
+        ? 0
+        : _done.containsAll(step.dependencies)
+        ? 1
+        : 2;
+    final plannedOrder = {
+      for (final (index, step) in widget.steps.indexed) step.id: index,
+    };
+    final ordered =
+        widget.steps.where((step) => !_done.contains(step.id)).toList()
+          ..sort((a, b) {
+            if (_running) {
+              final order = phase(a).compareTo(phase(b));
+              if (order != 0) return order;
+            }
+            final start = windows[a.id]!.start.compareTo(windows[b.id]!.start);
+            return start == 0
+                ? plannedOrder[a.id]!.compareTo(plannedOrder[b.id]!)
+                : start;
+          });
+    final focused = widget.steps
+        .where((step) => step.id == _focusedStep)
+        .firstOrNull;
+    Widget row(ScheduledStep step, int index) => CookingStepRow(
+      key: ValueKey('planned-step-${step.id}'),
+      number: index + 1,
+      label: index < 3 ? cookingStepLabels[index] : null,
+      step: _scheduledSummary(
+        step,
+        widget.begin,
+        windows[step.id]!,
+        status: !_running
+            ? null
+            : switch (phase(step)) {
+                0 => '进行中',
+                1 => '可开始',
+                _ => '待前置工序',
+              },
       ),
-      bottomNavigationBar: _running
-          ? null
-          : SafeArea(
-              top: false,
-              minimum: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-              child: Row(
-                children: [
-                  OutlinedButton(
-                    onPressed: () => setState(() => _running = true),
-                    child: const Text('开始下厨演练'),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => openCooking(
-                        context,
-                        brief: widget.brief,
-                        menu: widget.menu,
-                        portionFactors: widget.portionFactors,
-                        prepared: widget.prepared,
-                        preparedAt: widget.preparedAt,
+      onTap: () => setState(() => _focusedStep = step.id),
+    );
+    return PopScope(
+      canPop: focused == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _focusedStep != null) {
+          setState(() => _focusedStep = null);
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: focused == null
+              ? null
+              : BackButton(
+                  onPressed: () => setState(() => _focusedStep = null),
+                ),
+          title: Text(_running ? '下厨演练' : '整桌时间线'),
+        ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: _Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '预计上桌  ${_clock(served)}',
+                      style: const TextStyle(
+                        fontSize: 23,
+                        fontWeight: FontWeight.bold,
                       ),
-                      child: const Text('开始实际计时'),
                     ),
-                  ),
+                    const SizedBox(height: 5),
+                    Text(
+                      lateBy.inSeconds > 0
+                          ? '比目标晚 ${(lateBy.inSeconds / 60).ceil()} 分钟 · 可减少菜数或延后开饭'
+                          : '目标 ${_clock(widget.target)} · ${earlyDishes.isEmpty ? '预计可按时上桌' : '部分菜品出锅偏早'}',
+                    ),
+                    if (_running)
+                      Text(
+                        '完成 ${_done.length} / ${widget.steps.length} 步 · 手动演练',
+                      ),
+                    if (earlyDishes.isNotEmpty)
+                      Text('偏早出菜 · ${earlyDishes.join('、')}'),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                key: ValueKey(focused?.id ?? 'planned-step-list'),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                children: [
+                  for (final (index, step) in ordered.take(3).indexed)
+                    row(step, index),
+                  if (focused != null)
+                    _stepDetail(focused, windows[focused.id]!)
+                  else ...[
+                    if (ordered.isEmpty) const ListTile(title: Text('本轮演练已完成')),
+                    if (ordered.length > 3)
+                      ExpansionTile(
+                        title: Text('其余 ${ordered.length - 3} 步'),
+                        children: [
+                          for (final (index, step) in ordered.skip(3).indexed)
+                            row(step, index + 3),
+                        ],
+                      ),
+                  ],
                 ],
               ),
             ),
+          ],
+        ),
+        bottomNavigationBar: _running
+            ? null
+            : SafeArea(
+                top: false,
+                minimum: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+                child: Row(
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => setState(() {
+                        _running = true;
+                        _focusedStep = null;
+                      }),
+                      child: const Text('开始下厨演练'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => openCooking(
+                          context,
+                          brief: widget.brief,
+                          menu: widget.menu,
+                          portionFactors: widget.portionFactors,
+                          prepared: widget.prepared,
+                          preparedAt: widget.preparedAt,
+                        ),
+                        child: const Text('开始实际计时'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+      ),
     );
   }
 
-  Widget _stepTile(ScheduledStep step, ({int start, int end}) window) {
+  Widget _stepDetail(ScheduledStep step, ({int start, int end}) window) {
     final canStart = _done.containsAll(step.dependencies);
     final active = _active.contains(step.id);
     final done = _done.contains(step.id);
@@ -1710,6 +1889,22 @@ class _PlanPageState extends State<_PlanPage> {
               '预计用时 ${window.end - window.start} 分钟 · ${step.resources.join('、')}',
               style: const TextStyle(color: _leaf),
             ),
+            if (_graph.instructions[step.id] case final guide?
+                when guide.isNotEmpty)
+              Material(
+                type: MaterialType.transparency,
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('本步做法与用量'),
+                  children: [
+                    for (final item in guide)
+                      ListTile(
+                        title: Text(item.title),
+                        subtitle: Text(item.detail),
+                      ),
+                  ],
+                ),
+              ),
             if (_running)
               if (done)
                 const Text('已完成')
@@ -1721,6 +1916,7 @@ class _PlanPageState extends State<_PlanPage> {
                       onPressed: () => setState(() {
                         _active.remove(step.id);
                         _done.add(step.id);
+                        _focusedStep = null;
                       }),
                       child: const Text('确认完成'),
                     ),
@@ -1749,6 +1945,20 @@ class _PlanPageState extends State<_PlanPage> {
     );
   }
 }
+
+CookingStepSummary _scheduledSummary(
+  ScheduledStep step,
+  DateTime begin,
+  ({int start, int end}) window, {
+  String? status,
+}) => (
+  id: step.id,
+  title: {step.dish, step.title}.join(' · '),
+  caption:
+      '${status ?? '${_clock(begin.add(Duration(minutes: window.start)))} 开始'} · ${window.end - window.start} 分钟',
+  station: null,
+  urgent: false,
+);
 
 class _Heading extends StatelessWidget {
   const _Heading(this.title);

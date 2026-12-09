@@ -3,7 +3,7 @@
 const get = (id) => document.getElementById(id);
 const form = get('meal-form');
 const controls = form.elements;
-const pages = ['home', 'planner', 'library', 'design', 'calendar', 'journal', 'profile', 'history'];
+const pages = ['home', 'planner', 'library', 'design', 'calendar', 'journal', 'profile', 'kitchen', 'history'];
 const numberFields = ['people', 'count', 'budget', 'cooks', 'burners'];
 const checkFields = ['wok', 'rice', 'steamer', 'oven', 'microwave'];
 const stateKey = 'zhiwei-desktop-workspace';
@@ -15,11 +15,13 @@ const currency = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: '
 let catalog = [];
 let catalogById = new Map();
 let selected = new Set();
-let state = { current: null, history: [], favorites: [], lessLiked: [], calendar: {}, profile: {}, guides: {}, posts: [] };
+let state = { current: null, history: [], favorites: [], lessLiked: [], recentMenus: [], calendar: {}, profile: {}, guides: {}, posts: [] };
 let revision = 0;
 let saved = Promise.resolve();
 let plan;
 let live;
+let liveSequence;
+let focusedCookingTask = '';
 let modelAvailable = false;
 let canGenerate = false;
 let page = 'home';
@@ -30,6 +32,7 @@ let photoOnly = false;
 let libraryLimit = 24;
 let noticeTimer;
 let editingTimer;
+let planToolQuantities = {};
 
 const time = (ms) => clockFormat.format(ms);
 const minutesMs = 60_000;
@@ -71,6 +74,8 @@ function computeFor(method, current, extra = {}) {
     facts: current.facts,
     prepared: current.prepared ?? [],
     tableGuide: current.tableGuide === true,
+    graphVersion: current.graphVersion,
+    graph: current.graph,
     durations: current.durations,
     suggest: current.phase !== 'cooking',
     now: Date.now(),
@@ -113,6 +118,7 @@ function showPage(next, scroll = true) {
   if (next === 'calendar') renderCalendar();
   if (next === 'journal') renderJournal();
   if (next === 'profile') renderProfile();
+  if (next === 'kitchen') renderKitchen();
   if (next === 'planner' && state.current?.phase === 'cooking') drawExecution();
   if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -134,6 +140,8 @@ function fill(brief) {
     controls[name].value = brief[name];
   }
   for (const name of checkFields) controls[name].checked = brief[name];
+  planToolQuantities = brief.toolQuantities ?? {};
+  renderKitchenSummary();
   controls.target.value = dateInput(new Date(brief.target));
   selected = new Set(brief.locked);
   renderSelected();
@@ -148,18 +156,23 @@ function readForm() {
   const people = Number(controls.people.value) || (describedPeople >= 1 && describedPeople <= 16 ? describedPeople : 3);
   const explicitCount = Number(controls.count.value) || describedDishes;
   const suggested = controls.scene.value === '正式招待' ? Math.min(8, people + 2) : Math.min(8, people + 1);
+  const named = canGenerate && request ? compute('named', { request }) : [];
+  const locked = [...new Set([...selected, ...named])];
   return {
     ...Object.fromEntries(numberFields.map((name) => [name, Number(controls[name].value)])),
     ...Object.fromEntries(checkFields.map((name) => [name, controls[name].checked])),
-    people, count: explicitCount || Math.max(selected.size, suggested),
+    toolQuantities: currentToolQuantities(),
+    people, count: explicitCount || Math.max(locked.length, suggested),
     autoCount: explicitCount === 0,
     taste: state.profile.taste || '',
     favorites: state.favorites,
     lessLiked: state.lessLiked,
     history: /(不知道|吃什么|没想好|推荐给我)/.test(request) ? cookingHistory() : {},
+    completedCounts: cookingHistory(),
+    recent: state.recentMenus.flat(),
     ...Object.fromEntries(['scene', 'request', 'avoid', 'inventory'].map((name) => [name, controls[name].value.trim()])),
     target: new Date(controls.target.value).getTime(),
-    locked: [...selected],
+    locked,
   };
 }
 
@@ -205,9 +218,7 @@ function turnRecipeWheel(direction = 0) {
   const wheel = get('recipe-wheel');
   const plate = get('wheel-dish');
   wheel.hidden = false;
-  wheel.style.setProperty('--outer-angle', wheelTurn * 102 + 'deg');
-  wheel.style.setProperty('--inner-angle', wheelTurn * -61 + 'deg');
-  wheel.style.setProperty('--plate-entry', direction * 28 + 'deg');
+  plate.style.setProperty('--photo-entry', direction * 22 + 'px');
   plate.setAttribute('aria-label', '查看' + dish.name + '的做法');
   plate.replaceChildren(el('span', { class: 'wheel-dish-cover' }, dish.imageElement));
   get('wheel-name').textContent = dish.name;
@@ -282,17 +293,29 @@ function showRecipe(id, current, override) {
     const save = button(favorite ? '取消收藏' : '收藏菜谱', () => {
       const wasSaved = state.favorites.includes(id);
       if (wasSaved) state.favorites = state.favorites.filter((entry) => entry !== id);
-      else state.favorites.push(id);
+      else {
+        state.favorites.push(id);
+        state.lessLiked = state.lessLiked.filter((entry) => entry !== id);
+        refreshFeedback();
+      }
       save.textContent = wasSaved ? '收藏菜谱' : '取消收藏';
       save.setAttribute('aria-pressed', String(!wasSaved));
       persist();
       if (page === 'library' && recipeFilter === '收藏') renderLibrary();
     }, 'secondary', { 'aria-pressed': String(favorite) });
     const feedback = () => state.lessLiked.includes(id);
-    const less = button(feedback() ? '恢复推荐' : '少推荐这道', () => {
-      state.lessLiked = feedback() ? state.lessLiked.filter((entry) => entry !== id) : [...state.lessLiked.slice(-23), id];
+    const refreshFeedback = () => {
       less.textContent = feedback() ? '恢复推荐' : '少推荐这道';
       less.setAttribute('aria-pressed', String(feedback()));
+    };
+    const less = button(feedback() ? '恢复推荐' : '少推荐这道', () => {
+      state.lessLiked = feedback() ? state.lessLiked.filter((entry) => entry !== id) : [...state.lessLiked.slice(-23), id];
+      if (feedback() && state.favorites.includes(id)) {
+        state.favorites = state.favorites.filter((entry) => entry !== id);
+        save.textContent = '收藏菜谱';
+        save.setAttribute('aria-pressed', 'false');
+      }
+      refreshFeedback();
       persist();
     }, 'text-action', { 'aria-pressed': String(feedback()) });
 
@@ -343,7 +366,7 @@ async function generate(event) {
   run.textContent = '正在搭配这顿饭…';
   try {
     const proposal = compute('propose', { brief, autoCount: brief.autoCount, now: Date.now() });
-    const current = { brief, ids: proposal.ids, facts: {}, durations: {}, phase: 'review', tableGuide: true,
+    const current = { brief, ids: proposal.ids, facts: {}, durations: {}, phase: 'review', tableGuide: true, graphVersion: 2,
       source: proposal.modelRequest ? '本机菜谱推荐' : '自选菜单', events: [] };
     let resolved = computeFor('plan', current);
     if (proposal.modelRequest) {
@@ -358,17 +381,22 @@ async function generate(event) {
             ...current, ids: recommendation.dish_ids,
             brief: { ...brief, count: brief.autoCount ? recommendation.dish_ids.length : brief.count },
           };
+          const balanced = computeFor('balance', suggested);
+          const mixAdjusted = balanced.some((id, index) => id !== suggested.ids[index]);
+          suggested.ids = balanced;
           const suggestion = computeFor('plan', suggested);
-          if (suggestion.ready > Math.max(brief.target, resolved.ready) ||
-              (resolved.status === 'feasible' && suggestion.status !== 'feasible')) {
-            notify('联网推荐不符合这餐的出菜安排，已采用本机搭配。');
+          if ((current.ids.length > 1 && suggested.ids.length === 1) ||
+              suggestion.ready > Math.max(brief.target, resolved.ready) ||
+              (resolved.status === 'feasible' && suggestion.status !== 'feasible') ||
+              suggestion.mixPenalty > resolved.mixPenalty) {
+            notify('已采用更符合这餐搭配和开饭时间的本机菜单。');
           } else {
             resolved = suggestion;
             current.ids = suggested.ids;
             current.brief = suggested.brief;
             current.source = '联网菜单推荐';
-            current.reason = recommendation.reason;
-            current.evidence = recommendation.evidence;
+            current.reason = mixAdjusted ? '已按这餐的饮食要求、预算和厨具调整菜品搭配。' : recommendation.reason;
+            current.evidence = recommendation.evidence?.filter((entry) => balanced.includes(entry.recipe_id));
           }
         } else {
           current.evidence = recommendation.evidence;
@@ -377,8 +405,19 @@ async function generate(event) {
       } catch (_) {
         if (modelAvailable) notify('联网推荐暂不可用，已采用本机搭配。');
       }
+      if (resolved.feasibleSwap) {
+        const alternative = { ...current, ids: resolved.feasibleSwap };
+        const checked = computeFor('plan', alternative);
+        if (checked.status === 'feasible') {
+          current.ids = alternative.ids;
+          current.reason = '已按这餐的开饭时间调整做法或菜品，保留原有饮食要求和指定菜品。';
+          current.evidence = current.evidence?.filter((entry) => current.ids.includes(entry.recipe_id));
+          resolved = checked;
+        }
+      }
     }
     state.current = current;
+    if (proposal.modelRequest) state.recentMenus = [current.ids, ...state.recentMenus.slice(0, 1)];
     plan = resolved;
     renderCurrent();
     persist();
@@ -410,13 +449,125 @@ function reviewCard(dish, current) {
       button('查看做法', () => showRecipe(dish.id, current))));
 }
 
-function timetable(task, status = '', tail = []) {
-  return el('article', { class: 'task ' + status, 'data-task': task.id },
+const stepLabels = ['现在做', '接下来', '再下一步'];
+const stepTitle = (task) => [...new Set([task.dish, task.title])].join(' · ');
+
+function positionsOf(nodes) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return new Map();
+  return new Map([...nodes].map((node) => [node, node.getBoundingClientRect()]));
+}
+
+function animatePositions(positions, parent) {
+  for (const [node, before] of positions) {
+    if (node.parentNode !== parent) continue;
+    node.getAnimations().find((animation) => animation.id === 'reflow')?.cancel();
+    const after = node.getBoundingClientRect();
+    const x = before.left - after.left;
+    const y = before.top - after.top;
+    if (Math.abs(x) < 1 && Math.abs(y) < 1) continue;
+    const animation = node.animate(
+      [{ translate: x + 'px ' + y + 'px' }, { translate: '0px 0px' }],
+      { duration: 320, easing: 'cubic-bezier(.2,.75,.25,1)' },
+    );
+    animation.id = 'reflow';
+  }
+}
+
+function stepList(onOpen, label) {
+  const section = el('div', { class: 'step-sequence', 'aria-label': label, role: 'group' });
+  const rows = new Map();
+  let previous = [];
+  function render(entries, offset = 0, selected = '') {
+    const ids = entries.map(({ task }) => task.id);
+    const changed = previous.length !== ids.length || previous.some((id, index) => id !== ids[index]);
+    const positions = changed ? positionsOf(section.children) : null;
+    const focused = section.contains(document.activeElement) ? document.activeElement : null;
+    const children = entries.map(({ task, label, caption, urgent }, index) => {
+      if (!rows.has(task.id)) {
+        const number = el('span', { class: 'step-number', 'aria-hidden': 'true' });
+        const role = el('span', { class: 'step-role' });
+        const state = el('span', { class: 'step-caption' });
+        const dishName = task.dish && task.dish !== task.title ? el('span', { class: 'step-dish' }, task.dish) : null;
+        const names = el('strong', { class: 'step-name' }, task.title || stepTitle(task));
+        const row = el('button', {
+          type: 'button', class: 'step-summary', 'data-step-summary': task.id,
+          click: () => onOpen(task.id),
+        }, el('span', { class: 'step-top' }, role, number),
+          el('span', { class: 'step-copy' }, dishName, names),
+          el('span', { class: 'step-foot' }, state, el('span', { class: 'step-chevron', 'aria-hidden': 'true' }, '›')));
+        rows.set(task.id, { row, number, role, state });
+      }
+      const { row, number, role, state } = rows.get(task.id);
+      const position = String(index + offset + 1);
+      if (number.textContent !== position.padStart(2, '0')) number.textContent = position.padStart(2, '0');
+      if (role.textContent !== (label ?? '')) role.textContent = label ?? '';
+      if (state.textContent !== caption) state.textContent = caption;
+      row.classList.toggle('is-current', index === 0 && Boolean(label));
+      row.classList.toggle('is-urgent', index === 0 && Boolean(label) && Boolean(urgent));
+      row.setAttribute('aria-expanded', String(task.id === selected));
+      return row;
+    });
+    if (changed) {
+      section.replaceChildren(...children);
+      animatePositions(positions, section);
+      if (focused && children.includes(focused)) focused.focus({ preventScroll: true });
+      if (previous.length && previous[0] !== ids[0] && entries[0]?.label &&
+          !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        children[0].animate([
+          { backgroundColor: entries[0].urgent ? '#f7d9cb' : '#dce7d6' },
+          { backgroundColor: getComputedStyle(children[0]).backgroundColor },
+        ], { duration: 420, easing: 'ease-out' });
+      }
+      previous = ids;
+    }
+  }
+  return { section, render };
+}
+
+function timetable(task, tail = []) {
+  return el('article', { class: 'task', 'data-task': task.id },
     el('div', { class: 'task-head' },
       el('h3', {}, task.dish + ' · ' + task.title),
       el('span', { class: 'step-time meta' }, time(task.start) + '–' + time(task.end))),
     el('p', { class: 'meta' }, '约 ' + task.minutes + ' 分钟 · ' + task.lanes.join('、')),
     ...tail);
+}
+
+function plannedStepSequence(tasks, current) {
+  const steps = tasks.map((task) => ({
+    task,
+    caption: time(task.start) + ' 开始 · 约 ' + task.minutes + ' 分钟',
+  }));
+  const detail = el('section', { class: 'step-inspector', tabindex: '-1', hidden: '' });
+  const guide = stepList(open, '最先做的三步');
+  const remaining = stepList(open, '其余工序');
+  let selected = '';
+  function render() {
+    guide.render(steps.slice(0, 3).map((step, index) => ({ ...step, label: stepLabels[index] })), 0, selected);
+    remaining.render(steps.slice(3), 3, selected);
+  }
+  function open(id) {
+    const task = tasks.find((step) => step.id === id);
+    selected = task.id;
+    detail.hidden = false;
+    detail.replaceChildren(timetable(task, [
+      taskInstructions(task, current),
+    ]), button('收起详情', () => {
+      selected = '';
+      detail.hidden = true;
+      render();
+      [...guide.section.children, ...remaining.section.children].find((row) =>
+        row.dataset.stepSummary === id)?.focus({ preventScroll: true });
+    }));
+    render();
+    detail.focus({ preventScroll: true });
+    detail.scrollIntoView({ block: 'nearest' });
+  }
+  render();
+  return el('div', { class: 'planned-step-sequence' }, guide.section,
+    steps.length > 3 ? el('details', { class: 'step-rest' },
+      el('summary', {}, '其余 ' + (steps.length - 3) + ' 步'), remaining.section) : null,
+    detail);
 }
 
 function timelineOverview(tasks) {
@@ -509,10 +660,8 @@ function renderCurrent() {
     timing.replaceChildren(
       el('h2', { id: 'timeline-title' }, '整桌时间线'),
       el('div', { class: 'timeline-layout' },
-        timelineOverview(plan.tasks),
-        el('div', { class: 'tasks', tabindex: '0', role: 'region', 'aria-label': '全部工序' },
-          ...plan.tasks.map((task) => timetable(task, '', task.instructions?.length ? [
-          el('details', { class: 'cooking-directions' }, el('summary', {}, '查看详细做法'), taskInstructions(task, current))] : [])))));
+        plannedStepSequence(plan.tasks, current),
+        timelineOverview(plan.tasks)));
   }
   const shopping = el('details', { class: 'shopping' }, el('summary', {}, '采购清单'), amounts(plan.shopping));
   result.replaceChildren(el('section', { class: 'panel' },
@@ -522,10 +671,10 @@ function renderCurrent() {
       el('div', { class: 'actions review-actions' },
         button('加入膳食计划', () => scheduleMeal({ ids: current.ids, brief: current.brief })),
         current.phase === 'review' ? button('查看排程', () => {
-          timing.querySelector('.overview-track button')?.focus({ preventScroll: true });
+          timing.querySelector('.step-summary')?.focus({ preventScroll: true });
           timing.scrollIntoView({ block: 'start' });
         }) : null,
-        current.phase === 'review' ? button('开始做饭', startCooking, 'primary') : null)),
+        current.phase === 'review' ? button('开始做饭', () => get('cooking-view-dialog').showModal(), 'primary') : null)),
     el('div', { class: plan.status === 'feasible' ? 'good' : 'warn' },
       plan.message, plan.bottleneck ? el('div', {}, plan.bottleneck) : null),
     current.reason ? el('p', { class: 'muted' }, current.reason) : null,
@@ -559,10 +708,18 @@ function applyAdjustment(option) {
   } catch (error) { notify(error.message); }
 }
 
-function startCooking() {
+function startCooking(view = 'list') {
   const current = state.current;
   if (current?.phase !== 'review') return;
   current.phase = 'cooking';
+  if (plan.graph) current.graph = plan.graph;
+  sceneDockExpanded = false;
+  get('notice').hidden = true;
+  current.cookingView = view;
+  sceneStation = '';
+  sceneTask = '';
+  focusedCookingTask = '';
+  Object.assign(cookingCamera, kitchenScene.camera(true));
   selectedStation = '';
   noticedTimers = new Map();
   current.startedAt = Date.now();
@@ -571,7 +728,7 @@ function startCooking() {
   }
   renderCurrent();
   persist();
-  get('execution').scrollIntoView({ behavior: 'smooth' });
+  if (view === 'list') get('execution').scrollIntoView({ behavior: 'smooth' });
 }
 
 function formatRemaining(ms) {
@@ -591,11 +748,12 @@ function refreshClocks() {
   const current = state.current;
   if (current?.phase !== 'cooking' || page !== 'planner') return;
   const now = Date.now();
+  const cue = liveSequence?.refresh(now);
   const due = new Set();
   for (const [id, fact] of Object.entries(current.facts)) {
     if (fact.status !== 'running' || fact.deadline > now) continue;
     due.add(id);
-    if (noticedTimers.get(id) !== fact.deadline) {
+    if (current.cookingView !== '3d' && cue?.id === id && noticedTimers.get(id) !== fact.deadline) {
       noticedTimers.set(id, fact.deadline);
       const task = live?.tasks.find((item) => item.id === id);
       if (task) notify('计时到 · ' + task.title + '。检查后确认完成或延时。');
@@ -619,6 +777,7 @@ function refreshClocks() {
     station.querySelector('.station-status').textContent = status.label;
     station.querySelector('.station-alert').hidden = !['due', 'complete'].includes(status.kind);
   }
+  if (current.cookingView === '3d') cookingScene?.refresh(now, cue);
 }
 
 function taskAction(id, operation, seconds) {
@@ -633,7 +792,7 @@ function taskAction(id, operation, seconds) {
     if (operation === 'start') {
       if (!task?.canStart) return notify('请先完成前置步骤或等厨具空出。');
       const duration = current.durations[id] ?? task.minutes * 60;
-      current.facts[id] = { status: 'running', start: now, deadline: now + duration * 1000, durationMs: duration * 1000, lanes: task.lanes };
+      current.facts[id] = { status: 'running', start: now, deadline: now + duration * 1000, durationMs: duration * 1000, lanes: task.startLanes ?? task.lanes };
       message = '启动计时';
     } else if (fact && fact.status !== 'done') {
       switch (operation) {
@@ -661,6 +820,7 @@ function taskAction(id, operation, seconds) {
         case 'done':
           fact.status = 'done';
           fact.end = now;
+          if (get('notice').textContent.startsWith('计时到 · ' + task.title + '。')) get('notice').hidden = true;
           message = '确认完成';
           break;
         default:
@@ -673,8 +833,11 @@ function taskAction(id, operation, seconds) {
       const nextId = timerHandoff(task, current);
       if (nextId && !current.facts[nextId]) {
         const next = live.tasks.find((step) => step.id === nextId);
-        if (next) {
-          const lanes = fact.lanes.filter((lane) => !lane.startsWith('备餐人'));
+        if (next && (next.dependencies ?? [next.previous]).filter(Boolean)
+          .every((id) => current.facts[id]?.status === 'done')) {
+          const retainedKinds = nextId === 'rice-1' ? ['rice_cooker'] : ['burner', 'steamer'];
+          const retained = new Set(live.stations.filter(({ kind }) => retainedKinds.includes(kind)).map(({ id }) => id));
+          const lanes = fact.lanes.filter((lane) => retained.has(lane));
           const duration = (current.durations[next.id] ?? next.minutes * 60) * 1000;
           current.facts[next.id] = { status: 'running', start: now, deadline: now + duration, durationMs: duration, lanes };
         }
@@ -712,8 +875,9 @@ function taskControls(task, current, fact) {
   const custom = current.durations[task.id];
   if (fact) {
     return [
-      el('div', { 'data-clock': task.id, class: 'clock' }),
-      el('div', { class: 'timer-meter', 'aria-hidden': 'true' }, el('span', {})),
+      el('div', { class: 'task-timer-readout' },
+        el('span', { class: 'timer-meter', 'aria-hidden': 'true' }),
+        el('div', { 'data-clock': task.id, class: 'clock' })),
       el('div', { class: 'actions' },
         button(fact.status === 'paused' ? '继续' : '暂停',
           () => taskAction(task.id, fact.status === 'paused' ? 'resume' : 'pause')),
@@ -740,9 +904,9 @@ function timerHandoff(task, current) {
 function executionCard(task, current, expand) {
   const fact = current.facts[task.id];
   const status = fact ? 'running' : task.canStart ? 'ready' : 'waiting';
-  const prior = live.tasks.find((entry) => entry.id === task.previous);
-  const reason = prior && current.facts[prior.id]?.status !== 'done'
-    ? '等「' + prior.title + '」完成' : '等厨具或人手空出';
+  const priorIds = (task.dependencies ?? [task.previous]).filter((id) => id && current.facts[id]?.status !== 'done');
+  const priorNames = live.tasks.filter((entry) => priorIds.includes(entry.id)).map((entry) => entry.title);
+  const reason = priorNames.length ? '先完成：' + priorNames.join('、') : '等厨具或人手空出';
   const guide = taskInstructions(task, current);
   return el('article', {
     class: 'task cooking-step ' + status, 'data-task': task.id, 'data-timer-task': task.id,
@@ -752,12 +916,67 @@ function executionCard(task, current, expand) {
     el('span', { class: 'step-status' }, fact ? (fact.status === 'paused' ? '已暂停' : '进行中') :
       task.canStart ? '可开始' : '待开始')),
   el('p', { class: 'meta' },
-    [fact ? '已开始 ' + time(fact.start) : '预计 ' + time(task.start), task.lanes.join(' · '),
+    [fact ? '已开始 ' + time(fact.start) : '预计 ' + time(task.start), (task.startLanes ?? task.lanes).join(' · '),
       task.handsFree ? '可与其他工序并行' : null].filter(Boolean).join(' · ')),
   fact || task.canStart
     ? el('details', { class: 'cooking-directions', open: expand ? '' : null }, el('summary', {}, '怎么做'), guide)
     : el('details', { class: 'cooking-directions' }, el('summary', {}, reason + ' · 查看做法'), guide),
   ...taskControls(task, current, fact));
+}
+
+function cookingStepGuide(current, pending, onOpen, { full = false, open = false } = {}) {
+  const facts = current.facts;
+  const rules = compute('attentionRules');
+  const shortlisted = pending.map((task) => ({
+    id: task.id, start: task.start, parents: task.dependencies ?? (task.previous ? [task.previous] : []),
+    ready: task.canStart,
+    watchedHeat: task.needs.includes('cook') && task.needs.some((kind) => rules.heat.includes(kind)),
+  }));
+  const attentionById = new Map(shortlisted.map((task) => [task.id, task]));
+  const primary = stepList(onOpen, '当前及接下来的两步');
+  const other = stepList(onOpen, '完整工序列表');
+  const more = el('details', { class: full ? 'step-rest scene-queue' : 'step-rest', open: open ? '' : null },
+    el('summary', {}, full ? '全部未完成工序 · ' + pending.length : '其余 ' + Math.max(0, pending.length - 3) + ' 步'),
+    other.section);
+  more.hidden = full ? pending.length === 0 : pending.length <= 3;
+  let selected = '';
+
+  function refresh(now, selectedTask = selected) {
+    selected = selectedTask;
+    const cue = compute('attention', { tasks: shortlisted, facts, now });
+    const overdue = (fact) => fact?.status === 'running' && fact.deadline <= now;
+    const rank = (task) => task.id === cue.id ? 0 :
+      overdue(facts[task.id]) ? (attentionById.get(task.id).watchedHeat ? 1 : 2) : 3;
+    const nextAt = (task) => facts[task.id]?.status === 'running' ? facts[task.id].deadline :
+      facts[task.id]?.status === 'paused' ? now : task.start;
+    const ordered = [...pending].sort((a, b) =>
+      rank(a) - rank(b) || nextAt(a) - nextAt(b) || a.id.localeCompare(b.id));
+    const rows = ordered.map((task) => {
+      const fact = facts[task.id];
+      const urgent = overdue(fact);
+      const caption = urgent ? '到点 · 先检查状态' :
+        fact?.status === 'paused' ? '已暂停 · 继续计时' :
+        fact?.status === 'running'
+          ? task.id === cue.id ? '剩余 ' + formatRemaining(fact.deadline - now) : time(fact.deadline) + ' 检查' :
+        !task.canStart
+          ? (attentionById.get(task.id).parents.some((id) => facts[id]?.status !== 'done') ? '待前一步' : '等厨具或人手') +
+            ' · 预计 ' + time(task.start)
+          : task.start > now + minutesMs ? '建议 ' + time(task.start) + ' 开始' : '可开始 · ' + task.minutes + ' 分钟';
+      return { task, caption, urgent };
+    });
+    const first = {
+      check: '现在检查',
+      watch: '现在看计时',
+      resume: '现在继续',
+      start: (ordered[0]?.start ?? 0) > now + minutesMs ? '待开工' : stepLabels[0],
+    }[cue.action] ?? '等待条件';
+    primary.render(rows.slice(0, 3).map((row, index) => ({
+      ...row, label: index === 0 ? first : stepLabels[index],
+    })), 0, selected);
+    other.render(full ? rows : rows.slice(3), full ? 0 : 3, selected);
+    return cue;
+  }
+  return { top: primary.section, more, refresh, rules };
 }
 
 const stationIcons = {
@@ -837,7 +1056,7 @@ const stationIcons = {
 function stationIcon(kind) {
   const icon = el('span', { class: 'station-icon', 'aria-hidden': 'true' });
   icon.innerHTML = '<svg viewBox="0 0 64 56" fill="none" stroke-width="1.5" ' +
-    'stroke-linecap="round" stroke-linejoin="round">' + stationIcons[kind] + '</svg>';
+    'stroke-linecap="round" stroke-linejoin="round">' + (stationIcons[kind] || stationIcons.board) + '</svg>';
   return icon;
 }
 
@@ -896,33 +1115,378 @@ function toolDock(current) {
         el('strong', {}, station.id), el('span', { class: 'station-status' }))))));
 }
 
+const kitchenAreas = [
+  { id: '备菜台', kind: 'prep' },
+  { id: '出餐台', kind: 'plate' },
+];
+const kitchenToolGroups = [
+  ['炉上锅具', [
+    ['wok', '炒锅', 'wok'], [null, '平底锅', 'frying_pan'], [null, '汤锅', 'stockpot'],
+    ['steamer', '蒸锅', 'steamer'],
+  ]],
+  ['厨房电器', [
+    ['rice', '电饭锅', 'rice_cooker'], ['oven', '烤箱', 'oven'], ['microwave', '微波炉', 'microwave'],
+    [null, '空气炸锅', 'air_fryer'], [null, '电压力锅', 'pressure_cooker'],
+    [null, '料理机', 'blender'], [null, '电水壶', 'kettle'],
+  ]],
+  ['备菜用具', [
+    [null, '菜板', 'board', 1], [null, '水槽', 'sink'], [null, '备料碗', 'prep_bowl'],
+  ]],
+];
+const kitchenTools = kitchenToolGroups.flatMap(([, tools]) => tools);
+
+function toolCount(value) {
+  return Math.min(4, Math.max(0, Math.floor(Number(value) || 0)));
+}
+
+function currentToolQuantities() {
+  return Object.fromEntries(kitchenTools.map(([field, , kind, fallback = 0]) => [
+    kind,
+    field ? (controls[field].checked ? Math.max(1, toolCount(planToolQuantities[kind])) : 0)
+      : toolCount(planToolQuantities[kind] ?? fallback),
+  ]));
+}
+
+function renderKitchenSummary() {
+  const quantities = currentToolQuantities();
+  get('plan-kitchen-summary').textContent = kitchenTools.filter(([, , kind]) => quantities[kind] > 0)
+    .map(([, name, kind]) => name + ' × ' + quantities[kind]).join(' · ');
+}
+const previewCamera = kitchenScene.camera();
+const cookingCamera = kitchenScene.camera(true);
+let sceneDockExpanded = false;
+let sceneTask = '';
+let kitchenPreview;
+let cookingScene;
+let sceneStation = '';
+
+function kitchenSettings(fields) {
+  return {
+    stove: fields.stove.value,
+    tableware: fields.tableware.value,
+    cooks: Number(fields.cooks.value),
+    burners: Number(fields.burners.value),
+    toolQuantities: Object.fromEntries(kitchenTools.map(([, , kind]) => [kind, toolCount(fields[kind].value)])),
+    ...Object.fromEntries(kitchenTools.filter(([field]) => field)
+      .map(([field, , kind]) => [field, toolCount(fields[kind].value) > 0])),
+  };
+}
+
+function sceneViewport(view, onSelect, immersive = false) {
+  const canvas = el('canvas', {
+    width: kitchenScene.width, height: kitchenScene.height,
+    role: 'img', 'aria-label': '3D 厨房模型',
+  }, '此浏览器无法绘制 3D 厨房。');
+  const scene = kitchenScene.create(canvas, view, onSelect, immersive);
+  const tools = el('div', { class: 'kitchen-camera', role: 'group', 'aria-label': '视角控制' },
+    button('向左转', () => scene.changeView(-.17, 0)),
+    button('向右转', () => scene.changeView(.17, 0)),
+    button('放大', () => scene.changeView(0, 0, 1.12)),
+    button('缩小', () => scene.changeView(0, 0, 1 / 1.12)),
+    button('重置视角', () => scene.reset()),
+    el('span', { class: 'meta' }, '拖动旋转 · 双指缩放'));
+  return { scene, figure: el('figure', { class: 'kitchen-viewport' }, canvas, tools) };
+}
+
+function updateKitchenPreview() {
+  if (!kitchenPreview) return;
+  const settings = kitchenSettings(get('kitchen-form').elements);
+  const burners = toolCount(settings.burners);
+  const stations = [
+    ...Array.from({ length: burners }, (_, i) => ({ id: '灶口 ' + (i + 1), kind: 'burner' })),
+    ...kitchenTools.flatMap(([, name, kind]) =>
+      Array.from({ length: settings.toolQuantities[kind] }, (_, i) => ({ id: i ? name + ' ' + (i + 1) : name, kind }))),
+    ...kitchenAreas,
+  ];
+  kitchenPreview.scene.setModel(stations, settings);
+}
+
+function renderKitchen() {
+  const profile = defaults();
+  const fields = get('kitchen-form').elements;
+  for (const name of ['cooks', 'burners']) fields[name].value = profile[name];
+  const inventory = get('kitchen-inventory');
+  if (!inventory.children.length) {
+    inventory.append(...kitchenToolGroups.map(([title, tools]) =>
+      el('div', { class: 'kitchen-inventory-group' }, el('h3', {}, title),
+        el('div', { class: 'kitchen-inventory' }, ...tools.map(([, name, kind]) =>
+          el('label', {}, name, el('input', { name: kind, type: 'number', min: '0', max: '4', required: '' })))))));
+  }
+  for (const [field, , kind, fallback = 0] of kitchenTools) {
+    const savedCount = profile.toolQuantities?.[kind];
+    fields[kind].value = field ? (profile[field] ? Math.max(1, savedCount ?? 1) : 0) : savedCount ?? fallback;
+  }
+  fields.stove.value = profile.stove ?? 'gas';
+  fields.tableware.value = profile.tableware ?? 'porcelain';
+  get('resume-kitchen').hidden = state.current?.phase !== 'cooking';
+  kitchenPreview ??= sceneViewport(previewCamera);
+  if (!kitchenPreview.figure.isConnected) get('kitchen-preview').append(kitchenPreview.figure);
+  updateKitchenPreview();
+}
+
+function changeCookingView(view) {
+  if (state.current?.phase !== 'cooking') return;
+  state.current.cookingView = view;
+  if (page !== 'planner') {
+    showPage('planner', false);
+    if (view === 'list') get('execution').scrollIntoView({ block: 'start' });
+  } else {
+    drawExecution();
+  }
+  get('switch-cooking-view').focus({ preventScroll: true });
+  persist();
+}
+
+function cookingWorkbench(current, pending, queueOpen) {
+  const stations = [...live.stations, ...kitchenAreas];
+  const equipmentIds = new Set(live.stations.map(({ id }) => id));
+  const prepIds = new Set(live.stations.filter(({ kind }) => ['board', 'sink', 'prep_bowl'].includes(kind))
+    .map(({ id }) => id));
+  const tasks = new Map(stations.map(({ id }) => [id, []]));
+  for (const task of live.tasks) {
+    const lanes = current.facts[task.id]?.lanes ?? task.startLanes ?? task.lanes;
+    // Advance preparation is confirmed before the session and never occupies a station.
+    if (!lanes.length && current.facts[task.id]?.status === 'done') continue;
+    const equipment = lanes.filter((lane) => equipmentIds.has(lane));
+    for (const id of equipment) tasks.get(id).push(task);
+    if (lanes.some((lane) => prepIds.has(lane)) || (!equipment.length && !task.serving)) {
+      tasks.get('备菜台').push(task);
+    }
+    if (task.serving) tasks.get('出餐台').push(task);
+  }
+  const openTasks = (id) => tasks.get(id).filter((task) =>
+    !['done', 'cancelled'].includes(current.facts[task.id]?.status));
+  const guide = cookingStepGuide(current, pending, (id) => select(firstStation.get(id) ?? '', true, id),
+    { full: true, open: queueOpen });
+  const attention = guide.rules;
+  const orderedStations = [...stations].sort((a, b) =>
+    (attention.stations.indexOf(a.kind) + 1 || 99) - (attention.stations.indexOf(b.kind) + 1 || 99));
+  const firstStation = new Map();
+  for (const { id } of orderedStations) {
+    for (const task of tasks.get(id)) {
+      if (!firstStation.has(task.id)) firstStation.set(task.id, id);
+    }
+  }
+  liveSequence = { refresh: (now) => guide.refresh(now, sceneTask) };
+  const byTask = new Map(pending.map((task) => [task.id, task]));
+  const detail = el('section', { class: 'scene-detail', id: 'scene-detail', 'aria-label': '工位操作', tabindex: '-1' });
+  const buttons = new Map();
+  let previousSignature;
+  let cue = {};
+  let cueStation = '';
+
+  function drawDetails() {
+    const entries = sceneStation ? openTasks(sceneStation) : [];
+    const task = byTask.get(sceneTask) ?? entries.find((item) => item.id === cue.id) ??
+      entries.find((item) => current.facts[item.id]) ?? entries.find((item) => item.canStart) ?? entries[0];
+    const list = stepList((id) => select(sceneStation, true, id), '该工位的其他步骤');
+    const rest = entries.filter((item) => item.id !== task?.id);
+    list.render(rest.map((item) => ({
+      task: item,
+      caption: current.facts[item.id] ? '查看计时' : '预计 ' + time(item.start),
+    })));
+    detail.replaceChildren(
+      ...(sceneStation ? [el('h3', {}, sceneStation)] : []),
+      task ? executionCard(task, current, true) :
+        el('p', { class: 'muted' }, sceneStation ? '这个工位没有待做工序。' : '选择上方步骤或点一个工位。'),
+      ...(rest.length ? [list.section] : []),
+    );
+  }
+  function use(id, now) {
+    const entries = tasks.get(id);
+    const active = entries.filter((task) => ['running', 'paused'].includes(current.facts[task.id]?.status));
+    const overdue = active.filter((task) => current.facts[task.id].status === 'running' &&
+      current.facts[task.id].deadline <= now);
+    if (overdue.length) {
+      if (id === cueStation && cue.action === 'check') return ['due', '现在检查'];
+      return overdue.some((task) => firstStation.get(task.id) === id)
+        ? ['queued', '待检查'] : ['held', '同一步骤占用'];
+    }
+    if (active.some((task) => current.facts[task.id].status === 'running')) return ['busy', '使用中'];
+    if (active.length) return ['paused', '暂停 · 占用'];
+    if (entries.some((task) => current.facts[task.id]?.status === 'done' && !current.facts[task.id].prepared &&
+      now - current.facts[task.id].end <= attention.completedMs)) {
+      return ['complete', '刚完成'];
+    }
+    return entries.some((task) => task.canStart) ? ['ready', '可开始'] : ['idle', '空闲'];
+  }
+  function refresh(now, currentCue = {}) {
+    cue = currentCue;
+    cueStation = firstStation.get(cue.id) ?? '';
+    const statuses = new Map();
+    for (const [id, tile] of buttons) {
+      const [kind, label] = use(id, now);
+      statuses.set(id, kind);
+      if (tile.dataset.status !== kind) {
+        tile.dataset.status = kind;
+        tile.querySelector('small').textContent = label;
+        const badge = tile.querySelector('.station-alert');
+        badge.hidden = !['due', 'complete'].includes(kind);
+        badge.textContent = kind === 'complete' ? '✓' : '!';
+      }
+      tile.setAttribute('aria-pressed', String(id === sceneStation));
+    }
+    const signature = JSON.stringify([sceneStation, ...statuses]);
+    if (signature !== previousSignature) {
+      view.scene.setState(statuses, sceneStation);
+      previousSignature = signature;
+    }
+  }
+  function select(id, focus, taskId = '') {
+    sceneStation = id;
+    sceneTask = taskId;
+    setDockExpanded(true);
+    drawDetails();
+    detail.parentElement.scrollTop = 0;
+    refreshClocks();
+    if (focus) detail.focus({ preventScroll: true });
+  }
+
+  function setDockExpanded(expanded) {
+    sceneDockExpanded = expanded;
+    steps.hidden = !expanded;
+    dockToggle.textContent = expanded ? '收起工序' : '展开工序';
+    dockToggle.setAttribute('aria-expanded', String(expanded));
+  }
+
+  const view = sceneViewport(cookingCamera, (id) => select(id, true), true);
+  view.scene.setModel(stations, state.profile);
+  const stationBar = el('div', { class: 'scene-stations', 'aria-label': '厨房工位', role: 'group' });
+  for (const { id } of stations) {
+    const tile = el('button', {
+      type: 'button', class: 'scene-station', 'aria-pressed': 'false', 'aria-controls': 'scene-detail',
+      'data-scene-station': id, click: () => select(id, false),
+    }, el('strong', {}, id), el('small', {}),
+    el('span', { class: 'station-alert', 'aria-hidden': 'true', hidden: '' }, '!'));
+    buttons.set(id, tile);
+    stationBar.append(tile);
+  }
+  if (!tasks.has(sceneStation)) sceneStation = '';
+  drawDetails();
+  const steps = el('div', { class: 'immersive-steps', tabindex: '0', id: 'immersive-steps',
+    role: 'region', 'aria-label': '本餐工序' }, detail, guide.more);
+  const dockToggle = button('', () => setDockExpanded(!sceneDockExpanded), 'secondary',
+    { class: 'secondary dock-toggle', 'aria-controls': 'immersive-steps' });
+  setDockExpanded(sceneDockExpanded);
+  const section = el('div', { class: 'kitchen-workstations' }, view.figure,
+    el('div', { class: 'immersive-dock' },
+      guide.top,
+      el('div', { class: 'immersive-dock-bar' }, stationBar, dockToggle), steps));
+  return { section, refresh, resize: view.scene.resize };
+}
+
+function cookingList(current, pending, queueOpen) {
+  const guide = cookingStepGuide(current, pending, (id) => open(id, true), { open: queueOpen });
+  const byTask = new Map(pending.map((task) => [task.id, task]));
+  const detail = el('section', {
+    id: 'cooking-step-detail', class: 'step-inspector', 'aria-label': '工序详情', tabindex: '-1', hidden: '',
+  });
+  liveSequence = { refresh: (now) => guide.refresh(now, focusedCookingTask) };
+
+  function open(id, focus) {
+    const task = byTask.get(id);
+    focusedCookingTask = task?.id ?? '';
+    detail.hidden = !task;
+    if (task) {
+      detail.replaceChildren(executionCard(task, current, true), button('收起详情', () => {
+        open('', false);
+        refreshClocks();
+        const row = [...guide.top.children, ...guide.more.querySelectorAll('.step-summary')]
+          .find((item) => item.dataset.stepSummary === id);
+        row?.focus({ preventScroll: true });
+      }));
+    } else {
+      detail.replaceChildren();
+    }
+    if (focus) {
+      refreshClocks();
+      detail.focus({ preventScroll: true });
+      detail.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  open(focusedCookingTask, false);
+  return el('div', { class: 'cooking-queue' }, guide.top, detail, guide.more);
+}
+
+function placeExecution(execution, immersive) {
+  const dialog = get('immersive-kitchen');
+  if (immersive) {
+    if (execution.parentNode !== dialog) dialog.append(execution);
+    if (!dialog.open) {
+      dialog.append(get('notice'));
+      dialog.showModal();
+    }
+    cookingScene.resize();
+  } else if (execution.parentNode === dialog) {
+    dialog.close();
+    get('execution-anchor').after(execution);
+    document.body.append(get('notice'));
+  }
+}
+
 function drawExecution() {
   const current = state.current;
   if (!current || current.phase !== 'cooking') return;
   live = computeFor('live', current);
-  const pending = live.tasks.filter((task) => current.facts[task.id]?.status !== 'done');
+  const pending = live.tasks.filter((task) => !['done', 'cancelled'].includes(current.facts[task.id]?.status));
   const completed = live.tasks.length - pending.length;
-  const order = (task) => current.facts[task.id] ? 0 : task.canStart ? 1 : 2;
-  pending.sort((a, b) => order(a) - order(b));
   const last = current.events.at(-1);
   const execution = get('execution');
+  const threeDimensional = current.cookingView === '3d';
+  const stepsSelector = threeDimensional ? '.immersive-dock > .step-sequence' : '.cooking-queue > .step-sequence';
+  const previousSteps = execution.querySelector(stepsSelector);
+  const previousLead = previousSteps?.firstElementChild?.dataset.stepSummary;
+  const oldPositions = new Map([...positionsOf(previousSteps?.children ?? [])]
+    .map(([row, bounds]) => [row.dataset.stepSummary, bounds]));
+  const queueOpen = execution.querySelector(threeDimensional ? '.scene-queue' : '.cooking-queue > .step-rest')?.open;
+  const focusAfterUpdate = execution.contains(document.activeElement) &&
+    document.activeElement.closest('[data-timer-task]');
+  if (sceneTask && !pending.some((task) => task.id === sceneTask)) {
+    sceneTask = '';
+    sceneStation = '';
+    sceneDockExpanded = false;
+  }
+  const queue = threeDimensional ? null : cookingList(current, pending, queueOpen);
+  cookingScene = threeDimensional ? cookingWorkbench(current, pending, queueOpen) : undefined;
   execution.hidden = false;
   execution.replaceChildren(el('section', { class: 'panel cooking-workbench' },
-    el('div', { class: 'heading' }, el('div', {}, el('h2', {}, '整桌做饭步骤'),
-      el('p', { class: 'muted' }, '先做「可开始」的步骤，点下方厨具查看正在做什么。')),
-      button(completed === live.tasks.length ? '保存并结束本餐' : '结束本餐', () => finishMeal(completed === live.tasks.length))),
+    el('header', { class: 'cooking-heading' },
+    el('div', { class: 'heading' }, el('h2', {}, threeDimensional ? '3D 厨房' : '整桌做饭步骤'),
+      el('div', { class: 'actions' },
+        button(threeDimensional ? '切换到步骤列表' : '切换到 3D 厨房',
+          () => changeCookingView(threeDimensional ? 'list' : '3d'), 'secondary', { id: 'switch-cooking-view' }),
+        button(completed === live.tasks.length ? '保存并结束本餐' : '结束本餐', () => finishMeal(completed === live.tasks.length)))),
     metrics([['目标上桌', time(current.brief.target)], ['重新估算上桌', time(live.ready)],
       ['已完成步骤', completed + ' / ' + live.tasks.length]]),
-    last ? el('p', { class: last.message === '确认完成' ? 'completion-alert' : 'muted last-cooking-event',
-      'aria-live': 'polite' }, last.message === '确认完成' ? '！' + last.title + ' 已完成' : last.message + ' · ' + last.title) : null,
-    ...live.notes.map((note) => el('p', { class: 'warn' }, note)),
-    el('div', { class: 'tasks cooking-queue' }, ...pending.map((task, index) => executionCard(task, current, index === 0))),
-    pending.length ? null : el('p', { class: 'good' }, '这桌菜的步骤都已完成，可以保存用餐记录。'),
-    toolDock(current)));
-  if (selectedStation && live.stations.some((station) => station.id === selectedStation)) {
+    last ? el('p', { class: last.message === '确认完成' && !threeDimensional ? 'completion-alert' : 'muted last-cooking-event',
+      'aria-live': 'polite' }, last.message === '确认完成' ? last.title + ' 已完成' : last.message + ' · ' + last.title) : null,
+    ...(threeDimensional ? live.notes.map((note) => el('p', { class: 'warn' }, note)) : []),
+    pending.length ? null : el('p', { class: 'good cooking-finished' }, '这桌菜的步骤都已完成，可以保存用餐记录。')),
+    cookingScene?.section,
+    queue,
+    !threeDimensional && live.notes.length ? el('details', { class: 'step-rest' },
+      el('summary', {}, '出菜提醒 · ' + live.notes.length + ' 项'),
+      ...live.notes.map((note) => el('p', { class: 'warn' }, note))) : null,
+    threeDimensional ? null : toolDock(current)));
+  placeExecution(execution, threeDimensional && page === 'planner');
+  if (!threeDimensional && selectedStation && live.stations.some((station) => station.id === selectedStation)) {
     showStation(selectedStation, current, false);
   }
   refreshClocks();
+  const nextSteps = execution.querySelector(stepsSelector);
+  if (nextSteps && oldPositions.size && previousLead !== nextSteps.firstElementChild?.dataset.stepSummary) {
+    const moved = new Map();
+    for (const row of nextSteps.children) {
+      const before = oldPositions.get(row.dataset.stepSummary);
+      if (before) moved.set(row, before);
+    }
+    animatePositions(moved, nextSteps);
+  }
+  if (focusAfterUpdate && !threeDimensional) {
+    const target = focusedCookingTask ? get('cooking-step-detail') : queue.querySelector('.step-summary');
+    target?.focus({ preventScroll: true });
+  }
 }
 
 function finishMeal(completed) {
@@ -934,6 +1498,9 @@ function finishMeal(completed) {
   });
   state.history = state.history.slice(0, 24);
   state.current = null;
+  placeExecution(get('execution'), false);
+  cookingScene = undefined;
+  liveSequence = undefined;
   renderCurrent();
   fill(defaults());
   persist();
@@ -1002,6 +1569,7 @@ get('more-recipes').addEventListener('click', () => {
   renderLibrary({ motion: true, previousLimit });
 });
 form.addEventListener('submit', generate);
+for (const name of checkFields) controls[name].addEventListener('change', renderKitchenSummary);
 
 async function init() {
   fill(defaults());
@@ -1024,7 +1592,7 @@ async function init() {
   get('wheel-prev').hidden = get('wheel-next').hidden = wheelDishes.length < 2;
   turnRecipeWheel();
   const heroDishes = {
-    planner: 'fish', design: 'egg', calendar: 'rice', journal: 'cucumber', profile: 'noodle', history: 'broccoli',
+    planner: 'fish', design: 'egg', calendar: 'rice', journal: 'cucumber', profile: 'noodle', kitchen: 'soup', history: 'broccoli',
   };
   for (const [section, id] of Object.entries(heroDishes)) {
     const image = photo(catalogById.get(id));
@@ -1032,8 +1600,6 @@ async function init() {
     image.alt = '';
     get(section + '-page').querySelector('.page-heading').append(
       el('div', { class: 'section-cover', 'aria-hidden': 'true' },
-        el('span', { class: 'wheel-ring wheel-ring-outer' }),
-        el('span', { class: 'wheel-ring wheel-ring-inner' }),
         el('span', { class: 'section-cover-image' }, image)));
   }
 
@@ -1062,6 +1628,7 @@ async function init() {
   renderHome();
   renderLibrary();
   renderHistory();
+  if (page === 'kitchen') renderKitchen();
   setInterval(() => { refreshClocks(); refreshGuideClock(); }, 1000);
   setInterval(() => {
     if (state.current?.phase === 'cooking' && page === 'planner' && !get('timer-dialog').open) {
@@ -1072,14 +1639,14 @@ async function init() {
 const tableChoices = ['rice', 'egg', 'fish', 'cucumber', 'noodle', 'broccoli'];
 const tableSelection = new Set(['rice', 'egg', 'fish', 'cucumber']);
 
-let tableTurn = 0;
-
 function placeDish(id) {
   const adding = !tableSelection.has(id);
   const picker = get('table-picker');
   const control = picker.querySelector('[data-table-choice="' + id + '"]');
   const source = (control.querySelector('img') ?? control).getBoundingClientRect();
-  const stage = get('home-page').querySelector('.table-studio');
+  const stage = get('table-builder');
+  const table = get('table-dishes');
+  const positions = positionsOf(table.children);
   const existingGhost = stage.querySelector('[data-returning-dish="' + id + '"]');
   existingGhost?.remove();
   const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1091,9 +1658,8 @@ function placeDish(id) {
       if (visual) returnPlate(visual, stage, source, id);
     }
   }
-  tableTurn += 1;
-  get('table-orbit').style.setProperty('--table-turn', tableTurn);
   renderTable(adding && animate ? { id, source } : undefined);
+  animatePositions(positions, table);
 }
 
 function plateOffsets(from, to) {
@@ -1147,6 +1713,7 @@ function renderTable(arrival) {
   }
 
   const plateZone = get('table-dishes');
+  plateZone.classList.toggle('is-empty', !tableSelection.size);
   const plates = new Map([...plateZone.children].map((plate) => [plate.dataset.plate, plate]));
   for (const [id, plate] of plates) if (!tableSelection.has(id)) plate.remove();
   for (const id of tableSelection) {
@@ -1179,7 +1746,7 @@ function renderTable(arrival) {
   get('place-meal').disabled = !tableSelection.size;
   get('table-count').textContent = tableSelection.size
     ? tableSelection.size + ' 道菜已上桌'
-    : '从下方选一道菜摆上桌';
+    : '选一道菜，开始摆桌';
 }
 
 get('place-meal').addEventListener('click', () => {
@@ -1512,10 +2079,37 @@ get('home-search').addEventListener('submit', (event) => {
   libraryLimit = 24;
   showPage('library');
 });
+get('immersive-kitchen').addEventListener('cancel', (event) => {
+  event.preventDefault();
+  changeCookingView('list');
+});
+window.addEventListener('resize', () => {
+  if (get('immersive-kitchen').open) cookingScene?.resize();
+});
+get('cooking-view-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  get('cooking-view-dialog').close();
+  startCooking(event.submitter?.value === '3d' ? '3d' : 'list');
+});
+get('cooking-view-cancel').addEventListener('click', () => get('cooking-view-dialog').close());
+get('kitchen-form').addEventListener('input', updateKitchenPreview);
+get('kitchen-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const settings = kitchenSettings(event.currentTarget.elements);
+  Object.assign(state.profile, settings);
+  for (const name of ['cooks', 'burners']) controls[name].value = settings[name];
+  for (const name of checkFields) controls[name].checked = settings[name];
+  planToolQuantities = settings.toolQuantities;
+  renderKitchenSummary();
+  persist();
+  notify('已保存厨房设置，下次生成计划时会使用。');
+});
+get('resume-kitchen').addEventListener('click', () => changeCookingView('3d'));
 get('profile-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const fields = event.currentTarget.elements;
   state.profile = {
+    ...state.profile,
     taste: fields.taste.value.trim(), avoid: fields.avoid.value.trim(),
     spoon: Number(fields.spoon.value) || undefined,
     cooks: Number(fields.cooks.value), burners: Number(fields.burners.value),
@@ -1525,6 +2119,8 @@ get('profile-form').addEventListener('submit', (event) => {
   controls.cooks.value = state.profile.cooks;
   controls.burners.value = state.profile.burners;
   for (const name of checkFields) controls[name].checked = state.profile[name];
+  planToolQuantities = state.profile.toolQuantities ?? {};
+  renderKitchenSummary();
   persist();
   notify('已保存厨房设置。');
 });

@@ -190,12 +190,23 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    Finder row(String id) => find.byKey(ValueKey('live-step-$id'));
+    Future<void> open(String id) async {
+      if (row(id).evaluate().isEmpty) await tap(find.textContaining('其余'));
+      await tap(row(id));
+    }
+
+    Future<void> backToQueue() => tap(find.byType(BackButton));
+
     await tester.pumpWidget(page(data));
     final fish = card('清蒸鲈鱼 · 蒸锅占用');
     final rice = card('米饭 · 电饭锅运行');
     final plating = card('清蒸鲈鱼 · 取出、装盘');
-    expect(action(fish, '推荐时长 12 分钟'), findsOneWidget);
+    await open('rice-1');
     expect(action(rice, '推荐时长 28 分钟'), findsOneWidget);
+    await backToQueue();
+    await open('fish-2');
+    expect(action(fish, '推荐时长 12 分钟'), findsOneWidget);
 
     await tap(action(fish, '修改时长'));
     final dialog = find.byType(AlertDialog);
@@ -213,6 +224,8 @@ void main() {
     await tap(action(fish, '开始计时'));
     expect(action(fish, '剩余 00:10'), findsOneWidget);
 
+    await backToQueue();
+    await open('rice-1');
     await tap(action(rice, '开始计时'));
     expect(action(rice, '剩余 28:00'), findsOneWidget);
     expect(
@@ -225,9 +238,20 @@ void main() {
 
     now = now.add(const Duration(seconds: 11));
     await tester.pump(const Duration(seconds: 1));
-    expect(action(fish, '计时到，请检查状态，再延长或确认完成。'), findsOneWidget);
     expect(action(rice, '剩余 27:49'), findsOneWidget);
+    await backToQueue();
+    expect(
+      find.descendant(
+        of: row('fish-2'),
+        matching: find.textContaining('现在检查 · 到点'),
+      ),
+      findsOneWidget,
+    );
+    await open('fish-3');
     expect(action(plating, '等待前置步骤或厨具'), findsOneWidget);
+    await backToQueue();
+    await open('fish-2');
+    expect(action(fish, '计时到，请检查状态，再延长或确认完成。'), findsOneWidget);
 
     await tap(action(fish, '延长 5 分钟'));
     expect(action(fish, '剩余 05:00'), findsOneWidget);
@@ -245,13 +269,23 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(page(kitchen.object('active_meal')));
     await tester.pumpAndSettle();
-    expect(action(fish, '已暂停 · 剩余 01:15'), findsOneWidget);
+    await open('rice-1');
     expect(action(rice, '剩余 27:39'), findsOneWidget);
+    await backToQueue();
+    await open('fish-2');
+    expect(action(fish, '已暂停 · 剩余 01:15'), findsOneWidget);
     await tap(action(fish, '继续'));
     expect(action(fish, '剩余 01:15'), findsOneWidget);
     await tap(action(fish, '确认完成'));
-    expect(action(fish, '已确认完成'), findsOneWidget);
+    expect(row('fish-2'), findsNothing);
+    expect(
+      find.descendant(of: row('fish-3'), matching: find.textContaining('接下来')),
+      findsOneWidget,
+    );
+    await open('fish-3');
     expect(action(plating, '开始计时'), findsOneWidget);
+    await backToQueue();
+    await open('rice-1');
     expect(action(rice, '剩余 27:39'), findsOneWidget);
   });
 

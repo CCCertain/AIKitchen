@@ -1,5 +1,6 @@
 import 'meal_planner.dart';
 import 'serving_plan.dart';
+import 'table_cooking.dart';
 
 typedef AdjustmentRequest = ({
   MealBrief brief,
@@ -27,6 +28,18 @@ class MenuAdjustment {
   final ServingPlan plan;
 }
 
+MenuAdjustment? feasibleMenuSwap(Iterable<MenuAdjustment> options) {
+  final feasible = options.where(
+    (option) => option.plan.status == ServingStatus.feasible,
+  );
+  return feasible
+          .where((option) => option.kind == AdjustmentKind.method)
+          .firstOrNull ??
+      feasible
+          .where((option) => option.kind == AdjustmentKind.swap)
+          .firstOrNull;
+}
+
 String planOutcome(ServingPlan plan) => switch (plan.status) {
   ServingStatus.feasible => '预计可按时上桌，各菜满足出菜窗口',
   ServingStatus.infeasible => '当前条件下无法按时上桌',
@@ -34,12 +47,44 @@ String planOutcome(ServingPlan plan) => switch (plan.status) {
     plan.lateMinutes > 0 ? '本轮安排比目标晚 ${plan.lateMinutes} 分钟' : '能按时完成，部分菜品出锅偏早',
 };
 
+List<MenuAdjustment> tableAdjustments(
+  (
+    AdjustmentRequest request,
+    Map<String, int> portionBases,
+    Map<String, double> portionFactors,
+  )
+  input,
+) => calculateAdjustments(
+  input.$1,
+  planMenu: (menu, prepared) => planTableForServing(
+    input.$1.brief,
+    menu,
+    availableFrom: input.$1.availableFrom,
+    prepared: prepared,
+    portionBases: input.$2,
+    portionFactors: mealPortionFactors(
+      menu,
+      input.$1.brief.people,
+      portionBases: input.$2,
+      fixedFactors: {
+        for (final dish in menu)
+          if (prepared.contains('${dish.id}-0') &&
+              input.$3.containsKey(dish.id))
+            dish.id: input.$3[dish.id]!,
+      },
+    ),
+    thorough: false,
+  ),
+);
+
 List<MenuAdjustment> calculateAdjustments(
   AdjustmentRequest input, {
   ServingPlan Function(List<Dish> menu, Set<String> prepared)? planMenu,
 }) {
   final result = <AdjustmentKind, MenuAdjustment>{};
+  final clock = Stopwatch()..start();
   final baseScore = _quality(input.baseline);
+  final baseMix = menuMixPenalty(input.brief, input.menu);
   final cost = input.menu.fold(
     0,
     (sum, dish) => sum + dish.costCents(input.brief.people),
@@ -51,15 +96,24 @@ List<MenuAdjustment> calculateAdjustments(
     List<Dish> menu,
     Set<String> prepared,
   ) {
-    final plan =
-        planMenu?.call(menu, prepared) ??
-        planForServing(
-          input.brief,
-          menu,
-          availableFrom: input.availableFrom,
-          prepared: prepared,
-          thorough: false,
-        );
+    if (clock.elapsedMilliseconds >= 180 ||
+        menuMixPenalty(input.brief, menu) > baseMix) {
+      return;
+    }
+    ServingPlan plan;
+    try {
+      plan =
+          planMenu?.call(menu, prepared) ??
+          planForServing(
+            input.brief,
+            menu,
+            availableFrom: input.availableFrom,
+            prepared: prepared,
+            thorough: false,
+          );
+    } on MealProblem {
+      return;
+    }
     final newScore = _quality(plan);
     if (compareScheduleScore(newScore, baseScore) >= 0) return;
     final old = result[kind];
@@ -72,6 +126,7 @@ List<MenuAdjustment> calculateAdjustments(
 
   final byDuration = List<Dish>.of(input.candidates)
     ..sort((a, b) => a.estimatedMinutes.compareTo(b.estimatedMinutes));
+  search:
   for (final (index, current) in input.menu.indexed) {
     if (input.brief.locked.contains(current.id) ||
         input.prepared.contains('${current.id}-0')) {
@@ -83,11 +138,16 @@ List<MenuAdjustment> calculateAdjustments(
     );
     final options = {
       ...input.candidates.where((dish) => dish.family == current.family),
+      ...alternatives
+          .where((dish) => dish.tableRole == current.tableRole)
+          .take(6),
       ...alternatives.where((dish) => dish.kind == current.kind).take(10),
       ...alternatives.take(10),
     };
     for (final option in options) {
+      if (clock.elapsedMilliseconds >= 180) break search;
       if (option == current ||
+          !input.brief.allowsIngredients(option) ||
           remaining + option.costCents(input.brief.people) >
               input.brief.budgetCents ||
           input.menu.any(

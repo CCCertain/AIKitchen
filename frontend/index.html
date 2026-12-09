@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#173b30">
+  <meta name="theme-color" content="#faf3e8">
   <title>知味厨房</title>
   <link rel="stylesheet" href="/style.css">
   <script defer src="/planner.js"></script>
+  <script defer src="/kitchen-scene.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -20,6 +21,7 @@
         <button data-page="calendar"><span aria-hidden="true">▦</span>膳食计划</button>
         <button data-page="journal"><span aria-hidden="true">▧</span>动态</button>
         <button data-page="profile"><span aria-hidden="true">◎</span>我的厨房</button>
+        <button data-page="kitchen"><span aria-hidden="true">▱</span>个性化厨房</button>
       </nav>
       <span id="service" class="connection" role="status">正在加载菜谱</span>
     </div>
@@ -27,29 +29,21 @@
 
   <main>
     <section id="home-page" aria-labelledby="home-title">
-      <section class="table-studio section-hero" aria-labelledby="home-title">
-        <div class="table-copy">
-          <h1 id="home-title">今天做什么？</h1>
-          <p>把想吃的摆上桌，再一起安排备菜和开饭。</p>
+      <section class="home-cover" aria-labelledby="home-title">
+        <div class="cover-copy">
+          <h1 id="home-title">今天，<br>做什么菜？</h1>
+          <p>从一道想吃的菜开始，慢慢搭成一桌。</p>
           <form id="home-search" class="home-search" role="search">
             <span class="search-mark" aria-hidden="true"></span>
             <input name="query" type="search" aria-label="搜索菜谱" placeholder="搜菜名、菜系或食材">
             <button class="text-action" type="submit">搜索</button>
           </form>
           <div class="table-actions">
-            <button type="button" id="place-meal" class="table-primary" disabled>安排这桌菜</button>
+            <a class="table-primary" href="#table-builder">来搭一桌菜 <span aria-hidden="true">↓</span></a>
             <button type="button" class="table-secondary" data-page="planner">自己写需求</button>
           </div>
         </div>
-        <div class="table-scene">
-          <div class="table-orbit" id="table-orbit" aria-hidden="true">
-            <span class="table-orbit-outer"></span>
-            <span class="table-orbit-inner"></span>
-          </div>
-          <div id="table-dishes" class="table-dishes" aria-label="已摆上桌的菜"></div>
-          <p class="table-count" id="table-count" role="status">正在准备菜谱</p>
-        </div>
-        <div id="table-picker" class="table-picker" aria-label="点选餐桌菜品"></div>
+        <img class="cover-photo" src="/assets/supper-table.jpg" width="1440" height="960" alt="木桌上的清蒸鱼、番茄炒蛋、香菇烧鸡、青菜和米饭" fetchpriority="high">
       </section>
 
       <div class="home-tools" aria-label="厨房工具">
@@ -59,6 +53,20 @@
           <button class="shortcut" data-page="profile"><span class="shortcut-icon olive" aria-hidden="true">家</span><span><strong>我的厨房</strong><small>设置口味与家用量具</small></span></button>
       </div>
       <button id="resume-home" class="resume-banner" data-page="planner" hidden>继续上次做菜</button>
+      <section id="table-builder" class="table-studio" aria-labelledby="table-title" tabindex="-1">
+        <div class="table-pantry">
+          <h2 id="table-title">搭一桌菜</h2>
+          <p>选一道菜摆上桌，再点一次就能取下来。</p>
+          <div id="table-picker" class="table-picker" aria-label="点选餐桌菜品"></div>
+        </div>
+        <div class="table-scene">
+          <div id="table-dishes" class="table-dishes" aria-label="已摆上桌的菜"></div>
+          <div class="table-footer">
+            <p class="table-count" id="table-count" role="status">正在准备菜谱</p>
+            <button type="button" id="place-meal" class="table-primary" disabled>安排这桌菜 <span aria-hidden="true">→</span></button>
+          </div>
+        </div>
+      </section>
       <section class="featured" aria-labelledby="featured-title">
         <div class="heading"><h2 id="featured-title">家常菜谱</h2><button class="text-action" data-page="library">查看全部菜谱</button></div>
         <div class="recipe-grid" id="featured-recipes"></div>
@@ -66,51 +74,60 @@
     </section>
 
     <section id="planner-page" hidden aria-labelledby="planner-title">
-      <div class="page-heading section-hero"><h1 id="planner-title">做饭计划</h1><p>选好菜单，按手边的厨具安排每一步。</p></div>
+      <div class="page-heading section-hero"><h1 id="planner-title">做饭计划</h1><p>定下开饭时间，按家里的厨具安排备菜、下锅和上桌。</p></div>
       <div id="planner-workflow">
         <form id="meal-form" class="panel">
           <div class="heading">
-            <div><h2>安排这顿饭</h2><p>告诉我今天几个人吃，有哪些忌口。</p></div>
-            <button type="button" class="secondary" id="sample">填入三人晚餐示例</button>
+            <h2>安排这顿饭</h2>
+            <button type="button" class="text-action" id="sample">试试三人晚餐</button>
           </div>
-          <label>这顿饭怎么吃
-            <textarea name="request" rows="3" maxlength="800" placeholder="例如：三人吃晚饭，想吃清淡一点，家里有番茄和鸡蛋。"></textarea>
-          </label>
-          <div class="fields">
-            <label>用餐人数<input name="people" type="number" min="1" max="16" placeholder="可从描述识别"></label>
-            <label>菜数（含主食）<input name="count" type="number" min="1" max="8" placeholder="留空自动搭配"></label>
-            <label>预算（元）<input name="budget" type="number" min="1" max="100000" value="80" required></label>
-            <label>场合<select name="scene"><option>家常</option><option>朋友小聚</option><option>正式招待</option></select></label>
-            <label class="wide">开饭时间<input name="target" type="datetime-local" required></label>
-            <label>忌口<input name="avoid" maxlength="80" placeholder="如 花生、辣"></label>
-            <label>已有食材<input name="inventory" maxlength="100" placeholder="如 鸡蛋、大米"></label>
+          <div class="meal-brief">
+            <label class="meal-request"><span>今天想吃什么？</span>
+              <textarea name="request" rows="4" maxlength="800" placeholder="例如：一家三口吃晚饭，想吃清淡一点，家里有番茄和鸡蛋。"></textarea>
+            </label>
+            <fieldset class="meal-settings">
+              <legend>用餐条件</legend>
+              <div class="fields">
+                <label>用餐人数<input name="people" type="number" min="1" max="16" placeholder="可从描述识别"></label>
+                <label>菜数（含主食）<input name="count" type="number" min="1" max="8" placeholder="留空自动搭配"></label>
+                <label>预算（元）<input name="budget" type="number" min="1" max="100000" value="80" required></label>
+                <label>场合<select name="scene"><option>家常</option><option>朋友小聚</option><option>正式招待</option></select></label>
+                <label class="wide">开饭时间<input name="target" type="datetime-local" required></label>
+                <label>忌口<input name="avoid" maxlength="80" placeholder="如 花生、辣"></label>
+                <label>已有食材<input name="inventory" maxlength="100" placeholder="如 鸡蛋、大米"></label>
+              </div>
+            </fieldset>
+            <fieldset class="equipment">
+              <legend>厨房条件</legend>
+              <label>下厨人数<input name="cooks" type="number" min="1" max="3" value="1" required></label>
+              <label>可用灶口<input name="burners" type="number" min="0" max="4" value="1" required></label>
+              <div class="checks">
+                <label><input name="wok" type="checkbox" checked>炒锅</label>
+                <label><input name="rice" type="checkbox" checked>电饭锅</label>
+                <label><input name="steamer" type="checkbox">蒸锅</label>
+                <label><input name="oven" type="checkbox">烤箱</label>
+                <label><input name="microwave" type="checkbox">微波炉</label>
+              </div>
+              <p id="plan-kitchen-summary" class="meta"></p>
+              <button class="secondary" type="button" data-page="kitchen">调整厨具数量</button>
+            </fieldset>
           </div>
-          <fieldset class="equipment">
-            <legend>厨房条件</legend>
-            <label>下厨人数<input name="cooks" type="number" min="1" max="3" value="1" required></label>
-            <label>可用灶口<input name="burners" type="number" min="0" max="4" value="1" required></label>
-            <div class="checks">
-              <label><input name="wok" type="checkbox" checked>炒锅</label>
-              <label><input name="rice" type="checkbox" checked>电饭锅</label>
-              <label><input name="steamer" type="checkbox">蒸锅</label>
-              <label><input name="oven" type="checkbox">烤箱</label>
-              <label><input name="microwave" type="checkbox">微波炉</label>
+          <div class="meal-submit">
+            <div id="locked" class="chips"></div>
+            <div class="actions">
+              <button type="submit" class="primary" id="generate" disabled>生成菜单和计划</button>
+              <button type="button" class="secondary" id="choose">从菜谱库选菜</button>
             </div>
-          </fieldset>
-          <div id="locked" class="chips"></div>
-          <div class="actions">
-            <button type="submit" class="primary" id="generate" disabled>生成菜单和计划</button>
-            <button type="button" class="secondary" id="choose">从菜谱库选菜</button>
           </div>
         </form>
         <div id="plan-result" hidden></div>
-        <div id="execution" hidden></div>
+        <div id="execution-anchor"></div><div id="execution" hidden></div>
         <section id="plan-timeline" class="panel timeline" aria-labelledby="timeline-title" hidden></section>
       </div>
     </section>
 
     <section id="library-page" hidden aria-labelledby="library-title">
-      <div class="recipe-banner section-hero">
+      <div class="recipe-banner">
         <div class="recipe-banner-content">
           <h1 id="library-title">菜谱库</h1>
           <label class="recipe-search">
@@ -119,11 +136,7 @@
           </label>
         </div>
         <div class="recipe-wheel" id="recipe-wheel" hidden>
-          <div class="wheel-stage">
-            <span class="wheel-ring wheel-ring-outer" aria-hidden="true"></span>
-            <span class="wheel-ring wheel-ring-inner" aria-hidden="true"></span>
-            <button id="wheel-dish" class="wheel-dish" type="button"></button>
-          </div>
+          <button id="wheel-dish" class="wheel-dish" type="button"></button>
           <div class="wheel-controls">
             <button id="wheel-prev" type="button" aria-label="上一道推荐菜">‹</button>
             <span id="wheel-name" aria-live="polite"></span>
@@ -194,10 +207,36 @@
           <div class="actions"><button type="submit" class="primary">保存设置</button></div>
         </form>
         <div class="profile-links">
+          <button class="shortcut" data-page="kitchen"><span class="shortcut-icon olive" aria-hidden="true">厨</span><span><strong>个性化厨房</strong><small>调整厨具数量和样式</small></span></button>
           <button class="shortcut" id="favorites-link"><span class="shortcut-icon rose" aria-hidden="true">藏</span><span><strong>收藏菜谱</strong><small id="favorites-count"></small></span></button>
           <button class="shortcut" data-page="history"><span class="shortcut-icon green" aria-hidden="true">史</span><span><strong>烹饪记录</strong><small>查看每一餐和执行记录</small></span></button>
           <button class="shortcut" id="album-link"><span class="shortcut-icon" aria-hidden="true">照</span><span><strong>美食相册</strong><small>查看保存的成品照片</small></span></button>
         </div>
+      </div>
+    </section>
+
+    <section id="kitchen-page" hidden aria-labelledby="kitchen-title">
+      <div class="page-heading section-hero"><h1 id="kitchen-title">个性化厨房</h1><p>设置家里的灶具和餐具，按实际条件安排做饭。</p></div>
+      <div class="kitchen-layout">
+        <section id="kitchen-preview" class="panel" aria-label="3D 厨房预览"></section>
+        <form id="kitchen-form" class="panel">
+          <h2>厨房设置</h2>
+          <div class="fields compact">
+            <label>灶具样式<select name="stove"><option value="gas">燃气灶</option><option value="induction">电磁炉</option></select></label>
+            <label>餐具样式<select name="tableware"><option value="porcelain">白瓷</option><option value="celadon">青瓷</option><option value="wood">木质</option></select></label>
+            <label>下厨人数<input name="cooks" type="number" min="1" max="3" step="1" required></label>
+            <label>可用灶口<input name="burners" type="number" min="0" max="4" step="1" required></label>
+          </div>
+          <fieldset>
+            <legend>厨具数量</legend>
+            <p class="meta">每类可填 0–4 件，填 0 表示没有。</p>
+            <div id="kitchen-inventory"></div>
+          </fieldset>
+          <div class="actions">
+            <button type="submit" class="primary">保存厨房</button>
+            <button type="button" id="resume-kitchen" class="secondary" hidden>在 3D 厨房继续做饭</button>
+          </div>
+        </form>
       </div>
     </section>
 
@@ -225,6 +264,18 @@
       <label>日期<input name="date" type="date" required></label>
       <label>餐次<select name="slot"><option>早餐</option><option>午餐</option><option>晚餐</option></select></label>
       <div class="actions"><button class="primary" type="submit">保存到计划</button><button id="schedule-cancel" class="secondary" type="button">取消</button></div>
+    </form>
+  </dialog>
+  <dialog id="immersive-kitchen" aria-label="3D 厨房操作台"></dialog>
+  <dialog id="cooking-view-dialog" aria-labelledby="cooking-view-title">
+    <form class="dialog-frame" id="cooking-view-form">
+      <h2 id="cooking-view-title">选择做饭视角</h2>
+      <p class="muted">两种视角使用同一份计划和计时，做饭途中也能切换。</p>
+      <div class="actions">
+        <button class="primary" type="submit" value="3d">进入 3D 厨房</button>
+        <button class="secondary" type="submit" value="list">使用步骤列表</button>
+        <button class="secondary" type="button" id="cooking-view-cancel">取消</button>
+      </div>
     </form>
   </dialog>
   <dialog id="timer-dialog">

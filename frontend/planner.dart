@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
+import '../mobile/lib/cooking_attention.dart';
 import '../mobile/lib/meal_planner.dart';
 import '../mobile/lib/menu_adjustments.dart';
 import '../mobile/lib/recipe_data.dart';
@@ -28,6 +29,40 @@ void main() {
 }
 
 Object _call(String method, Map<String, dynamic> input) {
+  if (method == 'attention') {
+    final cue = nextCookingCue(
+      (input['tasks'] as List).cast<Map>().map(
+        (task) => (
+          id: task['id'] as String,
+          start: task['start'] as int,
+          parents: (task['parents'] as List).cast<String>(),
+          ready: task['ready'] as bool,
+          watchedHeat: task['watchedHeat'] as bool,
+        ),
+      ),
+      input['facts'] as Map<String, dynamic>,
+      input['now'] as int,
+    );
+    return {
+      if (cue != null) ...{
+        'id': cue.id,
+        'action': cue.action.name,
+        'otherChecks': cue.otherChecks,
+      },
+    };
+  }
+  if (method == 'attentionRules') {
+    return {
+      'heat': cookingHeatKinds.toList(),
+      'stations': cookingStationOrder,
+      'completedMs': recentCookingCompletionMs,
+    };
+  }
+  if (method == 'named') {
+    return recipeRequest(input['request'] as String).dishes
+        .map((dish) => dish.id)
+        .toList();
+  }
   if (method == 'init') {
     installRecipeData(
       readRecipeData(
@@ -46,6 +81,7 @@ Object _call(String method, Map<String, dynamic> input) {
   final now = input['now'] as int;
   return switch (method) {
     'propose' => _propose(brief, input['autoCount'] == true),
+    'balance' => _balance(brief, menu, now),
     'plan' => _plan(
       brief,
       menu,
@@ -53,6 +89,8 @@ Object _call(String method, Map<String, dynamic> input) {
       (input['prepared'] as List? ?? []).cast<String>().toSet(),
       input['suggest'] != false,
       input['tableGuide'] == true,
+      input['graphVersion'] == tableGraphVersion,
+      input['graph'] as Map?,
     ),
     'live' => _live(
       brief,
@@ -62,6 +100,8 @@ Object _call(String method, Map<String, dynamic> input) {
       (input['prepared'] as List? ?? []).cast<String>().toSet(),
       input['tableGuide'] == true,
       (input['durations'] as Map? ?? const {}),
+      input['graphVersion'] == tableGraphVersion,
+      input['graph'] as Map?,
     ),
     'recipe' => _detail(
       _byId[input['id']]!,
@@ -88,10 +128,22 @@ MealBrief _brief(Map values) => MealBrief(
   hasRiceCooker: values['rice'] == true,
   hasOven: values['oven'] == true,
   hasMicrowave: values['microwave'] == true,
+  toolQuantities: {
+    if (values['toolQuantities'] case final Map quantities)
+      for (final entry in quantities.entries)
+        if (kitchenResourceNames.containsKey(entry.key) && entry.value is int)
+          entry.key as String: (entry.value as int).clamp(0, 4),
+  },
   inventory: ingredientNames(values['inventory'] as String),
   savedTaste: values['taste'] as String? ?? '',
   favorites: (values['favorites'] as List? ?? []).cast<String>().toSet(),
   lessLiked: (values['lessLiked'] as List? ?? []).cast<String>().toSet(),
+  recentSuggestions: (values['recent'] as List? ?? []).cast<String>().toSet(),
+  completedRecipeCounts: {
+    for (final entry in (values['completedCounts'] as Map? ?? const {}).entries)
+      if (entry.key is String && entry.value is int)
+        entry.key as String: entry.value as int,
+  },
   cookingHistory: [
     for (final entry in (values['history'] as Map? ?? const {}).entries)
       if (_byId[entry.key] case final dish?)
@@ -151,14 +203,20 @@ Map<String, Object?> _propose(MealBrief brief, bool autoCount) {
         ? null
         : {
             'meal': {
-              ...brief.toJson(includeDishCount: !autoCount),
+              ...brief.toJson(
+                includeDishCount: !autoCount,
+                includeFeedback: false,
+              ),
               'available_minutes': brief.serveAt
                   .difference(DateTime.now())
                   .inMinutes,
             },
             'eligible_ids': candidates.map((dish) => dish.id).toList(),
-            'preferred_ids': brief.favorites.take(24).toList(),
-            'less_liked_ids': brief.lessLiked.take(24).toList(),
+            'ranked_ids': shortlistRecipes(
+              brief,
+              candidates,
+              24,
+            ).map((dish) => dish.id).toList(),
           },
   };
 }
@@ -188,6 +246,19 @@ void _validate(MealBrief brief, List<Dish> menu) {
   if (_cost(brief, menu) > brief.budgetCents) {
     throw const MealProblem('当前菜单超过预算，请调整后再试。');
   }
+}
+
+List<String> _balance(MealBrief brief, List<Dish> menu, int now) {
+  _validate(brief, menu);
+  final balanced = improveMenuBalance(
+    brief,
+    menu,
+    brief.candidates(requirePrices: true),
+    availableMinutes: brief.serveAt
+        .difference(DateTime.fromMillisecondsSinceEpoch(now))
+        .inMinutes,
+  );
+  return balanced.map((dish) => dish.id).toList();
 }
 
 Map<String, Object?> _detail(
@@ -258,12 +329,28 @@ Map<String, Object?> _plan(
   Set<String> prepared,
   bool suggest,
   bool tableGuide,
+  bool shared,
+  Map? graph,
 ) {
   _validate(brief, menu);
-  final cooking = tableGuide ? buildTableCooking(brief, menu, prepared) : null;
+  final cooking = tableGuide
+      ? graph == null
+            ? buildTableCooking(brief, menu, prepared, legacy: !shared)
+            : TableCooking.restore(graph)
+      : null;
   final tasks = cooking?.tasks ?? mealTasks(menu);
   final tasksById = {for (final task in tasks) task.id: task};
   final resources = tableGuide ? tableResources(brief) : brief.resources;
+  for (final task in tasks) {
+    if (task.advancePrep && prepared.contains(task.id)) continue;
+    for (final need in task.recipe.needs) {
+      if (resources[need]?.isNotEmpty != true) {
+        throw MealProblem(
+          '「${task.recipe.title}」需要${kitchenResourceNames[need]}，请调整厨房条件。',
+        );
+      }
+    }
+  }
   final plan = planForServing(
     brief,
     menu,
@@ -271,6 +358,8 @@ Map<String, Object?> _plan(
     prepared: prepared,
     taskGraph: tasks,
     kitchenResources: resources,
+    dependencies: cooking?.dependencies ?? const {},
+    taskDishes: cooking?.dishes ?? const {},
   );
   final adjustments = suggest && plan.status != ServingStatus.feasible
       ? calculateAdjustments(
@@ -287,21 +376,33 @@ Map<String, Object?> _plan(
             baseline: plan,
           ),
           planMenu: tableGuide
-              ? (options, ready) => planForServing(
-                  brief,
-                  options,
-                  availableFrom: DateTime.fromMillisecondsSinceEpoch(now),
-                  prepared: ready,
-                  thorough: false,
-                  taskGraph: buildTableCooking(brief, options, ready).tasks,
-                  kitchenResources: resources,
-                )
+              ? (options, ready) {
+                  final candidate = buildTableCooking(
+                    brief,
+                    options,
+                    ready,
+                    legacy: !shared,
+                  );
+                  return planForServing(
+                    brief,
+                    options,
+                    availableFrom: DateTime.fromMillisecondsSinceEpoch(now),
+                    prepared: ready,
+                    thorough: false,
+                    taskGraph: candidate.tasks,
+                    kitchenResources: resources,
+                    dependencies: candidate.dependencies,
+                    taskDishes: candidate.dishes,
+                  );
+                }
               : null,
         )
       : <MenuAdjustment>[];
   final factors = mealPortionFactors(menu, brief.people);
   return {
+    if (shared && cooking != null) 'graph': cooking.toJson(),
     'status': plan.status.name,
+    'mixPenalty': menuMixPenalty(brief, menu),
     'message': planOutcome(plan),
     'bottleneck': plan.bottleneck,
     'notes': plan.freshness,
@@ -311,6 +412,8 @@ Map<String, Object?> _plan(
     'minutes': plan.minutes,
     'cost': _cost(brief, menu),
     'priced': menu.every((dish) => dish.hasPrice),
+    if (feasibleMenuSwap(adjustments) case final swap?)
+      'feasibleSwap': swap.menu.map((dish) => dish.id).toList(),
     'adjustments': [
       for (final option in adjustments)
         {
@@ -369,8 +472,14 @@ Map<String, Object?> _live(
   Set<String> prepared,
   bool tableGuide,
   Map durations,
+  bool shared,
+  Map? graph,
 ) {
-  final cooking = tableGuide ? buildTableCooking(brief, menu, prepared) : null;
+  final cooking = tableGuide
+      ? graph == null
+            ? buildTableCooking(brief, menu, prepared, legacy: !shared)
+            : TableCooking.restore(graph)
+      : null;
   final tasks = cooking?.tasks ?? mealTasks(menu);
   final scheduledTasks = tasks.map((task) {
     final seconds = durations[task.id];
@@ -422,6 +531,7 @@ Map<String, Object?> _live(
     done: done,
     active: active,
     thorough: false,
+    dependencies: cooking?.dependencies ?? const {},
   );
   final ordered = tasks.toList()
     ..sort(
@@ -429,6 +539,20 @@ Map<String, Object?> _live(
         schedule.windows[b.id]!.start,
       ),
     );
+  final startable = {
+    for (final task in ordered)
+      if (!facts.containsKey(task.id) &&
+          taskParents(
+            task,
+            cooking?.dependencies ?? const {},
+          ).every(done.containsKey))
+        task.id: freeTaskLanes(
+          task,
+          resources,
+          occupied,
+          schedule.windows[task.id]!.lanes,
+        ),
+  };
   return {
     'ready': schedule.ready,
     'notes': schedule.freshness,
@@ -446,13 +570,13 @@ Map<String, Object?> _live(
           'start': schedule.windows[task.id]!.start,
           'end': schedule.windows[task.id]!.end,
           'lanes': schedule.windows[task.id]!.lanes,
+          if (startable[task.id] case final lanes?) 'startLanes': lanes,
           'minutes': task.recipe.minutes,
+          'needs': task.recipe.needs.toList(),
           'previous': task.previous ?? '',
+          'serving': task.servingWindow != null,
           if (cooking != null) ...cooking.explain(task),
-          'canStart':
-              !facts.containsKey(task.id) &&
-              (task.previous == null || done.containsKey(task.previous)) &&
-              !schedule.windows[task.id]!.lanes.any(occupied.contains),
+          'canStart': startable[task.id] != null,
         },
     ],
   };

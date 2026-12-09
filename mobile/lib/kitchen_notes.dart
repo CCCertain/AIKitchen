@@ -85,6 +85,7 @@ class _RecipePageState extends State<_RecipePage> {
       animation: kitchen,
       builder: (context, _) {
         final saved = kitchen.favorites.contains(dish.id);
+        final less = kitchen.lessLiked.contains(dish.id);
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
@@ -125,6 +126,7 @@ class _RecipePageState extends State<_RecipePage> {
                   if (saved) {
                     await kitchen.remove('favorites', dish.id);
                   } else {
+                    if (less) await kitchen.remove('less_liked', dish.id);
                     await kitchen.upsert('favorites', {
                       'id': dish.id,
                       'title': dish.name,
@@ -132,6 +134,20 @@ class _RecipePageState extends State<_RecipePage> {
                     });
                   }
                 },
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () async {
+                  if (less) {
+                    await kitchen.remove('less_liked', dish.id);
+                  } else {
+                    if (saved) await kitchen.remove('favorites', dish.id);
+                    await kitchen.upsert('less_liked', {'id': dish.id});
+                  }
+                },
+                child: Text(less ? '撤销少推荐' : '少推荐这道菜'),
               ),
             ),
             if (widget.portionFactor != 1)

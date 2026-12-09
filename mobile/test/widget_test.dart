@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zhiwei_kitchen/main.dart';
+import 'package:zhiwei_kitchen/cooking_step_list.dart';
 import 'package:zhiwei_kitchen/kitchen_store.dart';
 
 void main() {
@@ -41,12 +42,24 @@ void main() {
       await tester.tap(find.text('查看整桌排程'));
       await tester.pumpAndSettle();
       expect(find.text('开饭安排'), findsOneWidget);
+      expect(find.byType(CookingStepRow), findsNWidgets(3));
       await tester.tap(find.text('查看做菜顺序'));
       await tester.pumpAndSettle();
       expect(find.text('整桌时间线'), findsOneWidget);
+      final steps = find.byType(CookingStepRow);
+      final firstThree = steps
+          .evaluate()
+          .take(3)
+          .map((node) => node.widget as CookingStepRow);
+      expect(firstThree.map((row) => row.label), cookingStepLabels);
+      expect(tester.getSize(steps.at(0)), tester.getSize(steps.at(1)));
+      expect(tester.getSize(steps.at(1)), tester.getSize(steps.at(2)));
       await tester.tap(find.text('开始下厨演练'));
       await tester.pumpAndSettle();
       expect(find.text('下厨演练'), findsOneWidget);
+      await tester.tap(steps.first);
+      await tester.pumpAndSettle();
+      expect(find.text('本步做法与用量'), findsOneWidget);
       await tester.tap(find.text('开始').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('延误 5 分钟').first);

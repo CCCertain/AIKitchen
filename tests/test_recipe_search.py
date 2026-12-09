@@ -50,6 +50,16 @@ class GroundedMenuTest(unittest.TestCase):
         self.meal["cooking_history"] = [{"id": "tofu", "meals": 2, "tags": ["未验证标签"]}]
         self.assertEqual(self.retrieve()[0]["id"], "tofu")
 
+    def test_device_rank_does_not_bypass_constraints(self):
+        self.meal["request_text"] = "不知道吃什么"
+        results = self.retrieve(ranked_ids=["nut", "tofu", "cold"])
+        self.assertEqual(results[0]["id"], "tofu")
+        self.assertNotIn("nut", [row["id"] for row in results])
+        with self.assertRaises(ServiceError):
+            self.retrieve(ranked_ids=["tofu", "tofu"])
+        with self.assertRaises(ServiceError):
+            self.retrieve(ranked_ids=["not-a-candidate"])
+
     def test_evidence_comes_from_record(self):
         result = {"dish_ids": ["egg"], "reason": "番茄有现成食材。"}
         verified = verify_with_evidence(result, self.retrieve(), self.meal, "test-model")
@@ -57,6 +67,16 @@ class GroundedMenuTest(unittest.TestCase):
         result["dish_ids"] = ["invented"]
         with self.assertRaises(ValueError):
             verify_with_evidence(result, self.retrieve(), self.meal, "test-model")
+
+    def test_meatless_and_vegan_retrieval_require_ingredient_evidence(self):
+        self.catalog["egg"].update(animal_flesh=False, egg_dairy=True, table_role="蛋豆类")
+        self.catalog["tofu"].update(animal_flesh=False, egg_dairy=False, table_role="蛋豆类")
+        self.catalog["fish"] = dish("fish", "清蒸鱼", ["鱼"])
+        self.catalog["fish"].update(animal_flesh=True, egg_dairy=False, table_role="荤菜")
+        self.meal["meatless"] = True
+        self.assertEqual({row["id"] for row in self.retrieve()}, {"egg", "tofu"})
+        self.meal["vegan"] = True
+        self.assertEqual([row["id"] for row in self.retrieve()], ["tofu"])
 
     def test_excluded_locked_dish_and_over_budget_fail(self):
         self.meal["locked_ids"] = ["nut"]

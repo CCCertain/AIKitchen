@@ -1,6 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'kitchen_store.dart';
+import 'meal_planner.dart' show kitchenAppliances;
+
+enum KitchenStove {
+  gas('燃气灶'),
+  induction('电磁灶');
+
+  const KitchenStove(this.label);
+  final String label;
+}
+
+enum KitchenTableware {
+  porcelain('白瓷'),
+  celadon('青瓷'),
+  wood('木质');
+
+  const KitchenTableware(this.label);
+  final String label;
+}
 
 class KitchenEquipment {
   const KitchenEquipment({
@@ -11,6 +29,8 @@ class KitchenEquipment {
     this.riceCooker = true,
     this.oven = false,
     this.microwave = false,
+    this.stove = KitchenStove.gas,
+    this.tableware = KitchenTableware.porcelain,
   });
 
   factory KitchenEquipment.saved() {
@@ -23,6 +43,16 @@ class KitchenEquipment {
       riceCooker: data['rice_cooker'] as bool? ?? true,
       oven: data['oven'] as bool? ?? false,
       microwave: data['microwave'] as bool? ?? false,
+      stove:
+          KitchenStove.values
+              .where((style) => style.name == data['stove'])
+              .firstOrNull ??
+          KitchenStove.gas,
+      tableware:
+          KitchenTableware.values
+              .where((style) => style.name == data['tableware'])
+              .firstOrNull ??
+          KitchenTableware.porcelain,
     );
   }
 
@@ -33,6 +63,29 @@ class KitchenEquipment {
   final bool riceCooker;
   final bool oven;
   final bool microwave;
+  final KitchenStove stove;
+  final KitchenTableware tableware;
+
+  Map<String, List<String>> get appliances => kitchenAppliances(
+    burners: burners,
+    wok: wok,
+    steamer: steamer,
+    riceCooker: riceCooker,
+    oven: oven,
+    microwave: microwave,
+  );
+
+  Map<String, Object> toJson() => {
+    'cooks': cooks,
+    'burners': burners,
+    'wok': wok,
+    'steamer': steamer,
+    'rice_cooker': riceCooker,
+    'oven': oven,
+    'microwave': microwave,
+    'stove': stove.name,
+    'tableware': tableware.name,
+  };
 
   KitchenEquipment copyWith({
     int? cooks,
@@ -42,6 +95,8 @@ class KitchenEquipment {
     bool? riceCooker,
     bool? oven,
     bool? microwave,
+    KitchenStove? stove,
+    KitchenTableware? tableware,
   }) => KitchenEquipment(
     cooks: cooks ?? this.cooks,
     burners: burners ?? this.burners,
@@ -50,6 +105,8 @@ class KitchenEquipment {
     riceCooker: riceCooker ?? this.riceCooker,
     oven: oven ?? this.oven,
     microwave: microwave ?? this.microwave,
+    stove: stove ?? this.stove,
+    tableware: tableware ?? this.tableware,
   );
 }
 

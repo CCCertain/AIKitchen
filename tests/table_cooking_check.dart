@@ -59,7 +59,7 @@ void main() {
     ])
       byId[id]!,
   ];
-  final guide = buildTableCooking(brief, menu, const {});
+  final guide = buildTableCooking(brief, menu, const {}, legacy: true);
   final tasks = guide.tasks;
   final byTask = {for (final task in tasks) task.id: task};
   require(tasks.length == byTask.length, 'Task IDs must be unique');
@@ -100,7 +100,9 @@ void main() {
     );
     verifySchedule(tasks, schedule);
   }
-  final split = buildTableCooking(brief, menu, const {'greens-0'}).tasks;
+  final split = buildTableCooking(brief, menu, const {
+    'greens-0',
+  }, legacy: true).tasks;
   require(
     split.any((task) => task.id == 'greens-0' && task.advancePrep),
     'Previously prepared greens keep their saved ID',

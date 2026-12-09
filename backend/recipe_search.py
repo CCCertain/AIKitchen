@@ -27,6 +27,8 @@ PROMPT = (
     "从 candidates 中挑选，dish_ids 只能填 id，不能写菜名。"
     "dish_count 存在时数量必须与其相同，包含全部 locked_ids，编号和 family 都不能重复。"
     "各菜 total_cents 加起来不能超过 budget_cents。可使用 verified_local_menu 作为已校验的搭配。"
+    "结合 table_role 搭配。一般两道及以上兼顾荤菜与独立素菜，较大一桌搭配蛋豆类、主食或汤。"
+    "meatless 或 vegan 为真时，按过滤后的菜谱安排素菜，尊重用户要求与 locked_ids。"
     "需要更贴合请求时，从候选换菜时重新核对价格、菜数和类型。"
     "结合菜谱中的食材、味型和做法解释搭配。别承诺熟度、过敏安全或按时上桌。"
     '只返回 JSON 对象，格式：{"dish_ids":["egg","rice"],"reason":"番茄炒蛋配米饭，做法家常。"}。'
@@ -77,6 +79,13 @@ def retrieve_recipes(payload, catalog, limit=24):
         raise ServiceError(400, "用餐人数、菜数或预算有误。")
     if not all(isinstance(item, str) and len(item) <= 60 for item in eligible):
         raise ServiceError(400, "候选菜品编号有误。")
+    ranking = payload.get("ranked_ids", [])
+    eligible_set = set(eligible)
+    if (not isinstance(ranking, list) or len(ranking) > 24
+            or any(not isinstance(item, str) or item not in eligible_set for item in ranking)
+            or len(set(ranking)) != len(ranking)):
+        raise ServiceError(400, "菜谱排序与本餐候选不一致。")
+    preference_rank = {dish_id: index for index, dish_id in enumerate(ranking)}
     query = NEGATION.sub(" ", _text(meal.get("request_text"), 800))
     intent = {key for key, aliases in INTENT_TERMS.items() if any(alias in query for alias in aliases)}
     inventory = set(_values(meal.get("inventory")))
@@ -108,6 +117,10 @@ def retrieve_recipes(payload, catalog, limit=24):
         cost = recipe["price_for_four"] * people * 25
         if cost > budget or any(not resources.get(need) for need in recipe["resources"]):
             continue
+        if (meal.get("meatless") is True or meal.get("vegan") is True) and recipe.get("animal_flesh") is not False:
+            continue
+        if meal.get("vegan") is True and recipe.get("egg_dairy") is not False:
+            continue
         names = [_text(label, 60) for label in [recipe["name"], *recipe["ingredients"], *recipe["tags"]]]
         if any(term in label and not (term == "辣" and any(word in label for word in ("不辣", "无辣", "甜椒", "彩椒")))
                for term in excluded for label in names):
@@ -122,6 +135,8 @@ def retrieve_recipes(payload, catalog, limit=24):
                  + 11 * min(4, len(pantry)) + 10 * int(occasion in recipe["tags"])
                  + 5 * min(3, len(history.intersection(terms))))
         score += 18 * int(recipe_id in favorites) - 90 * int(recipe_id in less and not explicit)
+        if recipe_id in preference_rank:
+            score += max(1, 24 - preference_rank[recipe_id])
         if type(minutes) is int and recipe["minutes"] > minutes:
             score -= 12
         ranked.append((score, recipe["minutes"], recipe_id, cost))
@@ -138,9 +153,9 @@ def retrieve_recipes(payload, catalog, limit=24):
         if len(ids) >= limit:
             break
         ids.setdefault(row[2])
-    covered = {catalog[key]["course"] for key in ids}
+    covered = {catalog[key].get("table_role", catalog[key]["course"]) for key in ids}
     for _, _, recipe_id, _ in ranked:
-        role = catalog[recipe_id]["course"]
+        role = catalog[recipe_id].get("table_role", catalog[recipe_id]["course"])
         if len(ids) < limit and role not in covered:
             ids.setdefault(recipe_id)
             covered.add(role)
@@ -151,6 +166,8 @@ def retrieve_recipes(payload, catalog, limit=24):
     return [
         {"id": recipe_id, "name": catalog[recipe_id]["name"], "course": catalog[recipe_id]["course"],
          "family": catalog[recipe_id]["family"], "estimated_minutes": catalog[recipe_id]["minutes"],
+         "table_role": catalog[recipe_id].get("table_role", catalog[recipe_id]["course"]),
+         "animal_flesh": catalog[recipe_id].get("animal_flesh"), "egg_dairy": catalog[recipe_id].get("egg_dairy"),
          "total_cents": by_id[recipe_id][3], "evidence": _recipe_evidence(catalog[recipe_id])}
         for recipe_id in ids
     ]
@@ -186,7 +203,7 @@ def recommend_from_catalog(payload, catalog_path):
     # Forward only the conditions used for this meal.
     context = {name: meal[name] for name in (
         "people", "dish_count", "budget_cents", "request_text", "available_minutes", "occasion",
-        "excluded", "resources", "inventory", "saved_taste", "locked_ids",
+        "excluded", "resources", "inventory", "saved_taste", "locked_ids", "meatless", "vegan",
     ) if name in meal}
     input_data = {"meal": context, "candidates": candidates, "verified_local_menu": local["dish_ids"]}
     try:

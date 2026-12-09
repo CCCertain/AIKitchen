@@ -23,6 +23,9 @@ void main(List<String> args) {
           'name': dish.name,
           'family': dish.family,
           'course': dish.mealCourse.label,
+          'table_role': dish.tableRole.label,
+          'animal_flesh': dish.containsAnimalFlesh || dish.usesUnverifiedStock,
+          'egg_dairy': dish.containsEggOrDairy,
           'price_for_four': dish.priceForFour,
           'minutes': dish.estimatedMinutes,
           'ingredients': dish.amounts

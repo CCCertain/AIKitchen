@@ -82,6 +82,9 @@ class KitchenStore extends ChangeNotifier {
 
   Set<String> get favorites =>
       rows('favorites').map((row) => row['id'] as String).toSet();
+
+  Set<String> get lessLiked =>
+      rows('less_liked').map((row) => row['id'] as String).toSet();
 }
 
 String newKitchenId() => DateTime.now().microsecondsSinceEpoch.toString();

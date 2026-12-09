@@ -104,10 +104,13 @@ def recommend_menu(payload, *, propose):
             "meal.people 是已经确认的总人数，优先于描述里提到的数字。"
             "meal.dish_count 存在时按指定菜数（含主食、汤）选择，否则推荐 1 到 8 道。"
             "优先匹配这餐明确提出的食材、菜系、做法和追问答案。"
+            "条件近似的候选可以优先采用靠前的菜，再检查整桌品类是否均衡。"
             "参考 history_tastes 中反复做过的味型，满足当餐要求时优先从候选里挑新菜。"
             "recent_suggestions 是近期推荐过的菜品编号，只有在适合当餐时才重复推荐。"
             "多人分着吃整桌菜。避免同时推荐多个主食、多道大份主菜或许多同类菜。"
             "结合候选的 course、食材和做法，一般安排主食、足量蔬菜的菜和蛋鱼肉豆之一；"
+            "用 table_role 区分荤菜、独立素菜和蛋豆类。整桌通常兼有荤素，菜多可搭配汤和主食。"
+            "meatless 或 vegan 为真时严格遵守对应饮食限制。"
             "也可用综合菜。汤按需要搭配；避免整桌都油炸、重盐或同一种口味。"
             "如有明确饮食限制则调整品类，别为了凑齐类别违反需求。"
             "本餐明确的口味、忌口和口感优先，saved_taste 仅用于本餐没有冲突的偏好，"
@@ -229,7 +232,10 @@ def validate_proposal(result, candidates, meal, model):
         raise ValueError("invalid menu")
     chosen = [by_id[dish_id] for dish_id in selected]
     if (sum(row["total_cents"] for row in chosen) > meal["budget_cents"]
-            or len({row["family"] for row in chosen}) != len(chosen)):
+            or len({row["family"] for row in chosen}) != len(chosen)
+            or ((meal.get("meatless") is True or meal.get("vegan") is True)
+                and any(row.get("animal_flesh") is not False for row in chosen))
+            or (meal.get("vegan") is True and any(row.get("egg_dairy") is not False for row in chosen))):
         raise ValueError("menu violates constraints")
     return {"source": "deepseek", "model": model,
             "dish_ids": selected, "reason": reason.strip()[:180]}
