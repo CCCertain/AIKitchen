@@ -75,18 +75,21 @@ class CookingStepRow extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final current = number == 1 && label != null;
     final tint = step.urgent && current
-        ? colors.error
+        ? const Color(0xFFC12B1F)
         : current
-        ? colors.primary
+        ? const Color(0xFF137D55)
         : colors.onSurfaceVariant;
     final background = step.urgent && current
-        ? colors.errorContainer
+        ? const Color(0xFFFFF1EE)
         : current
-        ? colors.primaryContainer
-        : colors.surfaceContainerLow;
+        ? const Color(0xFFEFFAF5)
+        : Colors.white;
     final shape = RoundedRectangleBorder(
-      side: BorderSide(color: current ? tint : colors.outlineVariant),
-      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(
+        color: current ? tint.withValues(alpha: 0.42) : const Color(0x141E1916),
+        width: current ? 1.5 : 1,
+      ),
+      borderRadius: BorderRadius.circular(18),
     );
     final scale = MediaQuery.textScalerOf(context);
     final titleSize = compact ? 13.0 : 15.0;

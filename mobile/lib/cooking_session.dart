@@ -1177,7 +1177,6 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       fact?['timer_total_ms'] as int? ?? selectedSeconds * _second,
     );
     final timerProgress = 1 - ms / math.max(1, timerTotal);
-    final colors = Theme.of(context).colorScheme;
     final temperatureCheck = task.recipe.needs.any(
       const {'burner', 'steamer', 'rice_cooker', 'oven', 'microwave'}.contains,
     );
@@ -1202,19 +1201,32 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             else
               Text('计划用时 ${task.recipe.minutes} 分钟'),
             if (status == 'running' || status == 'paused') ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 9),
+              Container(
+                margin: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                decoration: BoxDecoration(
+                  color: ms == 0
+                      ? const Color(0xFF471610)
+                      : const Color(0xFF211B18),
+                  borderRadius: BorderRadius.circular(22),
+                ),
                 child: Row(
-                  spacing: 11,
+                  spacing: 16,
                   children: [
                     ExcludeSemantics(
                       child: SizedBox.square(
-                        dimension: 32,
+                        dimension: 60,
                         child: CircularProgressIndicator(
                           value: timerProgress,
-                          strokeWidth: 3,
-                          backgroundColor: colors.outlineVariant,
-                          color: ms == 0 ? colors.error : colors.primary,
+                          strokeWidth: 6,
+                          strokeCap: StrokeCap.round,
+                          backgroundColor: const Color(0x2EFFFFFF),
+                          color: ms == 0
+                              ? const Color(0xFFFF6B4A)
+                              : const Color(0xFF2AD192),
                         ),
                       ),
                     ),
@@ -1225,7 +1237,14 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                             : ms > 0
                             ? '剩余 $clock'
                             : '计时到，请检查状态，再延长或确认完成。',
-                        style: Theme.of(context).textTheme.titleMedium,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                       ),
                     ),
                   ],

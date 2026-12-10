@@ -2,9 +2,12 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#faf3e8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f5f0">
   <title>知味厨房</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
   <script defer src="/planner.js"></script>
   <script defer src="/kitchen-scene.js"></script>
@@ -15,13 +18,13 @@
     <div class="top-inner">
       <a class="brand" href="/" aria-label="知味厨房首页"><span class="brand-mark" aria-hidden="true">知</span>知味厨房</a>
       <nav aria-label="主导航">
-        <button aria-current="page" data-page="home"><span aria-hidden="true">⌂</span>首页</button>
-        <button data-page="planner"><span aria-hidden="true">◷</span>做饭计划</button>
-        <button data-page="library"><span aria-hidden="true">▤</span>菜谱库</button>
-        <button data-page="calendar"><span aria-hidden="true">▦</span>膳食计划</button>
-        <button data-page="journal"><span aria-hidden="true">▧</span>动态</button>
-        <button data-page="profile"><span aria-hidden="true">◎</span>我的厨房</button>
-        <button data-page="kitchen"><span aria-hidden="true">▱</span>个性化厨房</button>
+        <button aria-current="page" data-page="home"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-6h5v6"/></svg></span>首页</button>
+        <button data-page="planner"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg></span>做饭计划</button>
+        <button data-page="library"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5Z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20"/><path d="M9 8h6"/></svg></span>菜谱库</button>
+        <button data-page="calendar"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18"/><path d="M8 2.5v4M16 2.5v4"/></svg></span>膳食计划</button>
+        <button data-page="journal"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-6 6-2.5-2.5L3 19"/></svg></span>动态</button>
+        <button data-page="profile"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg></span>我的厨房</button>
+        <button data-page="kitchen"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11h16v2a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7v-2Z"/><path d="M2 11h20"/><path d="M9 6.5c0-1.5 1.2-1.5 1.2-3M14 6.5c0-1.5 1.2-1.5 1.2-3"/></svg></span>个性化厨房</button>
       </nav>
       <span id="service" class="connection" role="status">正在加载菜谱</span>
     </div>
@@ -30,30 +33,34 @@
   <main>
     <section id="home-page" aria-labelledby="home-title">
       <section class="home-cover" aria-labelledby="home-title">
+        <img class="cover-photo" src="/assets/supper-table.jpg" width="1440" height="960" alt="木桌上的清蒸鱼、番茄炒蛋、香菇烧鸡、青菜和米饭" fetchpriority="high">
         <div class="cover-copy">
           <h1 id="home-title">今天，<br>做什么菜？</h1>
-          <p>查找菜谱，或安排今天的菜单和开饭时间。</p>
-          <form id="home-search" class="home-search" role="search">
-            <span class="search-mark" aria-hidden="true"></span>
-            <input name="query" type="search" aria-label="搜索菜谱" placeholder="搜菜名、菜系或食材">
-            <button class="text-action" type="submit">搜索</button>
-          </form>
-          <button type="button" class="primary" data-page="planner">做饭计划</button>
+          <p>从场合、预算与口味出发，统筹一桌菜的备菜、火候与开饭时间。</p>
+          <div class="cover-actions">
+            <form id="home-search" class="home-search" role="search">
+              <span class="search-mark" aria-hidden="true"></span>
+              <input name="query" type="search" aria-label="搜索菜谱" placeholder="搜菜名、菜系或食材">
+              <button class="text-action" type="submit">搜索</button>
+            </form>
+            <button type="button" class="primary" data-page="planner">开始安排这顿饭</button>
+          </div>
         </div>
-        <img class="cover-photo" src="/assets/supper-table.jpg" width="1440" height="960" alt="木桌上的清蒸鱼、番茄炒蛋、香菇烧鸡、青菜和米饭" fetchpriority="high">
       </section>
 
-      <div class="home-tools" aria-label="厨房工具">
-          <button class="shortcut" data-page="design"><span class="shortcut-icon" aria-hidden="true">餐</span><span><strong>三餐搭配</strong><small>早餐、午餐和晚餐</small></span></button>
-          <button class="shortcut" data-page="calendar"><span class="shortcut-icon green" aria-hidden="true">历</span><span><strong>膳食计划</strong><small>按日期安排每一餐</small></span></button>
-          <button class="shortcut" data-page="journal"><span class="shortcut-icon rose" aria-hidden="true">记</span><span><strong>厨房动态</strong><small>记下做菜心得和照片</small></span></button>
-          <button class="shortcut" data-page="profile"><span class="shortcut-icon olive" aria-hidden="true">家</span><span><strong>我的厨房</strong><small>设置口味与家用量具</small></span></button>
+      <div class="home-stage">
+        <button id="resume-home" class="resume-banner" data-page="planner" hidden>继续上次做菜</button>
+        <div class="home-tools" aria-label="厨房工具">
+            <button class="shortcut" data-page="design"><span class="shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg></span><span><strong>三餐搭配</strong><small>早餐、午餐和晚餐</small></span></button>
+            <button class="shortcut" data-page="calendar"><span class="shortcut-icon green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg></span><span><strong>膳食计划</strong><small>按日期安排每一餐</small></span></button>
+            <button class="shortcut" data-page="journal"><span class="shortcut-icon rose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-6 6-2.5-2.5L3 19"/></svg></span><span><strong>厨房动态</strong><small>记下做菜心得和照片</small></span></button>
+            <button class="shortcut" data-page="profile"><span class="shortcut-icon olive" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M5.6 5.6l2.1 2.1M18.4 5.6l-2.1 2.1"/><path d="M5 14a7 7 0 0 1 14 0v2H5v-2Z"/><path d="M3 16h18"/></svg></span><span><strong>我的厨房</strong><small>设置口味与家用量具</small></span></button>
+        </div>
+        <section class="featured" aria-labelledby="featured-title">
+          <div class="heading"><h2 id="featured-title">家常菜谱</h2><button class="text-action" data-page="library">查看全部菜谱 ›</button></div>
+          <div class="recipe-grid" id="featured-recipes"></div>
+        </section>
       </div>
-      <button id="resume-home" class="resume-banner" data-page="planner" hidden>继续上次做菜</button>
-      <section class="featured" aria-labelledby="featured-title">
-        <div class="heading"><h2 id="featured-title">家常菜谱</h2><button class="text-action" data-page="library">查看全部菜谱</button></div>
-        <div class="recipe-grid" id="featured-recipes"></div>
-      </section>
     </section>
 
     <section id="planner-page" hidden aria-labelledby="planner-title">
@@ -122,7 +129,10 @@
           <button id="wheel-dish" class="wheel-dish" type="button"></button>
           <div class="wheel-controls">
             <button id="wheel-prev" type="button" aria-label="上一道推荐菜">‹</button>
-            <span id="wheel-name" aria-live="polite"></span>
+            <div class="wheel-label">
+              <span id="wheel-name" aria-live="polite"></span>
+              <span id="wheel-index" class="wheel-index" aria-hidden="true"></span>
+            </div>
             <button id="wheel-next" type="button" aria-label="下一道推荐菜">›</button>
           </div>
         </div>

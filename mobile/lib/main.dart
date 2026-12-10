@@ -29,10 +29,10 @@ import 'serving_plan.dart';
 import 'taste_insights.dart';
 
 const appDisplayName = '知味厨房';
-const _paper = Color(0xFFFAF3E8);
-const _ink = Color(0xFF30291F);
-const _red = Color(0xFF913E2C);
-const _leaf = Color(0xFF46604D);
+const _paper = Color(0xFFF7F5F0);
+const _ink = Color(0xFF1E1916);
+const _red = Color(0xFFCC3C16);
+const _leaf = Color(0xFF137D55);
 const _light = Color(0xFFFFFFFF);
 
 Future<void> main() async {
@@ -60,10 +60,15 @@ class MyApp extends StatelessWidget {
     title: appDisplayName,
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: _red, surface: _paper),
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: _red,
+        primary: _red,
+        secondary: _leaf,
+        surface: _paper,
+      ),
       scaffoldBackgroundColor: _paper,
-      dividerColor: const Color(0xFFEBE6DF),
-      dividerTheme: const DividerThemeData(color: Color(0xFFEBE6DF)),
+      dividerColor: const Color(0x141E1916),
+      dividerTheme: const DividerThemeData(color: Color(0x141E1916)),
       iconTheme: const IconThemeData(size: 22),
       iconButtonTheme: const IconButtonThemeData(
         style: ButtonStyle(iconSize: WidgetStatePropertyAll(22)),
@@ -72,41 +77,74 @@ class MyApp extends StatelessWidget {
         backgroundColor: _paper,
         foregroundColor: _ink,
         surfaceTintColor: Colors.transparent,
-        toolbarHeight: 54,
+        scrolledUnderElevation: 0,
+        toolbarHeight: 56,
         iconTheme: IconThemeData(size: 22, color: _ink),
         titleTextStyle: TextStyle(
           fontSize: 20,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.3,
           color: _ink,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: _light,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: Color(0x141E1916)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: _light,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: _light,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         elevation: 0,
         surfaceTintColor: Colors.transparent,
+        indicatorColor: const Color(0xFFFFF2EB),
+        indicatorShape: const StadiumBorder(),
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
             size: 23,
             color: states.contains(WidgetState.selected)
                 ? _red
-                : const Color(0xFF665C55),
+                : const Color(0xFF655C55),
           ),
         ),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
             fontSize: 11,
             fontWeight: states.contains(WidgetState.selected)
-                ? FontWeight.w700
-                : FontWeight.w500,
+                ? FontWeight.w800
+                : FontWeight.w600,
             color: states.contains(WidgetState.selected)
                 ? _red
-                : const Color(0xFF665C55),
+                : const Color(0xFF655C55),
           ),
         ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: _light,
+        selectedColor: _red,
+        side: const BorderSide(color: Color(0x1A1E1916)),
+        shape: const StadiumBorder(),
+        labelStyle: const TextStyle(fontWeight: FontWeight.w600),
       ),
       textSelectionTheme: const TextSelectionThemeData(
         cursorColor: _red,
         selectionHandleColor: _red,
-        selectionColor: Color(0x33A6573D),
+        selectionColor: Color(0x33CC3C16),
       ),
       textTheme: ThemeData.light().textTheme.apply(
         bodyColor: _ink,
@@ -115,27 +153,38 @@ class MyApp extends StatelessWidget {
       inputDecorationTheme: const InputDecorationTheme(
         filled: true,
         fillColor: _light,
-        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding: EdgeInsets.symmetric(horizontal: 15, vertical: 13),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(12)),
-          borderSide: BorderSide(color: Color(0xFFD8D1CA)),
+          borderRadius: BorderRadius.all(Radius.circular(14)),
+          borderSide: BorderSide(color: Color(0x1F1E1916)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(12)),
-          borderSide: BorderSide(color: Color(0xFFD8D1CA)),
+          borderRadius: BorderRadius.all(Radius.circular(14)),
+          borderSide: BorderSide(color: Color(0x1F1E1916)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(12)),
-          borderSide: BorderSide(color: _red, width: 1.5),
+          borderRadius: BorderRadius.all(Radius.circular(14)),
+          borderSide: BorderSide(color: Color(0xFFFF6338), width: 1.8),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: _red,
+          foregroundColor: _light,
           minimumSize: const Size(0, 48),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+          shape: const StadiumBorder(),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: _ink,
+          side: const BorderSide(color: Color(0x281E1916)),
+          minimumSize: const Size(0, 46),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          shape: const StadiumBorder(),
         ),
       ),
     ),
@@ -1985,10 +2034,17 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: _light,
-      border: Border.all(color: const Color(0xFFE2D7C8)),
-      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: const Color(0x141E1916)),
+      borderRadius: BorderRadius.circular(22),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x141E1916),
+          blurRadius: 22,
+          offset: Offset(0, 8),
+        ),
+      ],
     ),
-    child: Padding(padding: const EdgeInsets.all(14), child: child),
+    child: Padding(padding: const EdgeInsets.all(16), child: child),
   );
 }
 

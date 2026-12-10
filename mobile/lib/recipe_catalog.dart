@@ -101,33 +101,47 @@ class _RecipeCatalogPageState extends State<RecipeCatalogPage> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
             sliver: SliverList.builder(
               itemCount: results.length,
               itemBuilder: (context, index) {
                 final dish = results[index];
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: SizedBox(
-                    width: 60,
-                    height: 48,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: RecipePhoto(dish: dish),
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Card(
+                    margin: EdgeInsets.zero,
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      leading: SizedBox(
+                        width: 68,
+                        height: 52,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: RecipePhoto(dish: dish),
+                        ),
+                      ),
+                      title: Text(
+                        dish.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        [
+                          if (dish.profile?.originLabel
+                              case final String origin)
+                            origin,
+                          dish.kind,
+                          '约 ${dish.estimatedMinutes} 分钟',
+                          if (recipeCover(dish).caption == '操作示意') '操作示意',
+                        ].join(' · '),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => openRecipe(context, dish, 2),
                     ),
                   ),
-                  title: Text(dish.name),
-                  subtitle: Text(
-                    [
-                      if (dish.profile?.originLabel case final String origin)
-                        origin,
-                      dish.kind,
-                      '约 ${dish.estimatedMinutes} 分钟',
-                      if (recipeCover(dish).caption == '操作示意') '操作示意',
-                    ].join(' · '),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => openRecipe(context, dish, 2),
                 );
               },
             ),
@@ -173,9 +187,9 @@ class _RecipeGalleryState extends State<_RecipeGallery> {
   Widget build(BuildContext context) {
     if (widget.recipes.isEmpty) return const SizedBox.shrink();
     return ClipRRect(
-      borderRadius: BorderRadius.circular(13),
+      borderRadius: BorderRadius.circular(24),
       child: SizedBox(
-        height: 172,
+        height: 196,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -197,36 +211,44 @@ class _RecipeGalleryState extends State<_RecipeGallery> {
             ),
             Align(
               alignment: Alignment.bottomCenter,
-              child: Material(
-                color: const Color(0xEB382820),
-                child: Row(
-                  children: [
-                    IconButton(
-                      tooltip: '上一道推荐菜',
-                      color: Colors.white,
-                      onPressed: widget.recipes.length > 1
-                          ? () => _move(-1)
-                          : null,
-                      icon: const Icon(Icons.chevron_left),
-                    ),
-                    Expanded(
-                      child: Text(
-                        widget.recipes[_index].name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.white),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Material(
+                  color: const Color(0xEBFFFFFF),
+                  borderRadius: BorderRadius.circular(999),
+                  elevation: 3,
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: '上一道推荐菜',
+                        color: const Color(0xFF1E1916),
+                        onPressed: widget.recipes.length > 1
+                            ? () => _move(-1)
+                            : null,
+                        icon: const Icon(Icons.chevron_left_rounded),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: '下一道推荐菜',
-                      color: Colors.white,
-                      onPressed: widget.recipes.length > 1
-                          ? () => _move(1)
-                          : null,
-                      icon: const Icon(Icons.chevron_right),
-                    ),
-                  ],
+                      Expanded(
+                        child: Text(
+                          '${widget.recipes[_index].name}  ${_index + 1} / ${widget.recipes.length}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Color(0xFF1E1916),
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '下一道推荐菜',
+                        color: const Color(0xFF1E1916),
+                        onPressed: widget.recipes.length > 1
+                            ? () => _move(1)
+                            : null,
+                        icon: const Icon(Icons.chevron_right_rounded),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

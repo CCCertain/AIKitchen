@@ -103,6 +103,13 @@ function persist() {
   saved.catch((error) => notify('保存失败。' + error.message));
 }
 
+function syncHeaderChrome() {
+  document.body.dataset.activePage = page;
+  document.body.classList.toggle('is-scrolled', window.scrollY > 24);
+}
+window.addEventListener('scroll', syncHeaderChrome, { passive: true });
+syncHeaderChrome();
+
 function showPage(next, scroll = true) {
   page = next;
   for (const name of pages) get(name + '-page').hidden = name !== next;
@@ -121,6 +128,12 @@ function showPage(next, scroll = true) {
   if (next === 'kitchen') renderKitchen();
   if (next === 'planner' && state.current?.phase === 'cooking') drawExecution();
   if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
+  syncHeaderChrome();
+  document.querySelector('.top nav [aria-current]')?.scrollIntoView({
+    inline: 'center',
+    block: 'nearest',
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+  });
 }
 
 function dateInput(date) {
@@ -222,6 +235,8 @@ function turnRecipeWheel(direction = 0) {
   plate.setAttribute('aria-label', '查看' + dish.name + '的做法');
   plate.replaceChildren(el('span', { class: 'wheel-dish-cover' }, dish.imageElement));
   get('wheel-name').textContent = dish.name;
+  const wheelIndex = get('wheel-index');
+  if (wheelIndex) wheelIndex.textContent = (index + 1) + ' / ' + count;
 }
 
 get('wheel-prev').addEventListener('click', () => turnRecipeWheel(-1));
@@ -421,7 +436,10 @@ async function generate(event) {
     plan = resolved;
     renderCurrent();
     persist();
-    get('plan-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    get('plan-result').scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'start',
+    });
   } catch (error) {
     notify(error.message);
   } finally {
@@ -582,8 +600,10 @@ function timelineOverview(tasks) {
   const instant = el('strong', {});
   const snapshot = el('div', { class: 'overview-snapshot', 'aria-live': 'polite' },
     instant, upcoming);
+  const axisTicks = [0, 0.25, 0.5, 0.75, 1].map((ratio) =>
+    el('span', {}, time(Math.round(start + span * ratio))));
   const chart = el('div', { class: 'overview-chart' },
-    el('div', { class: 'overview-axis' }, el('span', {}, time(start)), el('span', {}, time(end))),
+    el('div', { class: 'overview-axis' }, ...axisTicks),
     marker);
   const position = (at) => (at - start) / span * 100;
   for (const task of tasks) {
@@ -728,7 +748,11 @@ function startCooking(view = 'list') {
   }
   renderCurrent();
   persist();
-  if (view === 'list') get('execution').scrollIntoView({ behavior: 'smooth' });
+  if (view === 'list') {
+    get('execution').scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  }
 }
 
 function formatRemaining(ms) {
@@ -1697,7 +1721,10 @@ function prepareFrom(idea, date) {
     steamer: idea.ids.includes('fish') || idea.ids.includes('steam_egg') || defaults().steamer };
   fill(brief);
   showPage('planner');
-  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  form.scrollIntoView({
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    block: 'start',
+  });
 }
 
 function renderDesign() {
