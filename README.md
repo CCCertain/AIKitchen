@@ -1,6 +1,13 @@
-# 知味厨房
+# Wechef 微厨（知味厨房）
 
 知味厨房提供 Android 应用和电脑网页，可按场合、人数、预算和忌口推荐整桌菜单，根据开饭时间、人手和厨具安排烹饪步骤。执行过程中可以计时，并在延误后重新安排剩余任务。内置菜谱支持离线查阅和分步跟做。
+
+## 当前进度 · 2026-12-14
+
+- [项目计划书 v5.0](docs/Wechef_微厨_项目计划书_v5.0_技术详解版.docx) · [PDF 预览](docs/Wechef_微厨_项目计划书_v5.0_技术详解版_预览.pdf) · [实验复核包](docs/Wechef_微厨_v5.0_实验复核材料.zip)
+- [答辩演示](docs/Wechef_微厨_答辩PPT.zip) · [演示源文件](docs/presentation/index.html) · [算法交互演示](docs/Wechef_微厨_算法交互演示_v4.2.html)
+- 网页端默认优先展示已更新菜谱，新餐次推荐和排程限于已更新的 135 道菜。资料包含 135 张封面和 895 张步骤图，尚缺 5 张步骤图。没有完整价格时需复核预算。
+- 复测入口为 `tests/test_recipe_art.py`、`tests/test_recipe_search.py`、`tests/updated_menu_web_check.mjs` 和 `tests/shared_meal_algorithm_check.dart`。程序结果与真实下厨记录分开统计。安卓端未同步本轮网页改动。
 
 ## 电脑网页
 
@@ -24,7 +31,7 @@ flutter run
 - [菜谱数据、图片来源和许可](data/README.md)
 - [项目目标和验收范围](PROJECT_CONTEXT.md)
 - [正式接口草案](docs/API_CONTRACT.md)和[数据格式草案](docs/DATA_SCHEMA.md)
-- [项目计划书 v3.1](docs/reference/知味厨房最终计划书.docx)
+- [历史计划书 v3.1](docs/reference/知味厨房最终计划书.docx)
 - [GitHub 仓库入门指南](docs/知味厨房%20GitHub%20仓库入门指南.docx)
 - [Python 和 SQLite 课堂演示](python_demo/README.md)及[可编辑的 Word 指南](python_demo/知味厨房%20Python%20和%20SQLite%20课堂演示指南.docx)
 

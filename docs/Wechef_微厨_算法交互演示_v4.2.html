@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>微厨 · 一桌饭的算法</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#392e26;background:#faf7ef;font:18px/1.6 "Microsoft Yahei",sans-serif}main{width:min(1000px,94%);margin:4vh auto}header,nav,.row,.line{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between;color:#8a462a}nav{margin:18px 0}button{font:inherit;cursor:pointer;padding:8px 16px;border:1px solid #d6c9b7;color:#604637;background:transparent;border-radius:32px}button[aria-pressed=true]{background:#225d4d;color:white}section{background:white;padding:clamp(16px,4vw,40px);border-radius:20px}h1{font-size:clamp(23px,4vw,36px);margin:0 0 16px}input{width:55%;accent-color:#ac4328}strong{font-size:24px;color:#aa4329}.row{margin:10px 0 28px}.line{margin:18px 0;flex-wrap:nowrap}.line span{width:100px}.line b{width:110px;text-align:right}article{flex:1;background:#f4efe5;height:32px;border-radius:4px;position:relative}i{display:block;height:100%;background:#28755e;transition:width .3s;border-radius:4px}aside{background:#f8f4ea;padding:16px;margin-top:28px}small{display:block;margin-top:14px;color:#6f645b}#tools button{font-size:16px;margin:3px}em{position:absolute;height:130%;top:-15%;width:3px;background:#302f24}footer{margin-top:18px;font-size:14px;color:#776b5d}
+</style>
+<main><header><b>Wechef 微厨</b>一桌饭的算法演示</header><nav><button>01　分量</button><button>02　资源</button><button>03　延误</button></nav>
+<section><h1></h1><div id="tools"></div><div id="graph"></div><aside aria-live="polite"></aside><small></small></section><footer>项目计划书 v4.2　·　离线演示　　数值来自公式推演、固定回归或附录用例，未使用真实下厨节时数据。</footer></main>
+<script>
+const q=s=>document.querySelector(s),buttons=[...document.querySelectorAll('nav button')],tools=q('#tools'),graph=q('#graph');
+function bar(s,v,max,unit,color,mark=0){graph.insertAdjacentHTML('beforeend','<div class="line"><span>'+s+'</span><article><i style="width:'+100*v/max+'%;background:'+color+'"></i>'+(mark?'<em style="left:'+100*mark/max+'%"></em>':'')+'</article><b>'+unit+'</b></div>')}
+function show(n){
+buttons.forEach((b,j)=>b.setAttribute('aria-pressed',j===n));q('h1').textContent=['两人吃饭，多加几道菜会怎样？','六人八菜，增加哪种资源才有用？','第一道菜慢了，整桌会晚多久？'][n];
+q('small').textContent=['图 11　固定一道蛋白主菜，每人 260 克生主料。按角色权重乘以菜数平方根分配，不计汤水和调味。','图 15　17:40 可开工，19:00 开饭。竖线为 80 分钟。四组数据来自固定任务图的本机 Dart 运行记录，此处回放已有结果。','图 20　附录单灶双菜用例，横条从 18:00 起算，竖线为约定的 18:26。清洗占 1 分钟，第二道菜占 5 分钟。'][n];
+function draw(x){
+graph.innerHTML='';let text='',green='#246652',red='#af422b',gold='#a36517';
+if(n===0){let m=x-1,a=520*95/(95+85*Math.sqrt(m)),b=(520-a)/m;
+bar('主菜',a,300,a.toFixed(1)+' 克',red);for(let j=1;j<=m;j++)bar('蔬菜 '+j,b,300,b.toFixed(1)+' 克',green);text='全桌共 520 克。主菜分到 '+a.toFixed(1)+' 克，余下的 '+(520-a).toFixed(1)+' 克由 '+m+' 道蔬菜均分。'}
+if(n===1){let a=[113,89,74,74][x];[...tools.children].forEach((b,j)=>b.setAttribute('aria-pressed',j===x));bar('计划历时',a,120,a+' 分钟',a>80?red:green,80);bar('可用时间',80,120,'80 分钟',gold,80);text=['19:33 齐备，晚 33 分钟。先看增加一位帮手的结果。','19:09 齐备，仍晚 9 分钟。两个人仍然争用一个灶口。','19:00 准时。排程从 17:46 开始，仍有菜品超出建议等待窗口。','19:00 准时。再加一口炒锅没有继续缩短本例历时。'][x]}
+if(n===2){let t=24+x;for(let [s,v,c] of [['米饭',26,green],['第一道菜',18+x,red],['清洗结束',19+x,gold],['第二道菜',t,green]])bar(s,v,34,'18:'+v,c,26);
+text='预计 18:'+Math.max(t,26)+' 齐备。原计划有 2 分钟余量，实际预计晚点 '+Math.max(0,x-2)+' 分钟。米饭的结束时间不变。'}
+q('aside').textContent=text}
+tools.innerHTML='';if(n===1){['1 人 1 灶 1 锅','2 人 1 灶 1 锅','2 人 2 灶 1 锅','2 人 2 灶 2 锅'].forEach((s,i)=>{let b=document.createElement('button');b.textContent=s;b.onclick=()=>draw(i);tools.append(b)});draw(0)}else{tools.innerHTML='<label class="row">'+(n?'炒制超时':'全桌菜数')+'<input type=range min='+(n?0:2)+' max='+(n?8:7)+' value='+(n?4:5)+'><strong></strong></label>';let r=q('input');r.oninput=()=>{q('strong').textContent=r.value+(n?' 分钟':' 道');draw(+r.value)};r.oninput()}}
+buttons.forEach((b,j)=>b.onclick=()=>show(j));show(0)
+</script></html>

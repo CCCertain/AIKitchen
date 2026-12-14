@@ -1,69 +1,71 @@
-/* 知味厨房 · 旗舰级消费美食 App 设计系统（移动优先 · 桌面同步高颜值呈现） */
+/* 知味厨房 · 暖阳家常美食 App 设计系统（与答辩 PPT 视觉风格一脉相承） */
 :root {
   color-scheme: light;
   --header-height: 72px;
   --tabbar-height: 0px;
 
-  /* Sunlit Appetizing Culinary App Palette */
-  --bg: #f7f5f0;
-  --paper: #ffffff;
-  --surface-soft: #f2efe9;
-  --surface-warm: #faf6f1;
-  --tint-peach: #fff2eb;
-  --tint-mint: #ebf8f2;
-  --tint-honey: #fff7e8;
-  --tint-rose: #fff0f2;
+  /* Sunlit Warm-Oak Architectural Kitchen Palette (from PPT) */
+  --bg: #f5ede2;
+  --paper: #fffdf9;
+  --surface-soft: #f3eadc;
+  --surface-warm: #faf4ea;
+  --tint-peach: #fdf1e8;
+  --tint-mint: #eef6f1;
+  --tint-honey: #fdf6e6;
+  --tint-rose: #fcf0ee;
 
-  --ink: #1e1916;
-  --ink-soft: #3a322d;
-  --muted: #655c55;
-  --border: rgba(30, 25, 22, 0.08);
-  --border-strong: rgba(30, 25, 22, 0.16);
+  --ink: #2a1c14;
+  --ink-soft: #432f23;
+  --muted: #6e5a49;
+  --border: rgba(168, 138, 102, 0.24);
+  --border-strong: rgba(146, 114, 78, 0.42);
 
-  /* Appetizing Coral-Tangerine & Fresh Herb Mint (WCAG AA Checked) */
-  --coral-bright: #ff6338;
-  --accent: #cc3c16;
-  --accent-hover: #ae300f;
-  --accent-grad: linear-gradient(135deg, #c93b16 0%, #ad2d0d 100%);
-  --accent-grad-hover: linear-gradient(135deg, #b53210 0%, #96250a 100%);
-  --accent-border: #f6c9b8;
+  /* Terracotta Seal, Honey Gold & Herb Sage */
+  --coral-bright: #e06d44;
+  --accent: #b54128;
+  --accent-hover: #9a331d;
+  --accent-grad: linear-gradient(135deg, #c64e32 0%, #9b331b 100%);
+  --accent-grad-hover: linear-gradient(135deg, #b34025 0%, #892813 100%);
+  --accent-border: rgba(198, 114, 86, 0.44);
 
-  --green: #137d55;
-  --green-deep: #0d5c3e;
-  --green-bright: #19a974;
-  --green-border: #b6e0cc;
+  --green: #3c6e4e;
+  --green-deep: #2c543b;
+  --green-bright: #558c6d;
+  --green-border: rgba(85, 140, 109, 0.36);
 
-  --amber: #b8680e;
-  --amber-border: #f0d3a1;
+  --amber: #c4822e;
+  --amber-border: rgba(214, 160, 88, 0.44);
+  --gold: #e7aa44;
+  --gold-bright: #ffe099;
 
-  --danger: #c12b1f;
-  --danger-soft: #fff0ee;
-  --danger-border: #f5bfb9;
+  --danger: #c43222;
+  --danger-soft: #fff2ef;
+  --danger-border: rgba(208, 92, 74, 0.45);
 
-  --espresso: #211b18;
-  --espresso-soft: #2e2622;
+  --espresso: #2c1b12;
+  --espresso-soft: #3c2518;
 
-  /* Modern Friendly App Typography */
-  --font-display: "Noto Serif SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", serif;
+  /* Editorial Serif Display + Clean Modern Sans */
+  --font-display: "Noto Serif SC", "Songti SC", "SimSun", "STSong", serif;
   --font-sans: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
 
   /* 3-Size Body Discipline */
-  --text-heading: 1.35rem;
+  --text-heading: 1.38rem;
   --text-body: 0.96rem;
   --text-sm: 0.84rem;
 
   --radius-sm: 14px;
-  --radius-md: 22px;
-  --radius-lg: 28px;
+  --radius-md: 20px;
+  --radius-lg: 26px;
   --radius-pill: 999px;
 
-  /* Sculpted iOS-Grade Ambient Shadows */
-  --shadow-xs: 0 1px 3px rgba(30, 25, 22, 0.04);
-  --shadow-sm: 0 2px 6px rgba(30, 25, 22, 0.03), 0 10px 26px -10px rgba(30, 25, 22, 0.09);
-  --shadow-md: 0 4px 12px rgba(30, 25, 22, 0.05), 0 20px 44px -16px rgba(30, 25, 22, 0.14);
-  --shadow-lg: 0 18px 50px -14px rgba(30, 25, 22, 0.24);
-  --shadow-accent: 0 10px 26px -8px rgba(204, 60, 22, 0.45);
-  --shadow-green: 0 10px 24px -8px rgba(19, 125, 85, 0.34);
+  /* Warm Sunlit Ambient Shadows */
+  --shadow-xs: 0 2px 6px rgba(48, 28, 14, 0.05);
+  --shadow-sm: 0 4px 14px rgba(48, 28, 14, 0.06), 0 12px 28px -12px rgba(48, 28, 14, 0.11);
+  --shadow-md: 0 8px 20px rgba(48, 28, 14, 0.08), 0 22px 44px -16px rgba(48, 28, 14, 0.16);
+  --shadow-lg: 0 20px 52px -14px rgba(34, 18, 8, 0.28);
+  --shadow-accent: 0 10px 26px -8px rgba(181, 65, 40, 0.42);
+  --shadow-green: 0 10px 24px -8px rgba(60, 110, 78, 0.32);
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -80,8 +82,8 @@ html {
 body {
   margin: 0;
   background:
-    radial-gradient(circle at 12% 0%, rgba(255, 118, 68, 0.075), transparent 36%),
-    radial-gradient(circle at 90% 8%, rgba(25, 169, 116, 0.06), transparent 34%),
+    linear-gradient(180deg, rgba(250, 244, 234, 0.82) 0%, rgba(246, 237, 224, 0.88) 65%, rgba(243, 233, 218, 0.92) 100%),
+    url("/sunlit-bg.jpg") center top / cover fixed no-repeat,
     var(--bg);
   color: var(--ink);
   font-size: var(--text-body);
@@ -1052,6 +1054,7 @@ legend {
 
 .step-summary {
   position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1061,56 +1064,84 @@ legend {
   min-height: 168px;
   height: 100%;
   text-align: start;
-  padding: 18px 20px;
-  border: 1.5px solid var(--border);
-  border-radius: 22px;
-  background: #ffffff;
+  padding: 18px 20px 16px 22px;
+  border: 1px solid rgba(196, 170, 134, 0.44);
+  border-radius: 18px;
+  background: linear-gradient(150deg, rgba(255, 253, 248, 0.95) 0%, rgba(249, 242, 230, 0.90) 100%);
+  backdrop-filter: blur(10px);
   color: var(--ink);
-  box-shadow: var(--shadow-sm);
-  transition: transform 240ms var(--ease-spring), border-color 180ms var(--ease-out), box-shadow 200ms var(--ease-out), background-color 180ms var(--ease-out);
+  box-shadow: 0 12px 26px rgba(42, 24, 12, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  transition: transform 240ms var(--ease-spring), border-color 180ms var(--ease-out), box-shadow 200ms var(--ease-out), background 200ms var(--ease-out);
+}
+.step-summary::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, #568991, #7bb0b5);
+}
+.step-summary:nth-child(3)::before {
+  background: linear-gradient(180deg, #d8963c, #ecc072);
 }
 .step-summary:hover, .step-summary[aria-expanded="true"] {
   transform: translateY(-3px);
-  border-color: var(--green);
+  border-color: rgba(181, 65, 40, 0.46);
   box-shadow: var(--shadow-md);
 }
-.step-summary:active { transform: scale(0.98); }
+.step-summary:active { transform: scale(0.985); }
 
-/* Vibrant Luminous "现在做" Lead Card */
+/* Sunlit Cinnamon-Espresso Lead Card ("现在做" — Echoing PPT Slide 9) */
 .step-summary.is-current {
-  border-color: rgba(19, 125, 85, 0.35);
-  background: linear-gradient(155deg, #ffffff 0%, #effaf5 100%);
-  box-shadow: 0 12px 32px -12px rgba(19, 125, 85, 0.28), 0 0 0 1px rgba(19, 125, 85, 0.18);
+  border-color: rgba(244, 198, 118, 0.54);
+  background:
+    radial-gradient(circle at 12% 18%, rgba(246, 178, 108, 0.28) 0%, transparent 58%),
+    linear-gradient(135deg, #5c3122 0%, #371c13 100%);
+  color: #fffdf7;
+  box-shadow: 0 18px 36px -8px rgba(56, 26, 14, 0.34), inset 0 1px 0 rgba(255, 232, 186, 0.26);
 }
 .step-summary.is-current::before {
-  content: "";
-  position: absolute;
-  inset: 0 20px auto 20px;
-  height: 4px;
-  border-radius: 0 0 4px 4px;
-  background: linear-gradient(90deg, #19a974 0%, #0f7852 100%);
+  top: 10px;
+  bottom: 10px;
+  width: 4.5px;
+  background: linear-gradient(180deg, #ffe2a4, #eb8a52);
 }
+.step-summary.is-current .step-number { color: #ffe099; }
 .step-summary.is-current .step-role {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
+  padding: 3px 11px;
   border-radius: var(--radius-pill);
-  background: var(--green);
-  color: #ffffff;
+  background: linear-gradient(90deg, #e07846, #c24b2c);
+  color: #fffdf8;
+  border: 1px solid rgba(255, 228, 174, 0.45);
   font-size: 0.78rem;
+  box-shadow: 0 3px 10px rgba(181, 65, 40, 0.35);
 }
-.step-summary.is-current .step-name { font-size: 1.2rem; }
+.step-summary.is-current .step-dish { color: #f0dcc4; }
+.step-summary.is-current .step-name { font-size: 1.18rem; color: #fffdf7; }
+.step-summary.is-current .step-foot { border-top-color: rgba(255, 232, 194, 0.18); color: #f3dfc6; }
+.step-summary.is-current .step-chevron { color: #ffe099; }
 
 /* Urgent / Timer Due State */
 .step-summary.is-urgent {
-  border-color: var(--danger-border);
-  background: linear-gradient(155deg, #ffffff 0%, #fff1ee 100%);
-  box-shadow: 0 14px 34px -10px rgba(193, 43, 31, 0.34), 0 0 0 1.5px rgba(193, 43, 31, 0.28);
+  border-color: rgba(235, 118, 92, 0.62);
+  background:
+    radial-gradient(circle at 14% 18%, rgba(255, 134, 96, 0.24) 0%, transparent 56%),
+    linear-gradient(135deg, #7c2419 0%, #52140e 100%);
+  color: #fffdf8;
+  box-shadow: 0 18px 36px -8px rgba(168, 38, 24, 0.38);
 }
-.step-summary.is-urgent::before { background: linear-gradient(90deg, #ff5e3a 0%, #c12b1f 100%); }
-.step-summary.is-urgent .step-role { background: var(--danger); color: #ffffff; }
-.step-summary.is-urgent .step-number { color: var(--danger); }
+.step-summary.is-urgent::before { background: linear-gradient(180deg, #ffd49e, #ff623d); }
+.step-summary.is-urgent .step-role { background: #e6462b; color: #ffffff; border-color: rgba(255, 220, 178, 0.55); }
+.step-summary.is-urgent .step-number,
+.step-summary.is-urgent .step-chevron { color: #ffdba0; }
+.step-summary.is-urgent .step-dish,
+.step-summary.is-urgent .step-foot { color: #f8d8ce; border-top-color: rgba(255, 220, 204, 0.2); }
+.step-summary.is-urgent .step-name { color: #ffffff; }
 
 .step-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
 .step-number { color: var(--muted); font-size: 0.84rem; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -1695,29 +1726,99 @@ dialog::backdrop {
 .post-photo { border-radius: 16px; width: 100%; max-height: 400px; object-fit: cover; display: block; }
 .post-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.72; }
 
-/* ================= 3D Kitchen & Immersive Workbench ================= */
+/* ================= 3D Kitchen & Immersive Workbench (PPT Sunlit Glass Aesthetic) ================= */
 .kitchen-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(270px, 1fr);
   align-items: start;
-  gap: 20px;
+  gap: 22px;
 }
-#kitchen-preview { background: var(--espresso); border-color: transparent; color: #fffaf5; }
-#kitchen-preview .meta { color: rgba(255, 248, 240, 0.74); }
-#kitchen-preview .secondary { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 248, 240, 0.25); color: #ffffff; }
-#kitchen-preview .secondary:hover { background: rgba(255, 255, 255, 0.16); border-color: #ffffff; }
+#kitchen-preview {
+  background:
+    radial-gradient(circle at 12% 10%, rgba(231, 170, 68, 0.16), transparent 46%),
+    linear-gradient(150deg, #3c2417 0%, #24150d 100%);
+  border: 1px solid rgba(255, 224, 165, 0.34);
+  box-shadow: 0 22px 48px rgba(34, 18, 8, 0.24), inset 0 1px 0 rgba(255, 236, 198, 0.18);
+  color: #fffaf2;
+}
+#kitchen-preview .meta { color: rgba(255, 236, 206, 0.76); }
+#kitchen-preview .secondary {
+  background: rgba(255, 246, 232, 0.10);
+  border-color: rgba(255, 224, 165, 0.30);
+  color: #fffaf0;
+}
+#kitchen-preview .secondary:hover {
+  background: linear-gradient(135deg, #c64e32, #9b331b);
+  border-color: rgba(255, 224, 153, 0.6);
+  color: #ffffff;
+}
 .kitchen-layout #kitchen-form .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .kitchen-inventory-group + .kitchen-inventory-group { margin-top: 14px; }
 .kitchen-inventory-group h3 { font-size: 0.9rem; margin: 8px 0; color: var(--ink); }
 .kitchen-inventory { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; }
 .kitchen-inventory label { margin: 0; }
 .kitchen-viewport { position: relative; margin: 0; min-width: 0; }
-.kitchen-viewport canvas { display: block; width: 100%; height: auto; border-radius: 18px; cursor: grab; touch-action: none; }
+.kitchen-viewport canvas {
+  display: block; width: 100%; height: auto; aspect-ratio: 16 / 10;
+  border-radius: 18px; cursor: grab; touch-action: none;
+  border: 1px solid rgba(255, 248, 234, 0.55);
+  box-shadow: 0 16px 36px rgba(18, 9, 4, 0.32), 0 0 0 4px rgba(255, 246, 228, 0.12);
+}
 .kitchen-viewport canvas.kitchen-at-station { cursor: pointer; }
 .kitchen-viewport canvas:active { cursor: grabbing; }
+
+/* 3D-Projected Floating Cookware Status Pins (Matching PPT Slide 9) */
+.k3d-pin-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 18px;
+  z-index: 3;
+}
+.k3d-pin {
+  position: absolute;
+  pointer-events: auto;
+  transform: translate(-50%, -115%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 236, 198, 0.55);
+  background: rgba(34, 20, 12, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fffaf0;
+  font-size: 0.76rem;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(16, 8, 4, 0.32);
+  transition: transform 0.18s var(--ease-out), background 0.18s, border-color 0.18s, box-shadow 0.18s;
+}
+.k3d-pin:hover, .k3d-pin.is-hovered {
+  transform: translate(-50%, -124%);
+  border-color: #ffe099;
+}
+.k3d-pin.is-active, .k3d-pin.is-hot {
+  background: linear-gradient(135deg, rgba(198, 78, 50, 0.94), rgba(155, 51, 27, 0.94));
+  border-color: #ffe099;
+  box-shadow: 0 0 0 4px rgba(214, 92, 54, 0.28), 0 8px 20px rgba(18, 8, 4, 0.38);
+}
+.k3d-pin[data-status="due"] {
+  background: linear-gradient(135deg, #d93824, #a82012);
+  border-color: #ffe099;
+  box-shadow: 0 0 0 5px rgba(230, 59, 41, 0.35), 0 8px 20px rgba(18, 8, 4, 0.42);
+}
+.k3d-pin-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: #ffe099;
+  box-shadow: 0 0 6px rgba(255, 224, 153, 0.8);
+}
+
 .kitchen-camera { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 12px 0 0; }
-.kitchen-camera .secondary { min-height: 38px; padding: 6px 13px; }
-.kitchen-camera .meta { margin: 0 6px 0 auto; }
+.kitchen-camera .secondary { min-height: 36px; padding: 5px 13px; border-radius: 999px; font-size: 0.84rem; }
+.kitchen-camera .meta { margin: 0 6px 0 auto; font-size: 0.82rem; }
 
 body:has(#immersive-kitchen[open]) { overflow: hidden; }
 #immersive-kitchen {
@@ -1732,62 +1833,76 @@ body:has(#immersive-kitchen[open]) { overflow: hidden; }
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: #6d4c36;
+  background: #281c14;
   color: var(--ink);
 }
 #immersive-kitchen #execution,
 #immersive-kitchen .cooking-workbench { height: 100%; margin: 0; padding: 0; border: 0; }
 #immersive-kitchen .cooking-heading {
   position: absolute;
-  z-index: 2;
+  z-index: 4;
   top: 16px;
   right: 16px;
   width: min(444px, calc(100% - 32px));
   padding: 13px 16px;
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.92);
+  border-radius: 20px;
+  background: rgba(255, 252, 246, 0.92);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 238, 208, 0.82);
   box-shadow: var(--shadow-lg);
   max-height: 24dvh;
   overflow: auto;
   overscroll-behavior: contain;
 }
 #immersive-kitchen .cooking-heading .heading { margin-bottom: 6px; gap: 6px; }
-#immersive-kitchen .cooking-heading h2 { font-size: 1.12rem; margin: 0; }
+#immersive-kitchen .cooking-heading h2 { font-size: 1.12rem; margin: 0; font-family: var(--font-display); }
 #immersive-kitchen .cooking-heading p { margin-block: 2px; }
 #immersive-kitchen .cooking-heading .heading button { min-height: 36px; padding: 5px 12px; }
 #immersive-kitchen .cooking-heading .metrics { margin-block: 6px; gap: 8px; }
 #immersive-kitchen .cooking-heading .metric { padding: 7px 10px; border-radius: 13px; }
 #immersive-kitchen .cooking-heading .metric strong { margin-top: 1px; font-size: 1.02rem; }
 #immersive-kitchen .kitchen-viewport { position: absolute; inset: 0; }
-#immersive-kitchen canvas { width: 100%; height: 100%; border-radius: 0; }
-#immersive-kitchen .kitchen-camera { position: absolute; top: 16px; z-index: 2; left: 16px; margin: 0; }
-#immersive-kitchen .kitchen-camera .secondary {
-  background: rgba(255, 255, 255, 0.92);
+#immersive-kitchen canvas { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; border: 0; box-shadow: none; }
+#immersive-kitchen .k3d-pin-layer { border-radius: 0; }
+#immersive-kitchen .kitchen-camera {
+  position: absolute; top: 16px; left: 16px; z-index: 4; margin: 0;
+  padding: 4px; border-radius: 999px;
+  background: rgba(34, 20, 12, 0.68);
   backdrop-filter: blur(12px);
-  color: var(--ink);
-  border-color: rgba(255, 255, 255, 0.8);
-  box-shadow: 0 6px 18px rgba(30, 25, 22, 0.2);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 224, 165, 0.30);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+#immersive-kitchen .kitchen-camera .secondary {
+  background: transparent;
+  color: rgba(255, 248, 236, 0.92);
+  border-color: transparent;
+  box-shadow: none;
+  min-height: 34px;
+  padding: 4px 12px;
+}
+#immersive-kitchen .kitchen-camera .secondary:hover {
+  background: rgba(255, 232, 192, 0.18);
+  color: #ffffff;
 }
 #immersive-kitchen .kitchen-camera .meta { display: none; }
 #immersive-kitchen #notice { top: 20%; bottom: auto; }
 
 .immersive-dock {
   position: absolute;
-  z-index: 2;
+  z-index: 4;
   bottom: 0;
   left: 50%;
   transform: translateX(-50%);
   width: min(1080px, 100%);
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 252, 246, 0.94);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border-top: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 -10px 38px rgba(30, 25, 22, 0.24);
-  padding: 8px 18px max(12px, env(safe-area-inset-bottom));
-  border-radius: 26px 26px 0 0;
+  border-top: 1px solid rgba(235, 212, 178, 0.78);
+  box-shadow: 0 -10px 38px rgba(24, 13, 6, 0.28);
+  padding: 10px 18px max(12px, env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
 }
 .immersive-dock .scene-stations { flex-wrap: nowrap; overflow-x: auto; padding: 6px; margin: 2px -6px; }
 .immersive-dock > .step-sequence { margin: 6px 0 4px; gap: 10px; grid-auto-rows: 1fr; }
@@ -2050,6 +2165,226 @@ body:has(#planner-page:not([hidden]) #execution:not([hidden])) #notice {
   .immersive-dock { padding-inline: 10px; max-height: 52dvh; overflow-y: auto; overscroll-behavior: contain; }
   .immersive-dock-bar { gap: 8px; }
   .dock-toggle { font-size: 0.82rem; padding-inline: 8px; }
+}
+
+/* ================= PPT Sunlit Editorial Polish Layer (Wechef 微厨) ================= */
+.top::before {
+  background: rgba(253, 248, 240, 0.88);
+  border-bottom: 1px solid rgba(196, 170, 134, 0.36);
+  box-shadow: 0 4px 20px rgba(48, 28, 14, 0.05);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  letter-spacing: 0.03em;
+  color: var(--espresso);
+}
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: block;
+  flex: none;
+  box-shadow: 0 4px 12px rgba(42, 22, 10, 0.18), 0 0 0 1px rgba(196, 170, 134, 0.42);
+}
+.brand-text { display: inline-flex; align-items: baseline; gap: 5px; line-height: 1; }
+.brand-en {
+  font-family: "Times New Roman", Times, Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.brand-cn {
+  font-family: "SimSun", "Songti SC", "Noto Serif SC", serif;
+  font-weight: 700;
+}
+.top nav button[aria-current="page"] {
+  background: linear-gradient(135deg, #3f2618 0%, #28160d 100%);
+  color: #ffe8b8;
+  box-shadow: 0 6px 16px rgba(42, 22, 10, 0.22);
+}
+.top nav button[aria-current="page"] svg { stroke: #ffe099; }
+
+/* PPT Slide 1 Sunlit Home Kitchen Cover */
+.home-cover {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 236, 202, 0.44);
+  box-shadow: 0 26px 58px -14px rgba(36, 18, 8, 0.36);
+  min-height: clamp(390px, 54vh, 520px);
+}
+.home-cover .cover-photo {
+  transform-origin: 58% 48%;
+  animation: wechefKenBurns 22s ease-in-out infinite alternate;
+}
+@keyframes wechefKenBurns {
+  0% { transform: scale(1.00) translate3d(0, 0, 0); }
+  100% { transform: scale(1.08) translate3d(-1.2%, -0.8%, 0); }
+}
+.home-cover::after {
+  background: linear-gradient(98deg,
+    rgba(34, 20, 12, 0.88) 0%,
+    rgba(44, 26, 15, 0.68) 38%,
+    rgba(44, 26, 15, 0.22) 64%,
+    rgba(255, 224, 153, 0.06) 100%);
+}
+.cover-sunbeams {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  mix-blend-mode: screen;
+}
+.cover-flare {
+  position: absolute;
+  top: -12%;
+  right: 4%;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 240, 185, 0.42) 0%, rgba(255, 212, 125, 0.14) 48%, transparent 72%);
+  animation: wechefFlare 6.5s ease-in-out infinite alternate;
+}
+.cover-beam {
+  position: absolute;
+  top: -18%;
+  right: -2%;
+  width: 66%;
+  height: 140%;
+  background: linear-gradient(232deg, rgba(255, 232, 168, 0.32) 0%, rgba(255, 214, 128, 0.12) 40%, transparent 72%);
+  clip-path: polygon(68% 0%, 96% 12%, 44% 100%, 6% 88%);
+}
+@keyframes wechefFlare {
+  0% { transform: scale(0.95); opacity: 0.68; }
+  100% { transform: scale(1.10); opacity: 1; }
+}
+.cover-copy {
+  position: relative;
+  z-index: 2;
+  max-width: 620px;
+}
+.cover-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.cover-logo {
+  width: 60px;
+  height: 60px;
+  border-radius: 15px;
+  flex: none;
+  display: block;
+  box-shadow: 0 12px 28px rgba(14, 7, 3, 0.46), 0 0 0 1.5px rgba(255, 224, 153, 0.48);
+}
+.cover-copy h1 {
+  margin: 0;
+  font-size: clamp(2.1rem, 4.2vw, 3.35rem);
+  line-height: 1.08;
+  color: #fffdf7;
+  text-shadow: 0 8px 28px rgba(18, 9, 4, 0.52);
+  white-space: nowrap;
+}
+.cover-gold-rule {
+  width: 72px;
+  height: 3px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #ffe099, transparent);
+  margin-bottom: 14px;
+}
+.cover-copy .cover-poem {
+  font-family: "SimSun", "Songti SC", "Noto Serif SC", serif;
+  font-size: clamp(0.96rem, 1.25vw, 1.08rem);
+  line-height: 1.75;
+  color: #fdf1dc;
+  text-shadow: 0 2px 14px rgba(18, 9, 4, 0.58);
+  margin-bottom: 22px;
+  letter-spacing: 0.03em;
+  max-width: none;
+}
+.cover-medallions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+.cover-dish-ring {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  padding: 3px;
+  background: rgba(255, 250, 240, 0.92);
+  box-shadow: 0 8px 20px rgba(18, 9, 4, 0.42);
+  overflow: hidden;
+  flex: none;
+}
+.cover-dish-ring img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+.cover-tagline {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: rgba(255, 240, 214, 0.88);
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 10px rgba(18, 9, 4, 0.55);
+}
+
+/* Editorial Section Headers */
+.page-heading.section-hero h1 {
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+.page-heading.section-hero h1::before {
+  content: "";
+  display: inline-block;
+  width: 24px;
+  height: 3px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent), var(--gold));
+  vertical-align: middle;
+  margin-right: 12px;
+  transform: translateY(-3px);
+}
+
+.panel {
+  background: linear-gradient(155deg, rgba(255, 253, 249, 0.94) 0%, rgba(250, 244, 234, 0.90) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(196, 172, 138, 0.40);
+  box-shadow: 0 12px 30px -10px rgba(48, 28, 14, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.shortcut {
+  background: linear-gradient(150deg, rgba(255, 253, 249, 0.94) 0%, rgba(249, 241, 229, 0.88) 100%);
+  border: 1px solid rgba(196, 172, 138, 0.38);
+  box-shadow: 0 10px 24px -10px rgba(48, 28, 14, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.shortcut:hover {
+  border-color: rgba(181, 65, 40, 0.42);
+  box-shadow: 0 16px 32px -12px rgba(48, 28, 14, 0.16);
+}
+.recipe, #recipe-list .recipe {
+  background: rgba(255, 253, 249, 0.95);
+  border: 1px solid rgba(196, 172, 138, 0.38);
+  box-shadow: 0 10px 24px -10px rgba(48, 28, 14, 0.10);
+}
+.recipe:hover {
+  border-color: rgba(196, 122, 86, 0.48);
+  box-shadow: 0 18px 34px -12px rgba(48, 28, 14, 0.18);
+}
+
+@media (max-width: 640px) {
+  .cover-logo { width: 46px; height: 46px; border-radius: 12px; }
+  .cover-brand-lockup { gap: 12px; }
+  .cover-dish-ring { width: 40px; height: 40px; }
+  .brand-logo { width: 30px; height: 30px; }
 }
 
 /* ================= Reduced Motion ================= */

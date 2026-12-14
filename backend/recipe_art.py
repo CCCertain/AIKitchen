@@ -1,0 +1,94 @@
+"""Apply reviewed desktop recipe illustrations without changing mobile assets."""
+from functools import lru_cache
+import hashlib
+import json
+import re
+
+
+def step_signature(steps):
+    data = json.dumps(steps, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def apply_recipe_art(library, entries):
+    recipes = []
+    for recipe in library["recipes"]:
+        entry = entries.get(recipe["id"])
+        if not entry or entry["signature"] != step_signature(recipe["steps"]):
+            recipes.append(recipe)
+            continue
+        frames = set(entry["frames"])
+        steps = [
+            {**step, "image": i} if i in frames and step["title"] != "清洗炒锅" else step
+            for i, step in enumerate(entry.get("steps", recipe["steps"]), 1)
+        ]
+        recipes.append({**recipe, "steps": steps})
+    return {**library, "recipes": recipes}
+
+
+def art_path(root, relative):
+    cover = re.fullmatch(r"recipe_covers/([a-z0-9_]{1,40})\.jpg", relative)
+    if not cover:
+        cover = re.fullmatch(r"recipe-(egg|fish|noodle|cucumber)\.jpg", relative)
+    step = re.fullmatch(r"recipe_steps/([a-z0-9_]{1,40}-(?:0|[1-9]\d{0,2}))\.jpg", relative)
+    if not cover and not step:
+        return None
+    file = root / (f"{cover[1]}-0.jpg" if cover else f"{step[1]}.jpg")
+    return file if file.is_file() else None
+
+
+@lru_cache(maxsize=4)
+def _merged_bytes(base, base_modified, manifest, manifest_modified):
+    document = json.loads(base.read_text(encoding="utf-8"))
+    entries = json.loads(manifest.read_text(encoding="utf-8"))
+    if base.name == "recipe_library.json":
+        document = apply_recipe_art(document, entries)
+    else:
+        for recipe_id, entry in entries.items():
+            if 0 in entry["frames"]:
+                document[recipe_id] = {"generated": True, "team_updated": True}
+    return json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def merged_asset(base, manifest):
+    if base.name not in {"recipe_library.json", "recipe_covers.json"} or not manifest.is_file():
+        return None
+    return _merged_bytes(base, base.stat().st_mtime_ns, manifest, manifest.stat().st_mtime_ns)
+
+
+def check_updated_menu(payload, manifest):
+    from backend.demo_server import ServiceError
+
+    entries = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
+    updated = {recipe_id for recipe_id, entry in entries.items() if 0 in entry["frames"]}
+    meal = payload.get("meal")
+    if not isinstance(meal, dict):
+        raise ServiceError(400, "请核对本餐设置。")
+    for ids in (payload.get("eligible_ids"), payload.get("fallback_ids"),
+                payload.get("ranked_ids", []), meal.get("locked_ids", [])):
+        if not isinstance(ids, list) or not all(isinstance(item, str) for item in ids):
+            raise ServiceError(400, "请核对本餐菜品。")
+        if not updated.issuperset(ids):
+            raise ServiceError(422, "网页版排程只使用已更新的菜谱。")
+
+
+def refresh_index(index, library, manifest):
+    if not manifest.is_file():
+        return
+    entries = json.loads(manifest.read_text(encoding="utf-8"))
+    source = json.loads(library.read_text(encoding="utf-8"))
+    steps_by_id = {}
+    for recipe in source["recipes"]:
+        entry = entries.get(recipe["id"], {})
+        if "steps" in entry and entry["signature"] == step_signature(recipe["steps"]):
+            steps_by_id[recipe["id"]] = entry["steps"]
+    rows = json.loads(index.read_text(encoding="utf-8"))
+    for row in rows:
+        steps = steps_by_id.get(row["id"])
+        if steps:
+            row["methods"] = list(dict.fromkeys(
+                step["title"] for step in steps if step["title"] != "清洗炒锅"
+            ))[:4]
+            row["resources"] = sorted({need for step in steps for need in step["needs"]})
+            row["minutes"] = sum(step["minutes"] for step in steps)
+    index.write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

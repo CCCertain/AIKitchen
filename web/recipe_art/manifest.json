@@ -1,0 +1,3291 @@
+{
+  "htc_cd64270612fa1da879": {
+    "signature": "9ed19e0a4356876f1dd47348e05d22198772e8428fabb5837fe8d3149922ca86",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_3a892c884d6f39e0b6": {
+    "signature": "edb72d7eea9e6f25c25158c3d781cc8680f55e13356442d9412d34d715d68c5d",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_fce469feac21f46a27": {
+    "signature": "a9b1bf30e2f629a0646f661edc1afa0bdab233fcbe86f7d29e98285b20bdbd78",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_0a5faf76b239b0937c": {
+    "signature": "d1592c006645384eee28f98052cc64d69dcf9d2baac87c563f1c3a999f2db470",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_e2a148eb6cf115e2d0": {
+    "signature": "36dcebf4b788d038c4c37d3c18f5255efed227d05c4bf04853a45d9cb33f19ca",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_16663c525e6b39c6d0": {
+    "signature": "99785cc43f4eb5b6a382b492bf9f09e4ddada539ba5e06cd1aaa5e471c51abbd",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_cc2c4f786f63e19df3": {
+    "signature": "bb3c339d02c7eecdc7d96125fab617d8670a5f373aab24aff3dac215ecf0aba1",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_f43c7cdf6c27f06607": {
+    "signature": "9e58357c6f09ba62168ab7a1f3946c36d36bb0a2bac495f3696239a325184141",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_abe023d49637389d9d": {
+    "signature": "07b4e4386beca13a0a0dbc6f3376c241d90dd1f74f75a359ddbf5dd7579a28c7",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_bb86c640c665f7c50b": {
+    "signature": "111bb62de660268072256447525a51ab77d185c45e87716300915f6411e2528d",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_ddc763f709d2b5b694": {
+    "signature": "5ade3537c672730b7314e49d55b6cb9b8cdff762c118c6aa937e8b3f172dfac1",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_61ffbcb05ceb03ee31": {
+    "signature": "cfa49750407a80ec66c064d57fae89f4bdcff7f411976ad4bda8695ea41100da",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_961ae3ea5f72116b34": {
+    "signature": "24dcc8f57d81d94a0f1c8d455a2bdf771003a20cd8a5fbf3eb822e5219ceb2ab",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_65787a402898eee61c": {
+    "signature": "b5cda08a1b46a3fbf5538fbf5d9a09b4b06dc615d09be4d64cc71f7d57949029",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_a7f8fdd45ba301f7d3": {
+    "signature": "7fffdb33139d017f998db2fa495238e53ca9ed3566fe2c2e838cde061e199069",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_2a19546cdca86a1a42": {
+    "signature": "af4a9ab440ff4d8bf4145f12584557f5a03b8babdd4d063e3965638036c34e2d",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "htc_41754f839cbffa650f": {
+    "signature": "93a1a761ff5dd6946ded3ed839b75bf925edb3d71f9a0f790e686363c586bf45",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_d3570dbb127b7c8dc8": {
+    "signature": "5123af6a0a11437d34d4d74dc902afc38f13e9d6bb204ba4497725a7cd449e13",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "htc_bcbc233bc07cafa492": {
+    "signature": "4170b3887f716d4f873ade92c7c9c1c7aaa85af2fe6513a551ad14bdfdd635c0",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "htc_683225505a87b9d960": {
+    "signature": "c6e1b5066f163873dc2f09cf3b02e6bd427a35a5f9ad09520a2024bcd8544fdc",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_ceb4b4a04f909eb228": {
+    "signature": "7b0ef8f2540c0e5ef7d9bdac287d3b41be073bdfa53f9d473df2c861106de191",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "htc_9d5b2964d96ab5324e": {
+    "signature": "d6268be7a243f0970aef1cdff19fb1c09a5a1b764f16dc02453d5bb001d207d0",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_3c05ffd63abd9ea2e5": {
+    "signature": "1748207d0f3633d120d2570a9ed1e573c71ecbfc77f21d0d76bd1bd7d279e424",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_2a46b4b88f72e03b7e": {
+    "signature": "2b7ae3e387df58ef3ccbdc5c72cf31036e5c16982e6dcc427f3986aa553b3403",
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "htc_824114aa00bd36da50": {
+    "signature": "9681348ef8b3639a6422f52cd7d1469523e6d356346ef87c447f944d12ab66a8",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_4c944fb35c21a8aa03": {
+    "signature": "283c424ddfd3b329e2542a249c02de16a2d3c433914aa8cfb6461ccd9e8427e3",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_9a9db7b859276bb5ca": {
+    "signature": "0ce3bb47ba1a340881ec2de39dc6071d4c44c4bbe0a20782dc1ad349a9b5cdf4",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_bb2673fc51ecaad3e6": {
+    "signature": "c8996916bc6fabf897c1086acdbe7fd4d212394587b3905310fcfd84d0b72658",
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "htc_b9ce9dd134001c2338": {
+    "signature": "04a4b5aa0791a8914f81eb1cbbd14688065d3555a2baa889b80a1b7ea9383a7e",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_853f4dcc16af4157d1": {
+    "signature": "5b6968d59950fe2b5f12fee356950bce9551bf4e50a54aaa5985af5594ed39f7",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_d1ede91e3649f27a3d": {
+    "signature": "2106036fe84e8285b6970da6e8234946ac4ec8818da588079f7f9719f5c88b9f",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_0f850528c9848307d3": {
+    "signature": "a4f29d074566a1bed7d0c3941dce5431e4102189835aba647cf2313843e4692f",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_0840396cb2725389df": {
+    "signature": "4b643454fa88ae93e479051a4f8a6eb4c18ddfa5c40c352739c8558846a533d2",
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "htc_9e09ccc87f3f13a40c": {
+    "signature": "16fca85a97928bdf79ba84b90eefeee1c4702efe99518755a459e576764bc55c",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_648523905ae1f65863": {
+    "signature": "46b9b2df6f2cf752103f73a6d5dfe8b3b9610c92eb47c373ee99612d4ebfdeb6",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_419a5e174596d2a4bc": {
+    "signature": "4f30819e29480925b8e1d6d7e57a4fb5b41838f6b8e179b154fb83190e6e2879",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_617957ecce2fc98152": {
+    "signature": "c44784c8b325f77439a09869b8f8a9de77d752d552ccb1c79cfb5d7f485f5a8f",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_e9ddad293a47544bcf": {
+    "signature": "b906225590207401375e13a59d21148d9d5955ae293fc9102f11a2e4bdbea289",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_35820a0555d3e6826f": {
+    "signature": "d6d089c13c286d37df7e2b16705fed830dac19cb5763777f2bee02162799dd94",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_9190d44233e7274588": {
+    "signature": "bd0d735c404803c25ea8f18f78e9336c7df4075f2ab96cbbecba4555b148dee6",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_f5e44764c05423961b": {
+    "signature": "25d9ec7079590bffdf95d9990605449967733c1f713f6bb4be49c509c70e6b85",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_2a9c58483b71a00dab": {
+    "signature": "efbe037d26098dd3f56d1aebab6d2df51e2254f247a41e2f5c5f62dd050766e9",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_5097e0e1af4e209660": {
+    "signature": "d66642ab84f28bc217353d6caf15c2753ace8d14535ca90540bc5ad2851fd4c3",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_6bb8f801a8b8e8c2f2": {
+    "signature": "766f347e285810ba43cf55f06648bc00f0617efe31e9be9c27206b8bc98b80d4",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_b14f5054692bfa3e90": {
+    "signature": "fd01b98618910fdc3e83b2088affdaa58a350db5eea54084eadd584132aa0e53",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_392047faad04360f4d": {
+    "signature": "a9d5e6cfee6bdf26817b0b9c7711325d110589415ede1ac282675a48039dc283",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_d916492c172d5d9ae5": {
+    "signature": "e958e297d856ad366839255cfa4ca0284bfb3c9ea45413e6b9c004fdf5ac28c9",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_65d4c06a5b4800be6a": {
+    "signature": "d386e5e0e49d04aa4da70581a5ea22d182782394f40c8379ed14a300d6aa467c",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_0fdf0981920305925c": {
+    "signature": "f04fa54626e43eed2d3444a927afea4e176194e9d6506ef4b95221f90d0b8f1d",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_0ed628aba05a38c9ff": {
+    "signature": "bafb062fd02b4131f47f7db7056a383f6573acaf091a76c0814530ae3d15879b",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "htc_93eb7c2440893496b0": {
+    "signature": "d0dcc3dc9687ead0d9de20f9745ed4e8ee2affc4cadb80d260f5bffd5a403d3a",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_a294a849e9a5f7fefd": {
+    "signature": "52d3743cdad77c55eadfecee42565fca79cb1dfe29e11c2bfc3ad28f52329a6d",
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "htc_c76a2b7f954a846663": {
+    "signature": "4934d1f5c10a77bd547ee2d76feb059ecd41aba01dffb3c257de2939cf7ec969",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_35b2e221aa1e478b04": {
+    "signature": "e5fb8bcbcb38e6ac38c3a617c6f876da0bbb4b7556ef1758d9f737930298f8b9",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_545e3a3e64c935de8a": {
+    "signature": "55338e5c8018040e13ecf97457331b2367c8b27be8f98f36537ca6b1184c44a9",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_bfaaef2163ddf728ca": {
+    "signature": "885c33ce9849263834ae30e05748b1bcf73b4fc7f64df5e9d21c8bc33f201bbc",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_e5f0719e2271996287": {
+    "signature": "73f3840806927ef241ca9cbfc312e2ab3d3dc7460585437aa07af2f9e5970b2c",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_2aba0e13c9d6470c40": {
+    "signature": "7ca7adabda9c7ba6306f40f597708f87a93e552e37eb20a573e24f5347c0f0e5",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_e38c861fa4b779d735": {
+    "signature": "a08b43b8c354024e2c7cc33eeccab9cbe76f1b99ca9cabefadcb53dca32202e9",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_43027c68c000957614": {
+    "signature": "3f4d7743ae99630429403a3036cd8698d469d995b0eb1016ee08f02c3c995656",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_e2015e2e0cc1c5e72c": {
+    "signature": "05964000be32c44e21853019b7c3ec85062cddeacdf9b61e3100d27c4d8d2a5d",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "steps": [
+      {
+        "title": "冷水下锅焯水",
+        "detail": "鸭块放入锅中，加入冷水没过鸭块，放料酒、葱和拍散的姜。",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "烧开撇沫",
+        "detail": "大火煮开，撇去表面的浮沫。",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "捞出冲净",
+        "detail": "捞出焯过的鸭块，冲去浮沫，沥干备用。",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "爆香料头",
+        "detail": "炒锅放油，下姜、蒜、草果、桂皮、八角、香叶和干辣椒炒香。",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "下锅煸炒",
+        "detail": "倒入沥干的鸭块，翻炒至表面水分收干。",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "加酱油上色",
+        "detail": "加酱油翻炒，让鸭块均匀上色。",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "倒入啤酒",
+        "detail": "倒入啤酒，煮开。",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "加盖焖煮",
+        "detail": "加盖调小火，焖至鸭肉熟透、软嫩，中途检查汤汁。",
+        "minutes": 45,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "收汁下配料",
+        "detail": "开盖收汁，加入青红椒段和蒜苗，炒至断生。",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "装盘上桌",
+        "detail": "盛到干净的盘里上桌。",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_e9b1f03369e37ab35e": {
+    "signature": "d0cd2a32c360416c784eceb445946aa9f505060805f97c45057a5d47ac89b2dc",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_fc120554b9fc57fbb6": {
+    "signature": "12780dc211712c8554ceade72dab54cc8d91a7a1147c32f3e26538e319c26b96",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_c5aa148342a3c9c0f7": {
+    "signature": "2c8ef482939cd796f86e4e497b364a06a010af253249275da6be9a4f58c0a0bf",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "steps": [
+      {
+        "title": "备菜与处理",
+        "detail": "酵母和糖溶入 100ml 温水，静置 5 分钟起泡\r",
+        "minutes": 5,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "面粉加盐，倒入酵母水与酸奶油\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "揉至光滑柔软，约 8-10 分钟\r",
+        "minutes": 10,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "抹油，盖湿布发酵 1 小时至两倍大\r",
+        "minutes": 60,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "分剂，擀成椭圆薄饼\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "平底锅不放油，烙至鼓起、带焦斑\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "翻面刷酥油，撒芝麻和香菜\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "装盘\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_1d96b8fc5bded0b8ba": {
+    "signature": "f21350538fdd60c554e77616dacf5727378ee7dbc0479dc6b7c9074728b4c4ce",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_f82a5ad59d69212fac": {
+    "signature": "d1438f08cf1a49c5d850f21fe7db78605c57df34b72d7af53b0c22b2c3c3c1d0",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "htc_dacc0e7e690a15f032": {
+    "signature": "2cebe54077bb2702208e24d7b15ccccff02f7acb2e37d0adf417ce2927149127",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "steps": [
+      {
+        "title": "用锅烹调",
+        "detail": "锅烧热，肉皮朝下炙至焦黄\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "刮洗干净，切成 2mm 薄片\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "冷水下锅，加姜、料酒、葱结煮 15 分钟\r",
+        "minutes": 15,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "蒜苗切段，青红椒切块\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "锅中少油，煸肉至卷曲吐油\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下豆瓣酱炒出红油\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下青红椒、蒜苗，加生抽、味精\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "装盘\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_0250e6ee464f70c844": {
+    "signature": "578034c235b7c7e2010216baf7c663621cb7c009d9ef1e3e96961da5dd4a5f74",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "steps": [
+      {
+        "title": "备菜与处理",
+        "detail": "土豆、茄子、尖椒洗净",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "土豆去皮，茄子切滚刀块，尖椒用手撕成略大的块",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "茄子块表面撒上干淀粉，抖匀，让每块都裹上一层薄粉",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "锅中倒油烧至七成热，下土豆块炸至表面金黄、筷子能扎透，捞出沥油",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "用同一锅油下茄子块，炸至表面微焦、块体变软，捞出沥油",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "空碗中放生抽 10ml、糖 10g、淀粉 8g、清水 80ml，搅匀成调味汁",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "倒出多余的油，锅底留少许，下葱段、蒜末、姜末爆香",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下尖椒块炒出香味，倒回炸好的土豆块和茄子块，翻炒均匀",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "淋入调味汁，大火快速翻炒，收至汤汁浓稠挂在食材上，出锅",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_09402d43ecdfcdaa54": {
+    "signature": "04a21b70aa62b35e32249a1f8733e85638a47af38fc741893a758b868cf54360",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_12a0f2535a3d3305c0": {
+    "signature": "01f549a8b0079a3034fdf0cc880babb46b2899c80927675fd72595b77058b7c0",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "kung_pao": {
+    "signature": "9d33bb2ee85c4f642f04722b5fe4f6300858168c38e522d5df0869afd6b35127",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_a5e465c958471c8208": {
+    "signature": "dfaad2be3c67a5ab3fa270e20377ffecd20b831a718941067ce921df305a7e8e",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_8ad51751e8b63ae205": {
+    "signature": "9da8c971eea4338abbf1159b71dd7340acf0a35439c5bc087d9920d8be2b554a",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "htc_2ed6cf0478f173fe47": {
+    "signature": "872fd9586923e2bf082f6a041f76c2a60d34847eecc9527ac187d9f78ca73c87",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "steps": [
+      {
+        "title": "切配食材",
+        "detail": "猪肉切条，姜切丝、葱拍破，捏出葱姜水\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "肉条加盐、十三香、胡椒粉、料酒、葱姜水腌 20 分钟\r",
+        "minutes": 20,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "面粉、红薯淀粉、鸡蛋调成稠糊\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "肉条裹糊\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "六成热油逐条下锅炸定型\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "复炸至金黄\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "捞出沥油\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "装盘\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_aa59c235ffc20cdabd": {
+    "signature": "7054aafd234ee0ee3967d599f63ffd2803149c73ae7519fbf8700413ddc2fbcf",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "steps": [
+      {
+        "title": "切配食材",
+        "detail": "牛肉逆纹切薄片，加盐、糖、酱油、淀粉腌 10 分钟\r",
+        "minutes": 10,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "蒜剁成泥，葱切段，姜切片\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "尖椒切段\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "大火热油滑炒牛肉，变色后盛出\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "蒜姜爆香\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下尖椒炒至断生\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "倒回牛肉，淋酱油翻匀出锅\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_e4f312a87ba6fab823": {
+    "signature": "a94e434816adcbe147c0ed1bfd5444f3b3e2d85850e5799209330801d2e66216",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_4b816847856fadc6a2": {
+    "signature": "abb8d89072cb9f67165d4d477ac5c1d8fa5f0361a86664553a88c128db9f24c7",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_4378c05c5f7be12d26": {
+    "signature": "2e8605dfc0fcbe3ab0640a2f570990c34788b8ef279d9bb09ea355d058137951",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_2616a5a03457ab9faa": {
+    "signature": "46f828f775af3d01200816abd004b2494abb75dfef8a760a9e377064cd715a51",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "steps": [
+      {
+        "title": "切配食材",
+        "detail": "鸡爪剪去指甲，洗净\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "冷水下锅，加葱姜料酒\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "煮开撇去浮沫，再煮 10 分钟\r",
+        "minutes": 10,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "鸡爪捞出过冰水，沥干。沿骨头划开，将主骨和趾骨取净。",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "蒜末、小米辣、洋葱丝放入碗中\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "用生抽、蚝油、陈醋、糖、盐、花椒油调成料汁\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "抓拌均匀，冷藏入味后撒香菜\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_571da379bc04a55033": {
+    "signature": "4f7258227be0c3e6f07083a1e84965f57e565b7bb1393421e94cb093bef8e493",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "steps": [
+      {
+        "title": "切配食材",
+        "detail": "胡萝卜切滚刀块\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "洋葱切月牙片，土豆切大块，肉切块，蒜切碎\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "炒香洋葱与蒜\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下肉块炒至变色\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下土豆、胡萝卜，加水没过\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "大火烧开后转小火煮 20 分钟\r",
+        "minutes": 20,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "关火化开咖喱块，再小火煮 5 分钟\r",
+        "minutes": 5,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "浇在米饭上\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_e511d3a4430aac99cd": {
+    "signature": "b1cf24e4b9135d9eaa2afac65ea8bd02cbf4634680cc9a688e4ae357366ad32d",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "htc_5ab770d281369817bc": {
+    "signature": "f12b77b764c0375ff6fdf243f3baebddf36afdc26e3e268779a53e355782d4d8",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "htc_4217ebd7f1e5c45355": {
+    "signature": "16d47db1b69ce8b8d2d79a36264b4417150f7ac359c92610b43ec74c63448207",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_f64edf0ff4660fb1b1": {
+    "signature": "b77bac02bbaf4fd09f87d819c261804ffe1477b10665904e6e6b76eee7da2c81",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "steps": [
+      {
+        "title": "隔水蒸制",
+        "detail": "水开后上蒸篦，挂面铺开淋 5ml 油，蒸 15 分钟\r",
+        "minutes": 15,
+        "needs": [
+          "cook",
+          "burner",
+          "steamer"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "五花肉切片，蒜薹切段，备好葱姜\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "炒五花肉至出油\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下葱姜、蒜薹，加生抽老抽蚝油盐鸡精十三香\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "加 200ml 水煮成卤\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "把蒸好的面放入卤中拌匀\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "隔水蒸制",
+        "detail": "回锅再蒸 10 分钟\r",
+        "minutes": 10,
+        "needs": [
+          "cook",
+          "burner",
+          "steamer"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "装盘\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_401011c583625d48d8": {
+    "signature": "7dcf2972b93fc08265599eeaff95d3648bfef78cb42aae550d6884ff5961c47c",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_11b4b5d7abe0bafa8b": {
+    "signature": "2b9bf0c67f3015dd094a360c24ec0b0f5a22f4544dc9adb133ffe64afef5f93d",
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "htc_c57bcc7e9419062d04": {
+    "signature": "ff1f0bc44801e9096ad01bd2655c1de47473585eb3a9296b2b48adc41816eff2",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_414dff648871bbabea": {
+    "signature": "6e599faccc94fab7ee831dcc67f70f3757542e43e69f97e7d5265decb9939720",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_822fa695f8afb97bae": {
+    "signature": "4355708692a63c8d38e6e6cc96b95d495ed868d897249b27c70a0f38d999acd9",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_581d80efc12c2ca814": {
+    "signature": "9ad5d98ef8f0ab0517b36dcf2077e97fb04ce126bd983d49e97cc93333a6d02c",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "steps": [
+      {
+        "title": "切配食材",
+        "detail": "蒜拍碎，葱切碎，葱白与葱叶分开\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "鸡蛋打散，留出一点蛋清备用\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "豆芽入沸水焯 60 秒，捞出过凉水沥干\r",
+        "minutes": 1,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "黄瓜切细丝；面筋切条后挤干水分\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "瘦肉切条，加淀粉、蛋清、胡椒抓匀\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "锅中热油炒蛋，凝固后盛出\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "蒜末、葱白爆香，下肉丝炒至变色\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下河粉淋生抽老抽，大火翻匀，再加豆芽、黄瓜丝、面筋和炒蛋\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "撒葱叶和河粉专用调料，翻匀出锅\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_4feef09f05b2b452eb": {
+    "signature": "93775fb0d16275c9efd9abd4b42121e87225570ae4db8d765ca8537b2ee71187",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "steps": [
+      {
+        "title": "切配食材",
+        "detail": "洋葱剥皮，切去顶部 5mm，保留根盘\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "十字切至距根部 1cm，共 16 刀，再补 8 刀\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "轻轻掰开成花形\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "面粉、淀粉、辣椒粉、黑胡椒、盐加冰水调成糊\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "油烧至六成热\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "裹糊后下锅炸至金黄\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "捞出沥油\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "装盘\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_5112cfeefccc6edf63": {
+    "signature": "beda6526236d8a5c5479b1e42286111baada08d7e81790f03026e4118ce0d3fe",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_103a45a254561fc0d0": {
+    "signature": "78e1b35fed4128636d4f8c667d8a65b0760397e1ec6a9289a3398973cf7a7b95",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_515e68668fde39090e": {
+    "signature": "90f7d8c48e84e9079c28e61e07481f89828f4ff945ca19dda82d2f3fc27d949f",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_6401f4adb586cfaab3": {
+    "signature": "035c540fdeb0fda7e42e60147176d56ffd6d7506d2fe02b6cfffa15bd95fd141",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "steps": [
+      {
+        "title": "备菜与处理",
+        "detail": "冷藏解冻牛排，煎前用厨房纸吸干表面水分。",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "两面抹盐、黑胡椒和橄榄油\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "口蘑、小土豆、小番茄对半切，蒜压扁\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "铸铁锅烧至冒烟，下牛排煎 2 分钟\r",
+        "minutes": 2,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "翻面再煎 2 分钟，加黄油、蒜、百里香，舀油淋面\r；根据厚度适当延长时间，并确认达到所需熟度。",
+        "minutes": 2,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "取出静置 5 分钟\r",
+        "minutes": 5,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "用锅内余油煎蔬菜\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "切片，配菜装盘\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_40e20d1b357540396d": {
+    "signature": "e7454ff3d0eff00b6d7e2fccb666193fbf2ac7ca7821248b04cdd6f1beff88cc",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "htc_38f5fbfaae4052a847": {
+    "signature": "d8bc06ddf4a2b9396b3924a3efadc7fb208e56762eb03a8cba4b371d55192edb",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "steps": [
+      {
+        "title": "切配食材",
+        "detail": "大葱切段拍松，姜切片\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "玉米切块，胡萝卜切滚刀块，排骨切块\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "排骨冷水下锅焯水，撇沫后冲净\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "排骨加姜葱和开水，滴几滴醋\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "大火烧开转小火炖 40 分钟\r",
+        "minutes": 40,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下玉米、胡萝卜再炖 20 分钟\r",
+        "minutes": 20,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "加盐、黑胡椒，撒香葱\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_6e1381b6647edbeea6": {
+    "signature": "44ee9af61c629ec5d1fc6b8feabe8ec5c5bedb4b6f01cac96b663b7b532d8aa4",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_a1461f5020660d0197": {
+    "signature": "c2c1bdcea2c41d1616899d2ece84332f666184899f3d5f8a19fb236669b40592",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_d051be3bc11e466c62": {
+    "signature": "6f50ca90e369a0e8a1d9eacf2cd82e7b370d0ac7bdcb69389b545194726a65ec",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_788feaed2146ba642a": {
+    "signature": "5b1fc0bacf23a9eaf35d4e1aa7757b4a53d20a4ffb2e7535cad4ee0e53645cad",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_b435c11c8067498b25": {
+    "signature": "6a3b22157025ace129d86491345d383ac26d640bbe605c2d70f8868160374afc",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "htc_dba23a8f0c47ddb194": {
+    "signature": "a57e8aad35b23e82716344cb11f585cc858be48eb8df40b544ff8bd4b1d713f3",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_949bd05cd61f985d6e": {
+    "signature": "215e4e2075220b7f0c17f2de0f834fbd8a708c9d7046a35b1589eed4c39519b9",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_00350cbfad203a1d19": {
+    "signature": "a8e66be13864091c4396eb767128a24e9fb1b5a6cf7507beea0cc6a1e10aea8c",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_9990afe9babe2653b1": {
+    "signature": "8a0382738861164debd18c90a9e094ef22771ad273a54f96501e4874b03e16e7",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_68c7a9333f5e4d5839": {
+    "signature": "003a999ece1090870ae282925eb503734b482e995cfd438fda131ad7093f9595",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_44c3bb871ebac63be1": {
+    "signature": "509f7aa309e6498ce3430f8dbe1c2c89425055ecec863de08afb2bcece32b15d",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_c75ae014f76e19cdf4": {
+    "signature": "8774d116a96732b0adb870a2beb7f0338374c4f1c0cf5d745a507dd8b273c137",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_7047e23423f0ad9be6": {
+    "signature": "cb2f3a51ac570136761e402c0bbf2e2bde475047fa8e2911adcb1779baa489f6",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_48dd3251882e152201": {
+    "signature": "f09b53695fa803f820220e7ce0c8a6b8ac4ea10fa0a046b4e6c9583e1e6dba3e",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_54b72d4f7cf820fb76": {
+    "signature": "905943ade5ac685c6a856982c5e4c1c74e618b7f6f6257036bf03f98e34e27cf",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_4a879c3b12a8a4efaf": {
+    "signature": "2dc776a2644588a103c35ab88b1ee91716085a6d5ac57cf80794ad6e229c4547",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_92f286f58f84ff0a18": {
+    "signature": "1bfa08d741da431473b32b06a22005d5afed04ea7bf51c156c199950512b4c9d",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "htc_06a218a8627c179731": {
+    "signature": "530b2c8af39878bea26bfc96b64eb5f82329b2a389e08fee0bf90b7e8f976e94",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "steps": [
+      {
+        "title": "切配食材",
+        "detail": "五花肉切薄片，芹菜切段，蒜粒、葱片、姜丝备好\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "花椒与干红椒下锅爆香\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下五花肉煸至出油\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "加葱姜蒜、生抽、五香粉\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下芹菜，加水煮成卤\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "隔水蒸制",
+        "detail": "面条上蒸篦蒸 10 分钟\r",
+        "minutes": 10,
+        "needs": [
+          "cook",
+          "burner",
+          "steamer"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "面放入卤中拌匀\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "隔水蒸制",
+        "detail": "回锅再蒸 10 分钟\r",
+        "minutes": 10,
+        "needs": [
+          "cook",
+          "burner",
+          "steamer"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_9aafc1145d54a0f4c9": {
+    "signature": "d9a84fc4fa4321ccb0db7350576e602c2c9b305e7e020d436c60a45b77b38eb3",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_61c1012b42f158b1e1": {
+    "signature": "5b33da9562e3a262c0c026751dad8b6112c67be6aa4c82b1793a148f7c242d94",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_9c598d5ae0973cc37c": {
+    "signature": "4a08dbb8fedea333a0499a559480e163c11478925f767868f372fcf586e21f5b",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_414f79bd9c044d7a0e": {
+    "signature": "7c8d4232db610d00e63e0ecd7d1d0f1b4083d724d25286b210cf9e5e755310e5",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_d50d59c1ca77bcd16b": {
+    "signature": "32985cd79531a3497ed2aa862927c3987bf7eaed1d9936102cac191b476d39b3",
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "htc_280e1f88f772ec3cb9": {
+    "signature": "eed186d8ec688ef4c5daeff7d50b606354a4a4e678125492292ec9ae3b48585c",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_c638d9f85df8f09cf2": {
+    "signature": "49438f6912123c5bd7858477e00de7dc6816ca42cd4373547b8e9c96d9ee3086",
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "htc_34fadc2fa767931ca3": {
+    "signature": "7d2c457317b31ba1dedbf9eb8f509229ad38bf375a3c976059c4f3e2af4255ef",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_249efab791e10293ab": {
+    "signature": "d85dff57038698355c1c48d5a15c309a8de35158fee57a3a68e62d799adb6582",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_814045db735286f009": {
+    "signature": "8171ec5a282e722f9bbc40a2068e5f957d89ded502fdc308e8d37eb4a4f493cc",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "steps": [
+      {
+        "title": "用锅烹调",
+        "detail": "排骨焯水后冲净\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "陈皮等药材冲洗干净\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "排骨与药材放入煲汤盅\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "加水没过所有食材\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "大火烧开后转小火煲 1.5 小时\r",
+        "minutes": 90,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "加盐调味\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "盛出\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_9835d25396e1585613": {
+    "signature": "5d517781622365f745e1bf3598950f5e24754d001e8e4aed9781cd0c03445430",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "steps": [
+      {
+        "title": "备菜与处理",
+        "detail": "面粉加盐水和面，醒 30 分钟\r",
+        "minutes": 30,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "擀开压纹，抻成宽面\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "葱切葱花，蒜切末\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "水开煮面，捞入碗中\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "青菜与豆芽焯水，铺在面下\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "面上放葱花、蒜末、干辣椒面、盐\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "油烧至冒烟，泼在调料上\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "淋生抽、香醋拌匀\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_e1297263237b454ae7": {
+    "signature": "84dc5463b7964b8faa1b7a10ae1cafedc4524d65be9df8d30fe64ab2002c67a0",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "steps": [
+      {
+        "title": "备菜与处理",
+        "detail": "肉丝加生抽、淀粉腌 10 分钟\r",
+        "minutes": 10,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "切配食材",
+        "detail": "青椒切滚刀块，蒜切片，香干切丝\r",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "board"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "淀粉加水调成水淀粉\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "滑炒肉丝，变色后盛出\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "蒜片爆香，煸炒香干\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下青椒炒至断生\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "倒回肉丝，加盐、鸡精勾芡出锅\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_36958538b5b1ee45db": {
+    "signature": "17a6bb8daf5471039382ed653f64f197aa142c701f49ed3beb267769444bc1d1",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_1282bbd3a9c9b164d1": {
+    "signature": "353b6d6f300e022d5f170a65a82a8731f25d9ebca0321574df7f238a1b4bd007",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "steps": [
+      {
+        "title": "备菜与处理",
+        "detail": "分离蛋清蛋黄，蛋清碗须无油无水\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "蛋黄加赤藓糖醇、魔芋粉、可可粉拌成糊\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "蛋清加塔塔粉打至硬性发泡\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "蛋白霜分三次翻拌进蛋黄糊\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "倒入模具，震出大气泡\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "烤箱烹调",
+        "detail": "160℃ 烤约 35 分钟\r",
+        "minutes": 35,
+        "needs": [
+          "cook",
+          "oven"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "倒扣放凉后脱模\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      }
+    ]
+  },
+  "htc_4211c36ff61d4f895f": {
+    "signature": "7776bcf3559457dda9fe325d90666aca1c01fd30ea27abe615bd7cf4f9a3f91e",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_40b2e9e9786833ec95": {
+    "signature": "e45ff3ec656fbc6830ac7b6adeed1d20634c0486ed1cc458f75ae9e07e6ea5de",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_a1b5c702a812985866": {
+    "signature": "8e09589508a925424c9198376ee255970006cdb1db8e6d3c35aee5aea09d98e0",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_343910aaf7673e11a7": {
+    "signature": "c1cea2f6bdff28092b7893869cd5b578f0a97ebe86fef02fe9a705f0d884fc32",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "steps": [
+      {
+        "title": "备菜与处理",
+        "detail": "沥干的鹰嘴豆加洋葱碎、姜蒜、青椒，打成带颗粒的粗泥\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "加姜黄粉、红椒粉、香菜、孜然粉和盐拌匀\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "手沾水，把豆泥捏成小圆饼\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "锅中油烧至六成热\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "下饼炸至两面金黄\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "捞出沥油\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "用锅烹调",
+        "detail": "另起锅炒番茄碎至出汁\r",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "把番茄汁浇在饼上\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "撒香菜装盘\r",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_292d0a9d95d851f899": {
+    "signature": "5422386bac1638b30ba4b2f1b1595f1d937f64630a6dfee1e3cee740f0e28071",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_f20a63e1bd7e9c7162": {
+    "signature": "6b1ea9a21999f6e5c9c0c41e3d57fe0da0dce0bfd768d34a2beb752d09e60a40",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  }
+}

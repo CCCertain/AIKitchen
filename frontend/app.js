@@ -13,6 +13,8 @@ const workspaceHeaders = { 'X-Kitchen-Workspace': workspace };
 const clockFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 const currency = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY', maximumFractionDigits: 2 });
 let catalog = [];
+let libraryCatalog = [];
+let updatedRecipeIds = new Set();
 let catalogById = new Map();
 let selected = new Set();
 let state = { current: null, history: [], favorites: [], lessLiked: [], recentMenus: [], calendar: {}, profile: {}, guides: {}, posts: [] };
@@ -205,6 +207,7 @@ function updateLibrarySelection() {
 
 function toggleDish(dish, control) {
   if (selected.has(dish.id)) selected.delete(dish.id);
+  else if (!updatedRecipeIds.has(dish.id)) return notify('这道菜尚未更新，请选择已更新的菜谱安排本餐。');
   else if (selected.size < 8) selected.add(dish.id);
   else return notify('一桌最多先安排 8 道菜。');
   const picked = selected.has(dish.id);
@@ -248,7 +251,7 @@ get('wheel-dish').addEventListener('click', () => {
 
 function renderLibrary({ motion = false, previousLimit = 0 } = {}) {
   const term = get('search').value.trim().toLowerCase();
-  const filtered = catalog.filter((dish) => {
+  const filtered = libraryCatalog.filter((dish) => {
     const category = recipeFilter === '全部' ||
       (recipeFilter === '收藏' ? state.favorites.includes(dish.id) : dish.kind === recipeFilter);
     return category && [dish.name, dish.originalName, dish.kind, dish.origin,
@@ -382,7 +385,7 @@ async function generate(event) {
   try {
     const proposal = compute('propose', { brief, autoCount: brief.autoCount, now: Date.now() });
     const current = { brief, ids: proposal.ids, facts: {}, durations: {}, phase: 'review', tableGuide: true, graphVersion: 2,
-      source: proposal.modelRequest ? '本机菜谱推荐' : '自选菜单', events: [] };
+      source: proposal.automatic ? '本机菜谱推荐' : '自选菜单', events: [] };
     let resolved = computeFor('plan', current);
     if (proposal.modelRequest) {
       try {
@@ -420,6 +423,8 @@ async function generate(event) {
       } catch (_) {
         if (modelAvailable) notify('联网推荐暂不可用，已采用本机搭配。');
       }
+    }
+    if (proposal.automatic) {
       if (resolved.feasibleSwap) {
         const alternative = { ...current, ids: resolved.feasibleSwap };
         const checked = computeFor('plan', alternative);
@@ -432,9 +437,10 @@ async function generate(event) {
       }
     }
     state.current = current;
-    if (proposal.modelRequest) state.recentMenus = [current.ids, ...state.recentMenus.slice(0, 1)];
+    if (proposal.automatic) state.recentMenus = [current.ids, ...state.recentMenus.slice(0, 1)];
     plan = resolved;
     renderCurrent();
+    if (!plan.priced) notify('部分菜品暂缺价格，当前仅核算有价格的食材，请核对整桌预算。');
     persist();
     get('plan-result').scrollIntoView({
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
@@ -1604,6 +1610,11 @@ async function init() {
     return response.text();
   }));
   catalog = compute('init', { recipes, translation, covers });
+  const coverRecords = JSON.parse(covers);
+  updatedRecipeIds = new Set(Object.keys(coverRecords)
+    .filter((id) => coverRecords[id]?.team_updated === true));
+  libraryCatalog = [...catalog].sort((a, b) =>
+    Number(updatedRecipeIds.has(b.id)) - Number(updatedRecipeIds.has(a.id)));
   catalogById = new Map(catalog.map((dish) => [dish.id, dish]));
   wheelDishes = ['noodle', 'fish', 'egg', 'cucumber'].map((id) => {
     const dish = catalogById.get(id);
@@ -1959,7 +1970,7 @@ function renderJournal() {
           }),
           post.photo ? button('下载照片', async () => {
             try {
-              const link = el('a', { href: await photoUrl(post.id), download: '知味厨房照片.jpg' });
+              const link = el('a', { href: await photoUrl(post.id), download: 'Wechef微厨照片.jpg' });
               link.click();
             } catch (error) { notify(error.message); }
           }) : null,

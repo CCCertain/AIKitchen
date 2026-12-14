@@ -19,16 +19,23 @@ FRONTEND = PROJECT / 'frontend'
 WEB_RUNTIME = PROJECT / 'web'
 sys.path.insert(0, str(PROJECT))
 from backend.demo_server import Handler, MenuServer, ServiceError
+from backend.recipe_art import art_path, check_updated_menu, merged_asset, refresh_index
 from backend.recipe_search import recommend_from_catalog
 from database.workspace import prepare_database, read_workspace, write_workspace
 
 ASSETS = PROJECT / 'mobile' / 'assets'
+RECIPE_ART = WEB_RUNTIME / 'recipe_art'
+ART_MANIFEST = RECIPE_ART / 'manifest.json'
 RECIPE_INDEX = WEB_RUNTIME / 'build' / 'recommendation-catalog.json'
 UUID = re.compile(r'[a-f0-9-]{36}')
 STATIC = {
     '/': FRONTEND / 'index.html',
     '/style.css': FRONTEND / 'style.css',
     '/app.js': FRONTEND / 'app.js',
+    '/three.min.js': FRONTEND / 'three.min.js',
+    '/sunlit-bg.jpg': FRONTEND / 'sunlit-bg.jpg',
+    '/sunlit-cover.jpg': FRONTEND / 'sunlit-cover.jpg',
+    '/wechef-logo.png': FRONTEND / 'wechef-logo.png',
     '/kitchen-scene.js': FRONTEND / 'kitchen_scene.js',
     '/planner.js': WEB_RUNTIME / 'build' / 'planner.js',
 }
@@ -63,13 +70,18 @@ class DesktopHandler(Handler):
             return
         file = STATIC.get(path)
         if path.startswith('/assets/'):
-            candidate = (ASSETS / path.removeprefix('/assets/')).resolve()
+            asset = path.removeprefix('/assets/')
+            candidate = (ASSETS / asset).resolve()
             if candidate.is_relative_to(ASSETS) and candidate.suffix in {'.jpg', '.png', '.json'}:
-                file = candidate
+                file = art_path(RECIPE_ART, asset) or candidate
         if file is None or not file.is_file():
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        content = file.read_bytes()
+        content = merged_asset(file, ART_MANIFEST) if path in {
+            '/assets/recipe_library.json', '/assets/recipe_covers.json',
+        } else None
+        if content is None:
+            content = file.read_bytes()
         mime = mimetypes.guess_type(file.name)[0] or 'application/octet-stream'
         self.send_response(HTTPStatus.OK)
         self.send_header('Content-Type', mime + ('; charset=utf-8' if mime.startswith('text/') else ''))
@@ -130,6 +142,7 @@ class DesktopHandler(Handler):
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict):
                 raise ValueError
+            check_updated_menu(payload, ART_MANIFEST)
             self.send_json(200, recommend_from_catalog(payload, RECIPE_INDEX))
         except ServiceError as error:
             self.send_json(error.status, {'error': str(error)})
@@ -148,6 +161,9 @@ def compile_planner():
     dependencies = [*FRONTEND.glob('*.dart'), *(PROJECT / 'mobile' / 'lib').glob('*.dart')]
     index_dependencies = [*dependencies, ASSETS / 'recipe_library.json', ASSETS / 'recipe_localizations.json']
     build_planner = not _up_to_date(output, dependencies)
+    index_dependencies.append(Path(__file__).with_name('recipe_art.py'))
+    if ART_MANIFEST.is_file():
+        index_dependencies.append(ART_MANIFEST)
     build_index = not _up_to_date(RECIPE_INDEX, index_dependencies)
     if not build_planner and not build_index:
         return
@@ -169,6 +185,7 @@ def compile_planner():
             generated = Path(temporary) / RECIPE_INDEX.name
             subprocess.run([dart, 'run', str(FRONTEND / 'export_recipe_catalog.dart'), str(generated)],
                            check=True, cwd=PROJECT)
+            refresh_index(generated, ASSETS / 'recipe_library.json', ART_MANIFEST)
             generated.replace(RECIPE_INDEX)
 
 

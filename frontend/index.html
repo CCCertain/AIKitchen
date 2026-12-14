@@ -3,20 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f5f0">
-  <title>知味厨房</title>
+  <meta name="theme-color" content="#f5ede2">
+  <title>Wechef 微厨</title>
+  <link rel="icon" type="image/png" href="/wechef-logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
   <script defer src="/planner.js"></script>
+  <script defer src="/three.min.js"></script>
   <script defer src="/kitchen-scene.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
   <header class="top">
     <div class="top-inner">
-      <a class="brand" href="/" aria-label="知味厨房首页"><span class="brand-mark" aria-hidden="true">知</span>知味厨房</a>
+      <a class="brand" href="/" aria-label="Wechef 微厨首页"><img class="brand-logo" src="/wechef-logo.png" width="34" height="34" alt=""><span class="brand-text"><span class="brand-en">Wechef</span> <span class="brand-cn">微厨</span></span></a>
       <nav aria-label="主导航">
         <button aria-current="page" data-page="home"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-6h5v6"/></svg></span>首页</button>
         <button data-page="planner"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg></span>做饭计划</button>
@@ -33,10 +35,18 @@
   <main>
     <section id="home-page" aria-labelledby="home-title">
       <section class="home-cover" aria-labelledby="home-title">
-        <img class="cover-photo" src="/assets/supper-table.jpg" width="1440" height="960" alt="木桌上的清蒸鱼、番茄炒蛋、香菇烧鸡、青菜和米饭" fetchpriority="high">
+        <img class="cover-photo" src="/sunlit-cover.jpg" width="1440" height="960" alt="阳光照进温馨家庭厨房，灶台炊烟与原木岛台" fetchpriority="high">
+        <div class="cover-sunbeams" aria-hidden="true">
+          <div class="cover-flare"></div>
+          <div class="cover-beam"></div>
+        </div>
         <div class="cover-copy">
-          <h1 id="home-title">今天，<br>做什么菜？</h1>
-          <p>从场合、预算与口味出发，统筹一桌菜的备菜、火候与开饭时间。</p>
+          <div class="cover-brand-lockup">
+            <img class="cover-logo" src="/wechef-logo.png" width="60" height="60" alt="Wechef 微厨 Logo">
+            <h1 id="home-title"><span class="brand-en">Wechef</span> <span class="brand-cn">微厨</span></h1>
+          </div>
+          <div class="cover-gold-rule" aria-hidden="true"></div>
+          <p class="cover-poem">四方食事，不过一碗人间烟火；家人闲坐，灯火可亲。<br>AI 读懂家常味，只等暮色四合，热饭准时上桌。</p>
           <div class="cover-actions">
             <form id="home-search" class="home-search" role="search">
               <span class="search-mark" aria-hidden="true"></span>
@@ -44,6 +54,12 @@
               <button class="text-action" type="submit">搜索</button>
             </form>
             <button type="button" class="primary" data-page="planner">开始安排这顿饭</button>
+          </div>
+          <div class="cover-medallions" aria-hidden="true">
+            <span class="cover-dish-ring"><img src="/assets/recipe-fish.jpg" alt=""></span>
+            <span class="cover-dish-ring"><img src="/assets/recipe-egg.jpg" alt=""></span>
+            <span class="cover-dish-ring"><img src="/assets/recipe_covers/ribs.jpg" alt=""></span>
+            <span class="cover-tagline">AI 菜单建议 · 端侧资源排程 · 实景 3D 厨房</span>
           </div>
         </div>
       </section>

@@ -13,6 +13,21 @@ import 'cooking_tasks.dart';
 
 final _byId = <String, Dish>{};
 final _covers = <String, dynamic>{};
+final _updatedRecipeIds = <String>{};
+
+void _requireUpdatedRecipes(Iterable<String> ids) {
+  final unavailable = ids
+      .where((id) => !_updatedRecipeIds.contains(id))
+      .map((id) => _byId[id]?.name ?? id);
+  if (unavailable.isNotEmpty) {
+    throw MealProblem('「${unavailable.join('、')}」尚未更新，请从已更新菜谱中选菜。');
+  }
+}
+
+List<Dish> _updatedCandidates(MealBrief brief) => brief
+    .candidates()
+    .where((dish) => _updatedRecipeIds.contains(dish.id))
+    .toList();
 
 void main() {
   globalContext['kitchenPlanner'] = ((JSString method, JSString input) {
@@ -71,9 +86,19 @@ Object _call(String method, Map<String, dynamic> input) {
       ),
     );
     _byId.addEntries(dishes.map((dish) => MapEntry(dish.id, dish)));
-    _covers.addAll(
-      jsonDecode(input['covers'] as String) as Map<String, dynamic>,
-    );
+    _covers
+      ..clear()
+      ..addAll(jsonDecode(input['covers'] as String) as Map<String, dynamic>);
+    _updatedRecipeIds
+      ..clear()
+      ..addAll(
+        _covers.entries
+            .where(
+              (entry) =>
+                  entry.value is Map && entry.value['team_updated'] == true,
+            )
+            .map((entry) => entry.key),
+      );
     return dishes.map(_summary).toList();
   }
   final brief = _brief(input['brief'] as Map);
@@ -191,15 +216,19 @@ Map<String, Object?> _propose(MealBrief brief, bool autoCount) {
   if (brief.request.trim().isEmpty && brief.locked.isEmpty) {
     throw const MealProblem('请描述这顿饭，或从菜谱库选菜。');
   }
-  final candidates = brief.candidates(requirePrices: true);
+  _requireUpdatedRecipes(brief.locked);
+  final candidates = _updatedCandidates(brief);
   final manual = brief.locked.length == brief.count;
   final selected = manual
       ? brief.locked.map((id) => _byId[id]!).toList()
       : chooseMenu(brief, candidates);
   _validate(brief, selected);
+  final pricedCandidates = candidates.where((dish) => dish.hasPrice).toList();
+  final canVerifyOnline = !manual && selected.every((dish) => dish.hasPrice);
   return {
     'ids': selected.map((dish) => dish.id).toList(),
-    'modelRequest': manual
+    'automatic': !manual,
+    'modelRequest': !canVerifyOnline
         ? null
         : {
             'meal': {
@@ -211,10 +240,10 @@ Map<String, Object?> _propose(MealBrief brief, bool autoCount) {
                   .difference(DateTime.now())
                   .inMinutes,
             },
-            'eligible_ids': candidates.map((dish) => dish.id).toList(),
+            'eligible_ids': pricedCandidates.map((dish) => dish.id).toList(),
             'ranked_ids': shortlistRecipes(
               brief,
-              candidates,
+              pricedCandidates,
               24,
             ).map((dish) => dish.id).toList(),
           },
@@ -249,11 +278,12 @@ void _validate(MealBrief brief, List<Dish> menu) {
 }
 
 List<String> _balance(MealBrief brief, List<Dish> menu, int now) {
+  _requireUpdatedRecipes(menu.map((dish) => dish.id));
   _validate(brief, menu);
   final balanced = improveMenuBalance(
     brief,
     menu,
-    brief.candidates(requirePrices: true),
+    _updatedCandidates(brief).where((dish) => dish.hasPrice).toList(),
     availableMinutes: brief.serveAt
         .difference(DateTime.fromMillisecondsSinceEpoch(now))
         .inMinutes,
@@ -332,6 +362,7 @@ Map<String, Object?> _plan(
   bool shared,
   Map? graph,
 ) {
+  if (suggest) _requireUpdatedRecipes(menu.map((dish) => dish.id));
   _validate(brief, menu);
   final cooking = tableGuide
       ? graph == null
@@ -366,11 +397,7 @@ Map<String, Object?> _plan(
           (
             brief: brief,
             menu: menu,
-            candidates: shortlistRecipes(
-              brief,
-              brief.candidates(requirePrices: true),
-              24,
-            ),
+            candidates: shortlistRecipes(brief, _updatedCandidates(brief), 24),
             availableFrom: DateTime.fromMillisecondsSinceEpoch(now),
             prepared: prepared,
             baseline: plan,
