@@ -141,7 +141,7 @@ List<RecipeCookingStep> recipeCookingSteps(
   int? sourcePeople,
 ) {
   final expanded = _expandedSteps[dish.id];
-  if (expanded != null) {
+  if (expanded != null && !isPublishedRecipe(dish.id)) {
     return [
       for (final step in expanded)
         RecipeCookingStep(
@@ -168,7 +168,9 @@ List<RecipeCookingStep> recipeCookingSteps(
         people,
         sourcePeople,
         international: profile.originalName != null,
-        title: profile.illustrated ? step.title : null,
+        title: profile.illustrated || isPublishedRecipe(dish.id)
+            ? step.title
+            : null,
         needs: step.needs,
         image: step.image,
         translation: profile.translatedSteps.elementAtOrNull(index),

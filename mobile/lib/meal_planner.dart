@@ -463,6 +463,12 @@ const _stew = [_prep, (title: '焖煮、装盘', minutes: 16, needs: _wok), _was
 
 List<Dish> _dishes = _legacyDishes;
 List<Dish> get dishes => _dishes;
+Map<String, Dish> _recipesById = {
+  for (final dish in _legacyDishes) dish.id: dish,
+};
+Set<String> _publishedRecipeIds = const {};
+Dish? recipeById(String id) => _recipesById[id];
+bool isPublishedRecipe(String id) => _publishedRecipeIds.contains(id);
 Map<String, Set<String>>? _cachedPreferenceFeatures;
 Map<String, Set<String>> get _catalogPreferenceFeatures =>
     _cachedPreferenceFeatures ??= {
@@ -482,7 +488,7 @@ Map<String, Set<String>> get _catalogPreferenceFeatures =>
         },
     };
 
-void installRecipeData(List<Dish> loaded) {
+void installRecipeData(List<Dish> loaded, {List<Dish>? published}) {
   final byId = {for (final dish in _legacyDishes) dish.id: dish};
   for (final dish in loaded) {
     if (byId.containsKey(dish.id)) {
@@ -490,7 +496,13 @@ void installRecipeData(List<Dish> loaded) {
     }
     byId[dish.id] = dish;
   }
-  _dishes = List.unmodifiable(byId.values);
+  _publishedRecipeIds = published?.map((dish) => dish.id).toSet() ?? const {};
+  _recipesById = {
+    ...byId,
+    if (published != null)
+      for (final dish in published) dish.id: dish,
+  };
+  _dishes = List.unmodifiable(published ?? byId.values);
   _cachedPreferenceFeatures = null;
 }
 
@@ -921,7 +933,7 @@ List<CookedDish> cookingHistoryFor(
   Iterable<Map<String, dynamic>> completedMeals,
 ) {
   if (!needsMealIdeas(request)) return const [];
-  final known = {for (final dish in dishes) dish.id: dish};
+  final known = _recipesById;
   final counts = <String, int>{};
   for (final meal in completedMeals.take(10)) {
     final ids = meal['dish_ids'];
@@ -975,7 +987,7 @@ Set<String> _inferTastes(Dish dish) {
 }
 
 Map<String, int> cookingTasteClues(Iterable<Map<String, dynamic>> completed) {
-  final byId = {for (final dish in dishes) dish.id: dish};
+  final byId = _recipesById;
   final counts = <String, int>{};
   for (final meal in completed.take(10)) {
     if (meal['dish_ids'] is! List) continue;

@@ -434,7 +434,7 @@ class _RecipeCookingPageState extends State<RecipeCookingPage> {
           if (step.image case final int frame) ...[
             RecipeImage(widget.dish.id, frame),
             Text('制作示意图', style: theme.textTheme.labelSmall),
-          ] else
+          ] else if (!isPublishedRecipe(widget.dish.id))
             RecipeStepVisual(action: step.action),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,

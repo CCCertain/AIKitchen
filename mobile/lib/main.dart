@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show rootBundle, PlatformException;
 import 'recipe_cover.dart'
     show installRecipeCovers, recipeCoverAsset, RecipeThumbnail;
 import 'recipe_data.dart';
+import 'wechef_brand.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -28,12 +29,13 @@ import 'menu_adjustments.dart';
 import 'serving_plan.dart';
 import 'taste_insights.dart';
 
-const appDisplayName = '知味厨房';
-const _paper = Color(0xFFF7F5F0);
-const _ink = Color(0xFF1E1916);
-const _red = Color(0xFFCC3C16);
-const _leaf = Color(0xFF137D55);
-const _light = Color(0xFFFFFFFF);
+export 'wechef_brand.dart' show appDisplayName;
+
+const _paper = Color(0xFFF5EDE2);
+const _ink = Color(0xFF2A1C14);
+const _red = Color(0xFFB54128);
+const _leaf = Color(0xFF3C6E4E);
+const _light = Color(0xFFFFFDF9);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,16 +43,20 @@ Future<void> main() async {
     rootBundle.loadString(recipeDataAsset),
     rootBundle.loadString(recipeLocalizationAsset),
     rootBundle.loadString(recipeCoverAsset),
+    rootBundle.loadString('$desktopAssetDirectory/recipe_library.json'),
+    rootBundle.loadString('$desktopAssetDirectory/recipe_localizations.json'),
+    rootBundle.loadString('$desktopAssetDirectory/recipe_covers.json'),
   ]);
-  installRecipeData(
-    await compute(_loadLocalizedRecipes, (assets[0], assets[1])),
-  );
-  installRecipeCovers(assets[2]);
+  final (legacy, published) = await compute(_loadCatalogs, assets);
+  installRecipeData(legacy, published: published);
+  installRecipeCovers(assets[2], published: assets[5]);
   runApp(const MyApp());
 }
 
-List<Dish> _loadLocalizedRecipes((String, String) assets) =>
-    readRecipeData(assets.$1, localization: assets.$2);
+(List<Dish>, List<Dish>) _loadCatalogs(List<String> assets) => (
+  readRecipeData(assets[0], localization: assets[1]),
+  readRecipeData(assets[3], localization: assets[4]),
+);
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -374,9 +380,8 @@ class _MealRequestPageState extends State<MealRequestPage> {
       _showError('菜谱库里暂时没有找到这道菜，试试换个菜名或用主要食材来找。');
       return;
     }
-    final dishById = {for (final dish in dishes) dish.id: dish};
     final exact = _selectedDishes.isNotEmpty
-        ? _selectedDishes.map((id) => dishById[id]).whereType<Dish>().toList()
+        ? _selectedDishes.map(recipeById).whereType<Dish>().toList()
         : intent.exact
         ? intent.dishes
         : const <Dish>[];
@@ -742,11 +747,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
                       _selectedDishes.isEmpty
                           ? '从菜谱库选择最多 8 道菜'
                           : _selectedDishes
-                                .map(
-                                  (id) => dishes
-                                      .firstWhere((dish) => dish.id == id)
-                                      .name,
-                                )
+                                .map((id) => recipeById(id)?.name ?? id)
                                 .join('、'),
                     ),
                     trailing: const Icon(Icons.chevron_right),

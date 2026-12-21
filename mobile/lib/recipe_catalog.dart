@@ -9,8 +9,9 @@ import 'recipe_cover.dart';
 export 'recipe_cover.dart' show RecipePhoto, featuredRecipes;
 
 class RecipeCatalogPage extends StatefulWidget {
-  const RecipeCatalogPage({super.key, this.initialQuery = ''});
+  const RecipeCatalogPage({super.key, this.initialQuery = '', this.onPlan});
   final String initialQuery;
+  final void Function(BuildContext context, List<String> ids)? onPlan;
 
   @override
   State<RecipeCatalogPage> createState() => _RecipeCatalogPageState();
@@ -34,13 +35,27 @@ class _RecipeCatalogPageState extends State<RecipeCatalogPage> {
           (dish) =>
               (_kind == '全部' || _kind == dish.kind) &&
               (_collection == '全部' ||
-                  _collection == (dish.profile?.collection ?? '知味精选')),
+                  _collection == (dish.profile?.collection ?? '微厨精选')),
         )
         .toList();
     final showGallery =
         _search.text.trim().isEmpty && _kind == '全部' && _collection == '全部';
     return Scaffold(
-      appBar: AppBar(title: const Text('菜谱查询')),
+      appBar: AppBar(
+        title: const Text('菜谱库'),
+        actions: [
+          if (widget.onPlan != null)
+            TextButton(
+              onPressed: () async {
+                final ids = await pickDishes(context, const []);
+                if (context.mounted && ids != null && ids.isNotEmpty) {
+                  widget.onPlan!(context, ids);
+                }
+              },
+              child: const Text('选菜做计划'),
+            ),
+        ],
+      ),
       body: CustomScrollView(
         slivers: [
           SliverPadding(
@@ -85,7 +100,12 @@ class _RecipeCatalogPageState extends State<RecipeCatalogPage> {
                   value: _collection,
                   onChanged: (value) => setState(() => _collection = value!),
                   items: [
-                    for (final source in ['全部', '知味精选', '中文家常菜', '国际菜谱'])
+                    for (final source in {
+                      '全部',
+                      ...dishes.map(
+                        (dish) => dish.profile?.collection ?? '微厨精选',
+                      ),
+                    })
                       DropdownMenuItem(value: source, child: Text(source)),
                   ],
                 ),
@@ -135,7 +155,9 @@ class _RecipeCatalogPageState extends State<RecipeCatalogPage> {
                             origin,
                           dish.kind,
                           '约 ${dish.estimatedMinutes} 分钟',
-                          if (recipeCover(dish).caption == '操作示意') '操作示意',
+                          if (isPublishedRecipe(dish.id) &&
+                              recipeCover(dish).asset.isEmpty)
+                            '文字菜谱',
                         ].join(' · '),
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),

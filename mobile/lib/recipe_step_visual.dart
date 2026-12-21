@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'meal_planner.dart' show isPublishedRecipe;
+import 'wechef_brand.dart' show desktopAssetDirectory;
+
 enum RecipeAction {
   rinse('rinse', '清洗沥水', '先备清洁容器。原谱要求沥干时，等食材表面没有明显积水再进行下一步。'),
   cut('cut', '切配食材', '在平稳案板上按原谱给出的形状切配。同一种食材尽量切得大小一致，分别放好。'),
@@ -127,7 +130,7 @@ class RecipeImage extends StatelessWidget {
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(12),
     child: Image.asset(
-      'assets/recipe_steps/$id-$frame.jpg',
+      '${isPublishedRecipe(id) ? desktopAssetDirectory : 'assets/recipe_steps'}/$id-$frame.jpg',
       width: double.infinity,
       height: height,
       fit: BoxFit.cover,

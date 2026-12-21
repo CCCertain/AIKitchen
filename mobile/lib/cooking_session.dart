@@ -258,7 +258,6 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   MealSchedule? _forecast;
   int _forecastRefreshAt = 0;
   int get _now => widget.clock().millisecondsSinceEpoch;
-  late final _dishesById = {for (final dish in dishes) dish.id: dish};
 
   MealBrief get _brief => _restoreBrief(_data);
   Map<String, double> get _portionFactors => {
@@ -268,7 +267,8 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   };
 
   List<Dish> get _menu => [
-    for (final id in (_data['dish_ids'] as List)) ?_dishesById[id],
+    for (final id in (_data['dish_ids'] as List).whereType<String>())
+      ?recipeById(id),
   ];
 
   @override
@@ -931,50 +931,64 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                   ],
                 ),
               )
-            : ListView(
-                key: ValueKey(focused?.id ?? 'live-queue'),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                children: [
-                  for (final (index, task) in queue.take(3).indexed)
-                    queueRow(task, index),
-                  if (focused != null)
-                    _taskCard(
-                      focused,
-                      remaining[focused.id]!,
-                      now,
-                      activeResources,
-                    )
-                  else ...[
-                    if (queue.isEmpty) const ListTile(title: Text('待做工序已清空')),
-                    if (queue.length > 3)
-                      ExpansionTile(
-                        title: Text('其余 ${queue.length - 3} 步'),
+            : SafeArea(
+                top: false,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _cookwareRail(context, queue, remaining, now, cue),
+                    Expanded(
+                      child: ListView(
+                        key: ValueKey(focused?.id ?? 'live-queue'),
+                        padding: const EdgeInsets.fromLTRB(10, 12, 12, 20),
                         children: [
-                          for (final (index, task) in queue.skip(3).indexed)
-                            queueRow(task, index + 3),
-                        ],
-                      ),
-                    ExpansionTile(
-                      title: Text(kitchenProgress),
-                      subtitle: const Text('菜单与本餐设置'),
-                      children: mealDetails,
-                    ),
-                    if (finished.isNotEmpty)
-                      ExpansionTile(
-                        title: Text('已处理 ${finished.length} 步'),
-                        children: [
-                          for (final (index, task) in finished.indexed)
-                            CookingStepRow(
-                              number: index + 1,
-                              step: summarize(task),
-                              onTap: () =>
-                                  setState(() => _focusedListTask = task.id),
+                          for (final (index, task) in queue.take(3).indexed)
+                            queueRow(task, index),
+                          if (focused != null)
+                            _taskCard(
+                              focused,
+                              remaining[focused.id]!,
+                              now,
+                              activeResources,
+                            )
+                          else ...[
+                            if (queue.isEmpty)
+                              const ListTile(title: Text('待做工序已清空')),
+                            if (queue.length > 3)
+                              ExpansionTile(
+                                title: Text('其余 ${queue.length - 3} 步'),
+                                children: [
+                                  for (final (index, task)
+                                      in queue.skip(3).indexed)
+                                    queueRow(task, index + 3),
+                                ],
+                              ),
+                            ExpansionTile(
+                              title: Text(kitchenProgress),
+                              subtitle: const Text('菜单与本餐设置'),
+                              children: mealDetails,
                             ),
+                            if (finished.isNotEmpty)
+                              ExpansionTile(
+                                title: Text('已处理 ${finished.length} 步'),
+                                children: [
+                                  for (final (index, task) in finished.indexed)
+                                    CookingStepRow(
+                                      number: index + 1,
+                                      step: summarize(task),
+                                      onTap: () => setState(
+                                        () => _focusedListTask = task.id,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ...history,
+                          ],
                         ],
                       ),
-                    ...history,
+                    ),
                   ],
-                ],
+                ),
               ),
         bottomNavigationBar: allFinished
             ? SafeArea(
@@ -986,6 +1000,130 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                 ),
               )
             : null,
+      ),
+    );
+  }
+
+  Widget _cookwareRail(
+    BuildContext context,
+    List<DishTask> queue,
+    Map<String, ActualWindow> windows,
+    int now,
+    CookingCue? cue,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final stations = [
+      for (final entry in _resources.entries)
+        if (entry.key != 'cook')
+          for (final lane in entry.value) (id: lane, kind: entry.key),
+    ];
+    return SizedBox(
+      key: const ValueKey('cookware-rail'),
+      width: MediaQuery.sizeOf(context).width < 360 ? 66 : 78,
+      child: Material(
+        color: colors.surfaceContainerHighest,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+              child: Text('厨具', style: Theme.of(context).textTheme.labelLarge),
+            ),
+            Expanded(
+              child: ListView.builder(
+                primary: false,
+                padding: const EdgeInsets.fromLTRB(5, 2, 5, 12),
+                itemCount: stations.length,
+                itemBuilder: (context, index) {
+                  final station = stations[index];
+                  final assigned = queue.where(
+                    (task) =>
+                        windows[task.id]?.lanes.contains(station.id) ?? false,
+                  );
+                  final inUse = assigned
+                      .where(
+                        (task) => const {
+                          'running',
+                          'paused',
+                        }.contains(_facts[task.id]?['status']),
+                      )
+                      .firstOrNull;
+                  final next = inUse ?? assigned.firstOrNull;
+                  final fact = inUse == null ? null : _facts[inUse.id] as Map;
+                  final status = switch (fact?['status']) {
+                    'paused' => StationUse.paused,
+                    'running' when (fact!['deadline'] as int) <= now =>
+                      cue?.id == inUse?.id
+                          ? StationUse.expired
+                          : StationUse.queuedCheck,
+                    'running' => StationUse.running,
+                    _ => StationUse.idle,
+                  };
+                  final icon = switch (station.kind) {
+                    'burner' => Icons.local_fire_department_outlined,
+                    'rice_cooker' => Icons.rice_bowl_outlined,
+                    'oven' || 'microwave' => Icons.microwave_outlined,
+                    'sink' => Icons.water_drop_outlined,
+                    'wok' || 'steamer' => Icons.soup_kitchen_outlined,
+                    _ => Icons.restaurant_menu_outlined,
+                  };
+                  final selected = next != null && next.id == _focusedListTask;
+                  final marker = status == StationUse.expired
+                      ? '待确认'
+                      : status.label;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Semantics(
+                      selected: selected,
+                      child: Material(
+                        color: selected
+                            ? colors.secondaryContainer
+                            : colors.surface.withValues(alpha: 0.78),
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          key: ValueKey('cookware-${station.id}'),
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: next == null
+                              ? null
+                              : () =>
+                                    setState(() => _focusedListTask = next.id),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 3,
+                              vertical: 8,
+                            ),
+                            child: Column(
+                              children: [
+                                Icon(icon, size: 20, color: status.color),
+                                const SizedBox(height: 3),
+                                Text(
+                                  station.id,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium,
+                                ),
+                                Text(
+                                  marker,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(color: status.color),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

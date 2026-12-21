@@ -4,9 +4,16 @@ import 'package:material_ui/material_ui.dart';
 
 import 'meal_planner.dart';
 import 'recipe_step_visual.dart';
+import 'wechef_brand.dart';
 
 const recipeCoverAsset = 'assets/recipe_covers.json';
-const featuredRecipes = ['egg', 'fish', 'noodle', 'cucumber'];
+const featuredRecipes = [
+  'kung_pao',
+  'htc_92f286f58f84ff0a18',
+  'htc_414f79bd9c044d7a0e',
+  'htc_65d4c06a5b4800be6a',
+];
+const _legacyFeatured = ['egg', 'fish', 'noodle', 'cucumber'];
 
 class RecipeCover {
   const RecipeCover(
@@ -29,8 +36,12 @@ class RecipeCover {
 }
 
 Map<String, RecipeCover> _covers = const {};
+Map<String, dynamic> _publishedCovers = const {};
 
-void installRecipeCovers(String payload) {
+void installRecipeCovers(String payload, {String? published}) {
+  _publishedCovers = published == null
+      ? const {}
+      : jsonDecode(published) as Map<String, dynamic>;
   final entries = (jsonDecode(payload) as Map<String, dynamic>).entries;
   String? link(Object? value, String host) {
     final uri = value is String ? Uri.tryParse(value) : null;
@@ -53,10 +64,15 @@ void installRecipeCovers(String payload) {
 }
 
 RecipeCover recipeCover(Dish dish) {
+  if (_publishedCovers[dish.id] case final Map info) {
+    return info['text_only'] == true
+        ? const RecipeCover('', '文字菜谱')
+        : RecipeCover('$desktopAssetDirectory/${dish.id}-0.jpg', 'AI 成品示意');
+  }
   if (dish.profile?.illustrated == true) {
     return RecipeCover('assets/recipe_steps/${dish.id}-0.jpg', 'AI 成品示意');
   }
-  if (featuredRecipes.contains(dish.id)) {
+  if (_legacyFeatured.contains(dish.id)) {
     return RecipeCover('assets/recipe-${dish.id}.jpg', '成品示意');
   }
   return _covers[dish.id] ?? _operationCover(dish);
@@ -90,6 +106,18 @@ class RecipePhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cover = recipeCover(dish);
+    if (cover.asset.isEmpty) {
+      return SizedBox(
+        width: double.infinity,
+        height: height,
+        child: const ColoredBox(
+          color: Color(0xFFF3EADC),
+          child: Center(
+            child: Icon(Icons.menu_book_outlined, color: Color(0xFF6E5A49)),
+          ),
+        ),
+      );
+    }
     return Image.asset(
       cover.asset,
       width: double.infinity,

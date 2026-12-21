@@ -61,6 +61,7 @@ flutter:
     - assets/demo_cases.json
     - assets/kitchen_room.json
     - assets/recipe_library.json
+    - assets/desktop/
     - assets/recipe_localizations.json
     - assets/recipe_covers.json
     - assets/recipe_covers/

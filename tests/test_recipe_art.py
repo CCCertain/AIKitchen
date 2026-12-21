@@ -102,6 +102,27 @@ class RecipeArtTests(unittest.TestCase):
             check_updated_menu({"meal": {"locked_ids": ["text"]}, "eligible_ids": ["text"],
                                 "fallback_ids": ["text"]}, artwork)
 
+    def test_web_can_add_art_to_a_previously_text_only_recipe(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            library = root / "recipe_library.json"
+            covers = root / "recipe_covers.json"
+            artwork = root / "manifest.json"
+            additions = root / "additional_recipes.json"
+            library.write_text(json.dumps(self.library))
+            covers.write_text("{}")
+            added = {**self.recipe, "id": "extra"}
+            additions.write_text(json.dumps({"recipes": [added]}))
+            artwork.write_text(json.dumps({"extra": {
+                "signature": step_signature(added["steps"]), "frames": [0, 2]
+            }}))
+            recipe, = json.loads(merged_asset(library, artwork))["recipes"]
+            self.assertEqual(recipe["id"], "extra")
+            self.assertEqual([step.get("image") for step in recipe["steps"]],
+                             [None, 2, None, None])
+            self.assertEqual(json.loads(merged_asset(covers, artwork))["extra"],
+                             {"generated": True, "team_updated": True})
+
     def test_web_menu_rejects_older_ids_in_each_input(self):
         with TemporaryDirectory() as folder:
             manifest = Path(folder) / "manifest.json"

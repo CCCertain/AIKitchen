@@ -9,13 +9,14 @@ import 'meal_planner.dart';
 import 'personal_kitchen.dart';
 import 'recipe_catalog.dart';
 import 'sample_meal.dart';
+import 'wechef_brand.dart';
 
-const _terracotta = Color(0xFFCC3C16);
-const _card = Color(0xFFFFFFFF);
-const _border = Color(0x141E1916);
-const _muted = Color(0xFF655C55);
-const _espresso = Color(0xFF211B18);
-const _mint = Color(0xFF137D55);
+const _terracotta = Color(0xFFB54128);
+const _card = Color(0xFFFFFDF9);
+const _border = Color(0x3DA88A66);
+const _muted = Color(0xFF6E5A49);
+const _espresso = Color(0xFF2A1C14);
+const _mint = Color(0xFF3C6E4E);
 
 void _open(BuildContext context, Widget page) =>
     Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
@@ -62,8 +63,19 @@ class _KitchenHubState extends State<KitchenHub> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      leadingWidth: _tab == 0 ? 58 : null,
+      leading: _tab == 0
+          ? Center(
+              child: Image.asset(
+                wechefLogoAsset,
+                width: 34,
+                height: 34,
+                excludeFromSemantics: true,
+              ),
+            )
+          : null,
       title: Text(
-        ['知味厨房', '三餐搭配', '厨房动态', '我的厨房', '个性化厨房'][_tab],
+        [appDisplayName, '三餐搭配', '厨房动态', '我的厨房', '个性化厨房'][_tab],
         style: TextStyle(
           fontSize: _tab == 0 ? 24 : 20,
           fontWeight: FontWeight.w700,
@@ -79,10 +91,11 @@ class _KitchenHubState extends State<KitchenHub> {
           children: [
             _Home(
               onDesign: () => _change(1),
-              onArrange: () => widget.onArrange(context, const [], null),
+              onArrange: (page, ids) => widget.onArrange(page, ids, null),
               onCalendar: () =>
                   _open(context, MealCalendarPage(onArrange: widget.onArrange)),
               onTopics: () => _change(2),
+              onProfile: () => _change(3),
             ),
             _MealDesign(onCustom: widget.onDesign, onArrange: widget.onArrange),
             const KitchenTopicsPage(),
@@ -114,7 +127,7 @@ class _KitchenHubState extends State<KitchenHub> {
             NavigationDestination(
               icon: Icon(Icons.restaurant_menu_outlined),
               selectedIcon: Icon(Icons.restaurant_menu, color: _terracotta),
-              label: '设计',
+              label: '搭配',
             ),
             NavigationDestination(
               icon: Icon(Icons.forum_outlined),
@@ -124,7 +137,7 @@ class _KitchenHubState extends State<KitchenHub> {
             NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
               selectedIcon: Icon(Icons.person_rounded, color: _terracotta),
-              label: '我的',
+              label: '我的厨房',
             ),
             NavigationDestination(
               icon: Icon(Icons.kitchen_outlined),
@@ -144,27 +157,25 @@ class _Home extends StatelessWidget {
     required this.onArrange,
     required this.onCalendar,
     required this.onTopics,
+    required this.onProfile,
   });
   final VoidCallback onDesign;
-  final VoidCallback onArrange;
+  final void Function(BuildContext, List<String>) onArrange;
   final VoidCallback onCalendar;
   final VoidCallback onTopics;
+  final VoidCallback onProfile;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final byId = {for (final dish in dishes) dish.id: dish};
-    final recipes = [
-      for (final id in ['kung_pao', 'sichuan_beef', ...featuredRecipes])
-        if (byId[id] case final Dish dish) dish,
-    ];
-    void openCatalog() => _open(context, const RecipeCatalogPage());
+    final recipes = featuredRecipes.map(recipeById).whereType<Dish>();
+    void openCatalog() => _open(context, RecipeCatalogPage(onPlan: onArrange));
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SupperCover(onPlan: onArrange),
+          _SupperCover(onPlan: () => onArrange(context, const [])),
           const SizedBox(height: 14),
           DecoratedBox(
             decoration: BoxDecoration(
@@ -260,7 +271,7 @@ class _Home extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
-              final columns = constraints.maxWidth >= 305 * scale ? 5 : 3;
+              final columns = constraints.maxWidth >= 305 * scale ? 4 : 2;
               final width = (constraints.maxWidth / columns).floorToDouble();
               return Wrap(
                 alignment: WrapAlignment.center,
@@ -282,22 +293,17 @@ class _Home extends StatelessWidget {
                     iconColor: _mint,
                     onTap: onCalendar,
                   ),
-                  for (final shortcut in _KitchenShortcut.values)
-                    _HomeLink(
-                      width: width,
-                      title: shortcut.title,
-                      icon: shortcut.icon,
-                      tint: shortcut == _KitchenShortcut.taste
-                          ? const Color(0xFFFFEDF0)
-                          : const Color(0xFFFFF5DF),
-                      iconColor: shortcut == _KitchenShortcut.taste
-                          ? const Color(0xFFC2314A)
-                          : const Color(0xFFA8620C),
-                      onTap: () => shortcut.open(context),
-                    ),
                   _HomeLink(
                     width: width,
-                    title: '热门话题',
+                    title: '我的厨房',
+                    icon: Icons.person_outline_rounded,
+                    tint: const Color(0xFFFDF6E6),
+                    iconColor: const Color(0xFFA8620C),
+                    onTap: onProfile,
+                  ),
+                  _HomeLink(
+                    width: width,
+                    title: '厨房动态',
                     icon: Icons.forum_outlined,
                     tint: const Color(0xFFF3EEFF),
                     iconColor: const Color(0xFF6B46C1),
@@ -417,9 +423,10 @@ class _SupperCover extends StatelessWidget {
         children: [
           Positioned.fill(
             child: Image.asset(
-              'assets/supper-table.jpg',
+              wechefHomeCoverAsset,
               fit: BoxFit.cover,
-              semanticLabel: '家常晚餐：清蒸鱼、番茄炒蛋、香菇鸡、青菜和米饭',
+              alignment: Alignment.centerRight,
+              semanticLabel: '阳光照进家庭厨房',
             ),
           ),
           const Positioned.fill(
@@ -447,8 +454,15 @@ class _SupperCover extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.end,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Image.asset(
+                    wechefLogoAsset,
+                    width: 44,
+                    height: 44,
+                    excludeFromSemantics: true,
+                  ),
+                  const SizedBox(height: 8),
                   Text(
-                    '今天，做什么菜？',
+                    appDisplayName,
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       color: Colors.white,
                       fontSize: 26,
@@ -465,7 +479,7 @@ class _SupperCover extends StatelessWidget {
                   FilledButton.icon(
                     onPressed: onPlan,
                     icon: const Icon(Icons.schedule_outlined, size: 18),
-                    label: const Text('做饭计划'),
+                    label: const Text('开始安排这顿饭'),
                   ),
                 ],
               ),
@@ -577,10 +591,28 @@ class _MealDesignState extends State<_MealDesign> {
   @override
   Widget build(BuildContext context) {
     final (title, ids) = switch (_slot) {
-      MealSlot.breakfast => ('家常早饭', ['noodle', 'egg']),
-      MealSlot.lunch => ('两人家常午餐', ['egg', 'greens', 'rice']),
-      MealSlot.dinner => ('清蒸鱼晚餐', ['fish', 'cucumber', 'rice']),
+      MealSlot.breakfast => (
+        '燕麦与茶叶蛋',
+        [
+          'htc_0f850528c9848307d3',
+          'htc_c75ae014f76e19cdf4',
+          'htc_f5e44764c05423961b',
+        ],
+      ),
+      MealSlot.lunch => (
+        '家常米饭搭配',
+        ['htc_65d4c06a5b4800be6a', 'kung_pao', 'htc_92f286f58f84ff0a18'],
+      ),
+      MealSlot.dinner => (
+        '白灼虾与时蔬',
+        [
+          'htc_65d4c06a5b4800be6a',
+          'htc_61ffbcb05ceb03ee31',
+          'htc_92f286f58f84ff0a18',
+        ],
+      ),
     };
+    final example = ids.map(recipeById).whereType<Dish>().toList();
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
       children: [
@@ -607,63 +639,56 @@ class _MealDesignState extends State<_MealDesign> {
               ?.copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 10),
-        Card(
-          color: _card,
-          elevation: 0,
-          margin: EdgeInsets.zero,
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                height: 126,
-                child: RecipePhoto(
-                  dish: dishes.firstWhere((dish) => dish.id == ids.first),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: Theme.of(context).textTheme.titleLarge),
-                    for (final id in ids)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        visualDensity: VisualDensity.compact,
-                        title: Text(
-                          dishes.firstWhere((dish) => dish.id == id).name,
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => openRecipe(
-                          context,
-                          dishes.firstWhere((dish) => dish.id == id),
-                          2,
-                        ),
+        if (example.length == ids.length)
+          Card(
+            color: _card,
+            elevation: 0,
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(height: 126, child: RecipePhoto(dish: example.first)),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        FilledButton(
-                          onPressed: () =>
-                              widget.onArrange(context, ids, _slot),
-                          child: const Text('安排这餐'),
+                      for (final dish in example)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.compact,
+                          title: Text(dish.name),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => openRecipe(context, dish, 2),
                         ),
-                        OutlinedButton(
-                          onPressed: () =>
-                              addToMealCalendar(context, ids, slot: _slot),
-                          child: const Text('加入膳食计划'),
-                        ),
-                      ],
-                    ),
-                  ],
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          FilledButton(
+                            onPressed: () =>
+                                widget.onArrange(context, ids, _slot),
+                            child: const Text('安排这餐'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () =>
+                                addToMealCalendar(context, ids, slot: _slot),
+                            child: const Text('加入膳食计划'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
       ],
     );
   }

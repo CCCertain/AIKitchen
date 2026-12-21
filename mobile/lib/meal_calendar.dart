@@ -280,9 +280,7 @@ class _MealCalendarPageState extends State<MealCalendarPage> {
 
   Widget _slot(MealSlot slot) {
     final ids = _mealIds(_day, slot);
-    final names = ids
-        .map((id) => dishes.where((dish) => dish.id == id).firstOrNull?.name)
-        .whereType<String>();
+    final names = ids.map((id) => recipeById(id)?.name).whereType<String>();
     final theme = Theme.of(context);
     final icon = switch (slot) {
       MealSlot.breakfast => Icons.free_breakfast_outlined,

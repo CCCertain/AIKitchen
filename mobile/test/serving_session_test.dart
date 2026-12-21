@@ -199,6 +199,17 @@ void main() {
     Future<void> backToQueue() => tap(find.byType(BackButton));
 
     await tester.pumpWidget(page(data));
+    final rail = find.byKey(const ValueKey('cookware-rail'));
+    final riceStation = find.byKey(const ValueKey('cookware-电饭锅'));
+    expect(rail, findsOneWidget);
+    expect(riceStation, findsOneWidget);
+    expect(
+      tester.getRect(rail).right,
+      lessThan(tester.getRect(row('rice-1')).left),
+    );
+    await tap(riceStation);
+    expect(find.text('推荐时长 28 分钟'), findsOneWidget);
+    await backToQueue();
     final fish = card('清蒸鲈鱼 · 蒸锅占用');
     final rice = card('米饭 · 电饭锅运行');
     final plating = card('清蒸鲈鱼 · 取出、装盘');

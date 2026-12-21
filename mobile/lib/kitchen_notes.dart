@@ -521,7 +521,7 @@ class _RecipeStepCard extends StatelessWidget {
             if (step.image case final int frame) ...[
               RecipeImage(dishId, frame),
               Text('制作示意图', style: Theme.of(context).textTheme.labelSmall),
-            ] else
+            ] else if (!isPublishedRecipe(dishId))
               RecipeStepVisual(action: step.action),
             const SizedBox(height: 8),
             Text(step.originalOnly ? '中文操作提示\n${step.detail}' : step.detail),
@@ -863,9 +863,7 @@ class _KitchenNotesPageState extends State<KitchenNotesPage> {
                       ),
                       onTap: key == 'favorites' || key == 'browsed'
                           ? () {
-                              final dish = dishes
-                                  .where((d) => d.id == row['id'])
-                                  .firstOrNull;
+                              final dish = recipeById(row['id'].toString());
                               if (dish != null) openRecipe(context, dish, 4);
                             }
                           : () async {

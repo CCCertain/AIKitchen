@@ -65,8 +65,8 @@ def _merged_bytes(base, base_modified, manifest, manifest_modified, additions_mo
     if base.name == "recipe_library.json":
         known = {recipe["id"] for recipe in document["recipes"]}
         document["recipes"] = [recipe for recipe in document["recipes"] if recipe["id"] in illustrated]
-        document = apply_recipe_art(document, entries)
         document["recipes"].extend(recipe for recipe in additions if recipe["id"] not in known)
+        document = apply_recipe_art(document, entries)
     elif base.name == "recipe_covers.json":
         document = {
             recipe_id: {"generated": True, "team_updated": True} for recipe_id in sorted(illustrated)
