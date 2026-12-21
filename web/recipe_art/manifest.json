@@ -3287,5 +3287,404 @@
       4,
       5
     ]
+  },
+  "htc_127edac8e578c1e16b": {
+    "signature": "fc01e751ec55f3ce4829f4f9dd3f3d0d68e6c8ed53eb192cbca2787030d8abe9",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_27b738de814e6ba588": {
+    "signature": "1b8cce8d10308ad1e033a4bdec0d7b2d84dbfe7a419403f2232a90bf2533035d",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_2bde2d31169c74e902": {
+    "signature": "da4a10f61bc711dcbacb4a39a3a23e4f0740c6c5f8e9d0564d3655adddafe0ba",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_ca670c5a113ea88e4d": {
+    "signature": "47174dd7dd3e452cff3fc356d9be9e0e7414bb04744e4be9786824d1b19c3237",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_1a5309d32c90a9a318": {
+    "signature": "f1f363ff5ed0971ab69db09e4fb39aa8edeec51c078fadbdeb821424c06cc136",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_920d017802b3b131e2": {
+    "signature": "19bc63b24468b71dd421f265970c622dc9f0c6c9e90d6852cb513b5afff09c7c",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_8b9856cd204710449a": {
+    "signature": "df7fd6b2f210552e388fb5a85f95b7eaf76912119e22dff6816a7f864f8528cd",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "htc_26f2457ef559816ffd": {
+    "signature": "7f700926b5722cad556c96cf5eb55686b1ec4b311889ff5e2c09153e271e55d6",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_1e8e59b9e7658bad65": {
+    "signature": "bfa6c5aded3d1f86b6f39731460da8134f464a7c4b655f1db081a63c82b042f3",
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "htc_77632e4f909da58fd5": {
+    "signature": "9895f5e4d483e36dda0d0396d9bf52ec9e7b55fef15ebddce63d3452e3a6ea72",
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "steps": [
+      {
+        "title": "备菜与处理",
+        "detail": "茭白切片，每片厚度 0.5 cm",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "瘦肉切条，厚度 0.3-0.5 cm，加入料酒、生粉、盐、水搅拌",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "姜切片、蒜头剁碎",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "焯茭白",
+        "detail": "水烧开后将茭白焯约一到一分半，沥干。",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "煸炒瘦肉",
+        "detail": "下油滑炒肉条，炒散后先取出。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "合炒茭白与肉",
+        "detail": "炒香姜蒜，加入茭白和肉条，补少量水、盐和鸡精，翻炒至肉熟后盛出。",
+        "minutes": 4,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_12b1c244a100ef853d": {
+    "signature": "045d822a7f847c5b71aa2c55aa9d581fd70e062e3cb937ef6cf46de8efbaeaba",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "htc_49e4e1e85bbfe8f859": {
+    "signature": "3b74328509e6e048a8c452637f24669feec47acd6ec497d693197399ee8bfb0b",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "steps": [
+      {
+        "title": "备菜与处理",
+        "detail": "小葱洗净并切成葱花",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "西红柿切块儿，如果不太会切建议先百度一下~",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "青椒切成菱形块",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "生鸡蛋打入一个小碗并打散，如果鸡蛋有点腥味可以加 2g 白醋去腥",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "炒鸡蛋",
+        "detail": "热锅加油，倒入打散的蛋液，快速划散至凝固后盛出。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "煮番茄鸡蛋臊子",
+        "detail": "利用锅中底油炒香葱，翻炒番茄和青椒至出汁。加入酱油、糖和清水，煮开后加鸡蛋和蚝油或鸡精，稍收汁。",
+        "minutes": 8,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "煮面并拌匀",
+        "detail": "另用清水把挂面煮到熟透，沥水后放入番茄鸡蛋臊子中拌匀。",
+        "minutes": 9,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
+  },
+  "htc_4de3928e6efae0e0e2": {
+    "signature": "47613a854c23a95ea880dc588b7e07abaa3817281622c596f374b4df9c1f19a1",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "htc_38acd3af9efb50f4cd": {
+    "signature": "3fc0b88dfe78d97d5aade99c6065b47e017d74ce107857ee9984d8a15e9de946",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_fb61ba750320c4b8e0": {
+    "signature": "d85ca1d25adade5bbb3daaec336b0a558ebcedd54fff02ddde604234b7a441a3",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "htc_f8c41af7879a19d5cb": {
+    "signature": "49ffa0175195f37dfea331f461ad76a1830f0a178e64dc2144103e6685502efe",
+    "frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "htc_636808171f3d3a8b10": {
+    "signature": "7ef26d1488924236186ed9de392aacd72ef71feea3c8f9b81236c7899aeb7d0a",
+    "frames": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "steps": [
+      {
+        "title": "备菜与处理",
+        "detail": "在大碗中混合酸奶、生姜泥、大蒜泥、红辣椒粉、姜黄粉、盐、柠檬汁",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "备菜与处理",
+        "detail": "放入鸡肉块，充分裹上腌料",
+        "minutes": 4,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "冷藏腌制",
+        "detail": "盖好后冷藏腌制至少一小时。",
+        "minutes": 60,
+        "needs": [
+          "cook"
+        ]
+      },
+      {
+        "title": "煎鸡肉",
+        "detail": "将沥去多余腌料的鸡肉用油煎至两面上色，先盛出，稍后继续炖熟。",
+        "minutes": 7,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "煮番茄酱底",
+        "detail": "将番茄、洋葱、腰果、姜和蒜加水煮软，放温后打细，过滤备用。",
+        "minutes": 18,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "炖至鸡肉熟透",
+        "detail": "融化黄油，加入番茄酱底与香料炒香。倒回鸡肉，加入糖和奶油，小火炖至鸡肉熟透，最后加入综合香料和葫芦巴叶后装盘。",
+        "minutes": 16,
+        "needs": [
+          "cook",
+          "burner",
+          "wok"
+        ]
+      },
+      {
+        "title": "清洗炒锅",
+        "detail": "关火，待锅具降温后清洁。",
+        "minutes": 3,
+        "needs": [
+          "cook",
+          "wok"
+        ]
+      }
+    ]
   }
 }

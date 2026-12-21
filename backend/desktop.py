@@ -77,9 +77,7 @@ class DesktopHandler(Handler):
         if file is None or not file.is_file():
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        content = merged_asset(file, ART_MANIFEST) if path in {
-            '/assets/recipe_library.json', '/assets/recipe_covers.json',
-        } else None
+        content = merged_asset(file, ART_MANIFEST) if path.startswith('/assets/') else None
         if content is None:
             content = file.read_bytes()
         mime = mimetypes.guess_type(file.name)[0] or 'application/octet-stream'
@@ -164,6 +162,9 @@ def compile_planner():
     index_dependencies.append(Path(__file__).with_name('recipe_art.py'))
     if ART_MANIFEST.is_file():
         index_dependencies.append(ART_MANIFEST)
+    additional_catalog = ART_MANIFEST.with_name('additional_recipes.json')
+    if additional_catalog.is_file():
+        index_dependencies.append(additional_catalog)
     build_index = not _up_to_date(RECIPE_INDEX, index_dependencies)
     if not build_planner and not build_index:
         return

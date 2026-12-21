@@ -13,6 +13,16 @@ const workspaceHeaders = { 'X-Kitchen-Workspace': workspace };
 const clockFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 const currency = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY', maximumFractionDigits: 2 });
 let catalog = [];
+const publishedExamples = {
+  chicken: 'kung_pao',
+  greens: 'htc_92f286f58f84ff0a18',
+  soup: 'htc_414f79bd9c044d7a0e',
+  rice: 'htc_65d4c06a5b4800be6a',
+  teaEgg: 'htc_c75ae014f76e19cdf4',
+  oats: 'htc_0f850528c9848307d3',
+  shrimp: 'htc_61ffbcb05ceb03ee31',
+  cucumber: 'htc_f5e44764c05423961b',
+};
 let libraryCatalog = [];
 let updatedRecipeIds = new Set();
 let catalogById = new Map();
@@ -1581,8 +1591,9 @@ for (const tab of document.querySelectorAll('[data-page]')) tab.addEventListener
   if (tab.dataset.page === 'library') recipeFilter = '全部';
   showPage(tab.dataset.page); });
 get('sample').addEventListener('click', () => {
-  fill({ ...defaults(), people: 3, count: 4, request: '我们一家三口，做番茄炒蛋、清炒西兰花、番茄鸡蛋汤和米饭。',
-    locked: ['egg', 'broccoli', 'soup', 'rice'] });
+  const { chicken, greens, soup, rice } = publishedExamples;
+  fill({ ...defaults(), people: 3, count: 4, request: '',
+    locked: [chicken, greens, soup, rice].filter((id) => catalogById.has(id)) });
   notify('晚餐条件已填好，点击生成菜单和计划。');
 });
 get('choose').addEventListener('click', () => showPage('library'));
@@ -1613,10 +1624,9 @@ async function init() {
   const coverRecords = JSON.parse(covers);
   updatedRecipeIds = new Set(Object.keys(coverRecords)
     .filter((id) => coverRecords[id]?.team_updated === true));
-  libraryCatalog = [...catalog].sort((a, b) =>
-    Number(updatedRecipeIds.has(b.id)) - Number(updatedRecipeIds.has(a.id)));
+  libraryCatalog = [...catalog];
   catalogById = new Map(catalog.map((dish) => [dish.id, dish]));
-  wheelDishes = ['noodle', 'fish', 'egg', 'cucumber'].map((id) => {
+  wheelDishes = Object.values(publishedExamples).filter((id) => catalogById.has(id)).slice(0, 4).map((id) => {
     const dish = catalogById.get(id);
     const imageElement = photo(dish);
     if (!imageElement) return null;
@@ -1627,7 +1637,7 @@ async function init() {
   get('wheel-prev').hidden = get('wheel-next').hidden = wheelDishes.length < 2;
   turnRecipeWheel();
   const heroDishes = {
-    planner: 'fish', design: 'egg', calendar: 'rice', journal: 'cucumber', profile: 'noodle', kitchen: 'soup', history: 'broccoli',
+    planner: publishedExamples.shrimp, design: publishedExamples.chicken, calendar: publishedExamples.rice, journal: publishedExamples.cucumber, profile: publishedExamples.oats, kitchen: publishedExamples.soup, history: publishedExamples.greens,
   };
   for (const [section, id] of Object.entries(heroDishes)) {
     const image = photo(catalogById.get(id));
@@ -1679,7 +1689,7 @@ function recipePhoto(dish, click) {
 
 function renderHome() {
   get('resume-home').hidden = state.current?.phase !== 'cooking';
-  const picks = ['egg', 'fish', 'noodle', 'cucumber'].map((id) => catalogById.get(id)).filter(Boolean);
+  const picks = Object.values(publishedExamples).map((id) => catalogById.get(id)).filter(Boolean).slice(0, 4);
   get('featured-recipes').replaceChildren(...picks.map((dish) =>
     el('article', { class: 'recipe' },
       recipePhoto(dish, () => showRecipe(dish.id)),
@@ -1717,9 +1727,9 @@ function renderProfile() {
 }
 
 const mealTemplates = [
-  { slot: '早餐', title: '简单中式早餐', ids: ['rice', 'steam_egg', 'cucumber'], image: 'recipe-cucumber.jpg' },
-  { slot: '午餐', title: '家常米饭搭配', ids: ['rice', 'egg', 'broccoli'], image: 'recipe-egg.jpg' },
-  { slot: '晚餐', title: '清蒸鱼与时蔬', ids: ['rice', 'fish', 'broccoli'], image: 'recipe-fish.jpg' },
+  { slot: '早餐', title: '燕麦与茶叶蛋', ids: [publishedExamples.oats, publishedExamples.teaEgg, publishedExamples.cucumber] },
+  { slot: '午餐', title: '家常米饭搭配', ids: [publishedExamples.rice, publishedExamples.chicken, publishedExamples.greens] },
+  { slot: '晚餐', title: '白灼虾与时蔬', ids: [publishedExamples.rice, publishedExamples.shrimp, publishedExamples.greens] },
 ];
 const dishNames = (ids) => ids.map((id) => catalogById.get(id)?.name || id).join('、');
 const dayString = () => dateInput(new Date()).slice(0, 10);
@@ -1739,9 +1749,9 @@ function prepareFrom(idea, date) {
 }
 
 function renderDesign() {
-  get('meal-templates').replaceChildren(...mealTemplates.map((idea) =>
+  get('meal-templates').replaceChildren(...mealTemplates.filter((idea) => idea.ids.every((id) => catalogById.has(id))).map((idea) =>
     el('article', { class: 'panel template' },
-      el('img', { class: 'post-photo', src: '/assets/' + idea.image, alt: idea.title }),
+      photo(catalogById.get(idea.ids[1]), 'post-photo'),
       el('p', { class: 'caption' }, idea.slot),
       el('h2', {}, idea.title),
       el('p', { class: 'meta' }, dishNames(idea.ids)),

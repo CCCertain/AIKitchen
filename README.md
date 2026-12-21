@@ -6,7 +6,7 @@
 
 - [项目计划书 v5.0](docs/Wechef_微厨_项目计划书_v5.0_技术详解版.docx) · [PDF 预览](docs/Wechef_微厨_项目计划书_v5.0_技术详解版_预览.pdf) · [实验复核包](docs/Wechef_微厨_v5.0_实验复核材料.zip)
 - [答辩演示](docs/Wechef_微厨_答辩PPT.zip) · [演示源文件](docs/presentation/index.html) · [算法交互演示](docs/Wechef_微厨_算法交互演示_v4.2.html)
-- 网页端默认优先展示已更新菜谱，新餐次推荐和排程限于已更新的 135 道菜。资料包含 135 张封面和 895 张步骤图，尚缺 5 张步骤图。没有完整价格时需复核预算。
+- 网页菜谱库有 411 道菜，其中原有 152 道配图菜谱，另外 259 道为新增文字菜谱。原有配图包括 152 张封面和 989 张步骤图，仍有 14 个步骤缺图。没有完整价格时需复核预算。
 - 复测入口为 `tests/test_recipe_art.py`、`tests/test_recipe_search.py`、`tests/updated_menu_web_check.mjs` 和 `tests/shared_meal_algorithm_check.dart`。程序结果与真实下厨记录分开统计。安卓端未同步本轮网页改动。
 
 ## 电脑网页

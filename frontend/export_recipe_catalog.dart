@@ -8,9 +8,19 @@ import '../mobile/lib/recipe_guides.dart';
 void main(List<String> args) {
   final project = File.fromUri(Platform.script).parent.parent;
   final assets = '${project.path}/mobile/assets';
+  final source = jsonDecode(
+    File('$assets/recipe_library.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
+  final recipes = source['recipes'] as List;
+  final extra = File('${project.path}/web/recipe_art/additional_recipes.json');
+  if (extra.existsSync()) {
+    final known = {for (final row in recipes) (row as Map)['id']};
+    final additions = jsonDecode(extra.readAsStringSync())['recipes'] as List;
+    recipes.addAll(additions.where((row) => known.add((row as Map)['id'])));
+  }
   installRecipeData(
     readRecipeData(
-      File('$assets/recipe_library.json').readAsStringSync(),
+      jsonEncode(source),
       localization: File('$assets/recipe_localizations.json')
           .readAsStringSync(),
     ),

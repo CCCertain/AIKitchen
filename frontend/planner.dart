@@ -75,6 +75,7 @@ Object _call(String method, Map<String, dynamic> input) {
   }
   if (method == 'named') {
     return recipeRequest(input['request'] as String).dishes
+        .where((dish) => _updatedRecipeIds.contains(dish.id))
         .map((dish) => dish.id)
         .toList();
   }
@@ -85,7 +86,9 @@ Object _call(String method, Map<String, dynamic> input) {
         localization: input['translation'] as String,
       ),
     );
-    _byId.addEntries(dishes.map((dish) => MapEntry(dish.id, dish)));
+    _byId
+      ..clear()
+      ..addEntries(dishes.map((dish) => MapEntry(dish.id, dish)));
     _covers
       ..clear()
       ..addAll(jsonDecode(input['covers'] as String) as Map<String, dynamic>);
@@ -99,10 +102,18 @@ Object _call(String method, Map<String, dynamic> input) {
             )
             .map((entry) => entry.key),
       );
-    return dishes.map(_summary).toList();
+    return dishes.where((dish) => _updatedRecipeIds.contains(dish.id)).map(_summary).toList();
   }
   final brief = _brief(input['brief'] as Map);
-  final menu = (input['menu'] as List? ?? []).map((id) => _byId[id]!).toList();
+  final menuIds = (input['menu'] as List? ?? []).cast<String>();
+  if (method != 'live' && !(method == 'plan' && input['suggest'] == false)) {
+    _requireUpdatedRecipes(menuIds);
+  }
+  if (menuIds.any((id) => !_byId.containsKey(id))) {
+    throw const MealProblem('原计划含有已移除的菜谱，请从当前菜谱库重新选菜。');
+  }
+  final menu = menuIds.map((id) => _byId[id]!).toList();
+  if (method == 'recipe') _requireUpdatedRecipes([input['id'] as String]);
   final now = input['now'] as int;
   return switch (method) {
     'propose' => _propose(brief, input['autoCount'] == true),
@@ -194,7 +205,7 @@ Map<String, Object?> _summary(Dish dish) {
         ? 'recipe_steps/' + dish.id + '-0.jpg'
         : featured
         ? 'recipe-' + dish.id + '.jpg'
-        : info == null
+        : info == null || info['text_only'] == true
         ? null
         : 'recipe_covers/' + dish.id + '.jpg',
     'tags': dish.tags,

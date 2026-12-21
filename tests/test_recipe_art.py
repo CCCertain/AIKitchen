@@ -51,16 +51,16 @@ class RecipeArtTests(unittest.TestCase):
             library, manifest, index = (root / f"{name}.json" for name in ("base", "art", "index"))
             library.write_text(json.dumps(self.library))
             manifest.write_text(json.dumps({"dish": {
-                "signature": step_signature(self.recipe["steps"]), "frames": [1], "steps": steps,
+                "signature": step_signature(self.recipe["steps"]), "frames": [0, 1], "steps": steps,
             }}))
-            index.write_text(json.dumps([{"id": "dish", "resources": ["cook"]}]))
+            index.write_text(json.dumps([{"id": "dish", "resources": ["cook"]}, {"id": "old"}]))
             refresh_index(index, library, manifest)
             self.assertEqual(json.loads(index.read_text(encoding="utf-8")), [{
                 "id": "dish", "resources": ["cook", "oven"], "methods": ["烘烤"], "minutes": 25,
             }])
 
 
-    def test_library_marks_only_team_updated_recipes(self):
+    def test_web_assets_exclude_unpublished_recipes(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             covers = root / "recipe_covers.json"
@@ -69,7 +69,38 @@ class RecipeArtTests(unittest.TestCase):
             manifest.write_text(json.dumps({"new": {"frames": [0, 1]}}))
             updated = json.loads(merged_asset(covers, manifest))
             self.assertTrue(updated["new"]["team_updated"])
-            self.assertNotIn("team_updated", updated["old"])
+            self.assertEqual(set(updated), {"new"})
+            library = root / "recipe_library.json"
+            library.write_text(json.dumps({"recipes": [{"id": "old"}, {"id": "new", "steps": []}]}))
+            manifest.write_text(json.dumps({"new": {"frames": [0, 1], "signature": step_signature([])}}))
+            self.assertEqual([row["id"] for row in json.loads(merged_asset(library, manifest))["recipes"]], ["new"])
+            localizations = root / "recipe_localizations.json"
+            localizations.write_text(json.dumps({"new": {"name": "new"}, "old": {"name": "old"}}))
+            self.assertEqual(set(json.loads(merged_asset(localizations, manifest))), {"new"})
+
+    def test_web_publishes_text_recipes_with_no_art_or_mobile_changes(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            library = root / "recipe_library.json"
+            covers = root / "recipe_covers.json"
+            artwork = root / "manifest.json"
+            additions = root / "additional_recipes.json"
+            base = {**self.library, "version": 1}
+            library.write_text(json.dumps(base))
+            covers.write_text("{}")
+            artwork.write_text(json.dumps({"dish": {
+                "signature": step_signature(self.recipe["steps"]), "frames": [0, 1]
+            }}))
+            text_recipe = {**self.recipe, "id": "text"}
+            additions.write_text(json.dumps({"recipes": [text_recipe]}))
+            effective = json.loads(merged_asset(library, artwork))["recipes"]
+            self.assertEqual([recipe["id"] for recipe in effective], ["dish", "text"])
+            self.assertEqual(effective[1], text_recipe)
+            self.assertEqual(json.loads(merged_asset(covers, artwork))["text"],
+                             {"team_updated": True, "text_only": True})
+            self.assertEqual(json.loads(library.read_text()), base)
+            check_updated_menu({"meal": {"locked_ids": ["text"]}, "eligible_ids": ["text"],
+                                "fallback_ids": ["text"]}, artwork)
 
     def test_web_menu_rejects_older_ids_in_each_input(self):
         with TemporaryDirectory() as folder:

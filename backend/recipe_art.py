@@ -37,30 +37,60 @@ def art_path(root, relative):
     return file if file.is_file() else None
 
 
-@lru_cache(maxsize=4)
-def _merged_bytes(base, base_modified, manifest, manifest_modified):
+def additional_recipes(manifest):
+    path = manifest.with_name("additional_recipes.json")
+    if not path.is_file():
+        return []
+    return _load_additional(path, path.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=3)
+def _load_additional(path, modified):
+    return json.loads(path.read_text(encoding="utf-8"))["recipes"]
+
+
+def updated_ids(entries, additions=()):
+    return {recipe_id for recipe_id, entry in entries.items() if 0 in entry["frames"]} | {
+        recipe["id"] for recipe in additions
+    }
+
+
+@lru_cache(maxsize=9)
+def _merged_bytes(base, base_modified, manifest, manifest_modified, additions_modified):
     document = json.loads(base.read_text(encoding="utf-8"))
     entries = json.loads(manifest.read_text(encoding="utf-8"))
+    additions = additional_recipes(manifest)
+    illustrated = updated_ids(entries)
+    published = updated_ids(entries, additions)
     if base.name == "recipe_library.json":
+        known = {recipe["id"] for recipe in document["recipes"]}
+        document["recipes"] = [recipe for recipe in document["recipes"] if recipe["id"] in illustrated]
         document = apply_recipe_art(document, entries)
+        document["recipes"].extend(recipe for recipe in additions if recipe["id"] not in known)
+    elif base.name == "recipe_covers.json":
+        document = {
+            recipe_id: {"generated": True, "team_updated": True} for recipe_id in sorted(illustrated)
+        }
+        for recipe in additions:
+            document.setdefault(recipe["id"], {"team_updated": True, "text_only": True})
     else:
-        for recipe_id, entry in entries.items():
-            if 0 in entry["frames"]:
-                document[recipe_id] = {"generated": True, "team_updated": True}
+        document = {recipe_id: value for recipe_id, value in document.items() if recipe_id in published}
     return json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode()
 
 
 def merged_asset(base, manifest):
-    if base.name not in {"recipe_library.json", "recipe_covers.json"} or not manifest.is_file():
+    if base.name not in {"recipe_library.json", "recipe_covers.json", "recipe_localizations.json"} or not manifest.is_file():
         return None
-    return _merged_bytes(base, base.stat().st_mtime_ns, manifest, manifest.stat().st_mtime_ns)
+    additions = manifest.with_name("additional_recipes.json")
+    return _merged_bytes(base, base.stat().st_mtime_ns, manifest, manifest.stat().st_mtime_ns,
+                         additions.stat().st_mtime_ns if additions.is_file() else None)
 
 
 def check_updated_menu(payload, manifest):
     from backend.demo_server import ServiceError
 
     entries = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
-    updated = {recipe_id for recipe_id, entry in entries.items() if 0 in entry["frames"]}
+    updated = updated_ids(entries, additional_recipes(manifest))
     meal = payload.get("meal")
     if not isinstance(meal, dict):
         raise ServiceError(400, "请核对本餐设置。")
@@ -82,7 +112,8 @@ def refresh_index(index, library, manifest):
         entry = entries.get(recipe["id"], {})
         if "steps" in entry and entry["signature"] == step_signature(recipe["steps"]):
             steps_by_id[recipe["id"]] = entry["steps"]
-    rows = json.loads(index.read_text(encoding="utf-8"))
+    published = updated_ids(entries, additional_recipes(manifest))
+    rows = [row for row in json.loads(index.read_text(encoding="utf-8")) if row["id"] in published]
     for row in rows:
         steps = steps_by_id.get(row["id"])
         if steps:

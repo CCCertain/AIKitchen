@@ -12,6 +12,12 @@ const all = call('init',{recipes:assets[0],translation:assets[1],covers:assets[2
 assert(Array.isArray(all));
 const updated = new Set(Object.entries(JSON.parse(assets[2])).filter(([,v])=>v.team_updated).map(([id])=>id));
 assert(updated.size >= 3);
+assert.deepEqual(new Set(all.map(({ id }) => id)), updated);
+assert.equal(all.length, updated.size);
+assert(JSON.parse(assets[0]).recipes.every(({ id }) => updated.has(id)));
+assert(Object.keys(JSON.parse(assets[1])).every(id => updated.has(id)));
+assert(!call('named', { request: '番茄炒蛋' }).includes('egg'));
+
 const now = Date.now();
 const brief = {
   scene:'日常晚餐', people:3, count:3, budget:200, target:now+7200000, request:'推荐三道家常菜', avoid:'',
