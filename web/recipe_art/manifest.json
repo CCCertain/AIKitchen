@@ -3611,80 +3611,6 @@
       6
     ]
   },
-  "htc_636808171f3d3a8b10": {
-    "signature": "7ef26d1488924236186ed9de392aacd72ef71feea3c8f9b81236c7899aeb7d0a",
-    "frames": [
-      0,
-      1,
-      2,
-      3
-    ],
-    "steps": [
-      {
-        "title": "备菜与处理",
-        "detail": "在大碗中混合酸奶、生姜泥、大蒜泥、红辣椒粉、姜黄粉、盐、柠檬汁",
-        "minutes": 4,
-        "needs": [
-          "cook"
-        ]
-      },
-      {
-        "title": "备菜与处理",
-        "detail": "放入鸡肉块，充分裹上腌料",
-        "minutes": 4,
-        "needs": [
-          "cook"
-        ]
-      },
-      {
-        "title": "冷藏腌制",
-        "detail": "盖好后冷藏腌制至少一小时。",
-        "minutes": 60,
-        "needs": [
-          "cook"
-        ]
-      },
-      {
-        "title": "煎鸡肉",
-        "detail": "将沥去多余腌料的鸡肉用油煎至两面上色，先盛出，稍后继续炖熟。",
-        "minutes": 7,
-        "needs": [
-          "cook",
-          "burner",
-          "wok"
-        ]
-      },
-      {
-        "title": "煮番茄酱底",
-        "detail": "将番茄、洋葱、腰果、姜和蒜加水煮软，放温后打细，过滤备用。",
-        "minutes": 18,
-        "needs": [
-          "cook",
-          "burner",
-          "wok"
-        ]
-      },
-      {
-        "title": "炖至鸡肉熟透",
-        "detail": "融化黄油，加入番茄酱底与香料炒香。倒回鸡肉，加入糖和奶油，小火炖至鸡肉熟透，最后加入综合香料和葫芦巴叶后装盘。",
-        "minutes": 16,
-        "needs": [
-          "cook",
-          "burner",
-          "wok"
-        ]
-      },
-      {
-        "title": "清洗炒锅",
-        "detail": "关火，待锅具降温后清洁。",
-        "minutes": 3,
-        "needs": [
-          "cook",
-          "wok"
-        ]
-      }
-    ]
-  },
   "wk_940fe968df878ab7": {
     "signature": "f2a239602b8957e6a22972799099ab4d7532b31a51850949cc37f465baba6573",
     "frames": [
@@ -3703,17 +3629,6 @@
       2,
       3,
       4
-    ]
-  },
-  "wk_d2519d385aedd3d9": {
-    "signature": "affcfd857f625ee8ebf2cae4a3828f18c579e33130ab47fb608bb7dc3880a857",
-    "frames": [
-      0,
-      1,
-      2,
-      3,
-      4,
-      5
     ]
   },
   "wk_df24dd4150b2003a": {
@@ -5379,22 +5294,6 @@
       8,
       9,
       10
-    ]
-  },
-  "htc_c61aa113077b5cef69": {
-    "signature": "e903576a21870b762579a0b17c07ac17d98ad90ac42d09d2e3d3ce9fbeec756f",
-    "frames": [
-      0,
-      2,
-      3,
-      5,
-      6,
-      8,
-      9,
-      10,
-      11,
-      12,
-      13
     ]
   },
   "htc_1157639fe340eb7237": {
@@ -8101,17 +8000,6 @@
       2,
       3,
       4
-    ]
-  },
-  "wk_f7a4ce37b88eb23c": {
-    "signature": "87dccb66f1e4734ded699c2c71201edb7b284a96a6441acb67a85c5127cc4e7a",
-    "frames": [
-      0,
-      1,
-      2,
-      3,
-      4,
-      5
     ]
   },
   "wk_59a945114758443c": {
