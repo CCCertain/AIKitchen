@@ -774,7 +774,7 @@ class _KitchenNotesPageState extends State<KitchenNotesPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('我的厨房')),
+    appBar: AppBar(title: const Text('我的')),
     body: AnimatedBuilder(
       animation: kitchen,
       builder: (context, _) => ListView(

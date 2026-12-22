@@ -2284,7 +2284,7 @@ class _MealFeedbackPageState extends State<MealFeedbackPage> {
               builder: (_) => const KitchenNotesPage(initialSection: '相册'),
             ),
           ),
-          child: const Text('去我的厨房添加成品照片'),
+          child: const Text('去我的页面添加成品照片'),
         ),
       ],
     ),

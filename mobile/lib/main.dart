@@ -13,6 +13,8 @@ import 'wechef_brand.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'kitchen_editing.dart';
+import 'wechef_auth.dart';
+import 'wechef_theme.dart';
 
 import 'cooking_session.dart';
 import 'cooking_step_list.dart';
@@ -32,11 +34,11 @@ import 'taste_insights.dart';
 
 export 'wechef_brand.dart' show appDisplayName;
 
-const _paper = Color(0xFFF5EDE2);
-const _ink = Color(0xFF2A1C14);
-const _red = Color(0xFFB54128);
-const _leaf = Color(0xFF3C6E4E);
-const _light = Color(0xFFFFFDF9);
+const _paper = Color(0xFFF3F1EC);
+const _ink = Color(0xFF1C1A18);
+const _red = Color(0xFF9C5A3C);
+const _leaf = Color(0xFF3E5846);
+const _light = Color(0xFFFFFFFF);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -73,7 +75,7 @@ class MyApp extends StatelessWidget {
         secondary: _leaf,
         surface: _paper,
       ),
-      scaffoldBackgroundColor: _paper,
+      scaffoldBackgroundColor: Wc.grouped,
       dividerColor: const Color(0x141E1916),
       dividerTheme: const DividerThemeData(color: Color(0x141E1916)),
       iconTheme: const IconThemeData(size: 22),
@@ -81,7 +83,7 @@ class MyApp extends StatelessWidget {
         style: ButtonStyle(iconSize: WidgetStatePropertyAll(22)),
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: _paper,
+        backgroundColor: Wc.grouped,
         foregroundColor: _ink,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
@@ -99,27 +101,27 @@ class MyApp extends StatelessWidget {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-          side: const BorderSide(color: Color(0x141E1916)),
+          borderRadius: BorderRadius.circular(Wc.radius),
+          side: const BorderSide(color: Wc.line),
         ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: _light,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: _light,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: const Color(0xFFFFF2EB),
+        indicatorColor: Wc.accentSoft,
         indicatorShape: const StadiumBorder(),
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
@@ -190,7 +192,7 @@ class MyApp extends StatelessWidget {
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-          shape: const StadiumBorder(),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -200,11 +202,42 @@ class MyApp extends StatelessWidget {
           minimumSize: const Size(0, 46),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           textStyle: const TextStyle(fontWeight: FontWeight.w700),
-          shape: const StadiumBorder(),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: Wc.ink,
+        contentTextStyle: const TextStyle(fontSize: 12.5, color: Colors.white),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: const WidgetStatePropertyAll(Colors.white),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? Wc.green
+              : const Color(0x241C1A18),
+        ),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      ),
+      listTileTheme: const ListTileThemeData(
+        contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        titleTextStyle: TextStyle(fontSize: 14, color: Wc.ink),
+        subtitleTextStyle: TextStyle(fontSize: 12, color: Wc.muted),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: Wc.accent,
+        linearTrackColor: Wc.line,
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: WcPageTransitionsBuilder(),
+          TargetPlatform.iOS: WcPageTransitionsBuilder(),
+        },
+      ),
     ),
-    home: KitchenHub(
+    home: WechefAuthGate(
+      child: KitchenHub(
       onDesign: (page, slot) => Navigator.of(page).push<void>(
         MaterialPageRoute(builder: (_) => MealRequestPage(slot: slot)),
       ),
@@ -217,6 +250,7 @@ class MyApp extends StatelessWidget {
             day: day,
           ),
         ),
+      ),
       ),
     ),
   );

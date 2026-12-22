@@ -11,13 +11,14 @@ import 'personal_kitchen.dart';
 import 'recipe_catalog.dart';
 import 'sample_meal.dart';
 import 'wechef_brand.dart';
+import 'wechef_theme.dart';
 
-const _terracotta = Color(0xFFB54128);
-const _card = Color(0xFFFFFDF9);
+const _terracotta = Color(0xFF9C5A3C);
+const _card = Color(0xFFFFFFFF);
 const _border = Color(0x3DA88A66);
-const _muted = Color(0xFF6E5A49);
-const _espresso = Color(0xFF2A1C14);
-const _mint = Color(0xFF3C6E4E);
+const _muted = Color(0xFF8C857C);
+const _espresso = Color(0xFF1C1A18);
+const _mint = Color(0xFF3E5846);
 
 void _open(BuildContext context, Widget page) =>
     Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
@@ -75,13 +76,41 @@ class _KitchenHubState extends State<KitchenHub> {
               ),
             )
           : null,
-      title: Text(
-        [appDisplayName, '三餐搭配', '厨房动态', '我的厨房', '个性化厨房'][_tab],
-        style: TextStyle(
-          fontSize: _tab == 0 ? 24 : 20,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
+      title: _tab == 0
+          ? const Row(
+              children: [
+                Text(
+                  'wechef',
+                  style: TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -.8,
+                    height: 1,
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.only(top: 14),
+                  child: Icon(Icons.circle, size: 6, color: Wc.accent),
+                ),
+                SizedBox(width: 10),
+                Padding(
+                  padding: EdgeInsets.only(top: 3),
+                  child: Text(
+                    '微厨 · 智能配餐',
+                    style: TextStyle(
+                      fontSize: 11,
+                      letterSpacing: 1,
+                      color: Wc.muted,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : Text(
+              [appDisplayName, '三餐搭配', '厨房动态', '我的', '个性化厨房'][_tab],
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
     ),
     body: Align(
       alignment: Alignment.topCenter,
@@ -138,7 +167,7 @@ class _KitchenHubState extends State<KitchenHub> {
             NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
               selectedIcon: Icon(Icons.person_rounded, color: _terracotta),
-              label: '我的厨房',
+              label: '我的',
             ),
             NavigationDestination(
               icon: Icon(Icons.kitchen_outlined),
@@ -176,46 +205,34 @@ class _Home extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SupperCover(onPlan: () => onArrange(context, const [])),
+          const WcLargeTitle('今天吃什么', caption: '今天 · 晚上好'),
+          WcReveal(
+            child: _SupperCover(onPlan: () => onArrange(context, const [])),
+          ),
           const SizedBox(height: 14),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: _card,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: _border),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x121E1916),
-                  blurRadius: 18,
-                  offset: Offset(0, 6),
-                ),
-              ],
-            ),
+          WcReveal(
+            index: 1,
             child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(999),
+              color: Wc.fill,
+              borderRadius: BorderRadius.circular(12),
               child: InkWell(
                 onTap: openCatalog,
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: BorderRadius.circular(12),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 13,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
                   child: Row(
                     spacing: 10,
                     children: [
-                      const Icon(Icons.search_rounded, color: _terracotta),
+                      const Icon(Icons.search_rounded, color: Wc.muted, size: 20),
                       Expanded(
                         child: Text(
-                          '搜索菜谱',
+                          '搜索菜谱、食材或菜名',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: _muted,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
-                      const Icon(Icons.chevron_right_rounded, color: _muted),
                     ],
                   ),
                 ),
@@ -296,7 +313,7 @@ class _Home extends StatelessWidget {
                   ),
                   _HomeLink(
                     width: width,
-                    title: '我的厨房',
+                    title: '我的',
                     icon: Icons.person_outline_rounded,
                     tint: const Color(0xFFFDF6E6),
                     iconColor: const Color(0xFFA8620C),
