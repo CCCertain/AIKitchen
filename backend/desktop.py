@@ -32,6 +32,7 @@ STATIC = {
     '/': FRONTEND / 'index.html',
     '/style.css': FRONTEND / 'style.css',
     '/app.js': FRONTEND / 'app.js',
+    '/assistant.js': FRONTEND / 'assistant.js',
     '/three.min.js': FRONTEND / 'three.min.js',
     '/sunlit-bg.jpg': FRONTEND / 'sunlit-bg.jpg',
     '/sunlit-cover.jpg': FRONTEND / 'sunlit-cover.jpg',

@@ -13,11 +13,14 @@ import 'kitchen_scene.dart';
 
 import 'kitchen_notes.dart';
 import 'kitchen_store.dart';
+import 'meal_assistant.dart';
+import 'meal_assistant_sheet.dart';
 import 'meal_planner.dart';
 import 'recipe_cover.dart' show RecipeThumbnail;
 import 'recipe_cooking.dart' show recipeTimerClock, showRecipeTimerDuration;
 import 'serving_plan.dart';
 import 'table_cooking.dart';
+import 'voice_service.dart';
 
 const _second = 1000;
 
@@ -51,6 +54,8 @@ Future<void> openCooking(
   Set<String> prepared = const {},
   int? preparedAt,
   bool? useKitchenView,
+  CookSkills cookSkills = const {},
+  Map<int, String> cookNames = const {},
 }) async {
   await kitchen.load();
   if (!context.mounted) return;
@@ -119,6 +124,11 @@ Future<void> openCooking(
     'dish_ids': menu.map((dish) => dish.id).toList(),
     'portion_factors': portionFactors,
     'tool_quantities': brief.toolQuantities,
+    'cook_skills': cookSkills,
+    if (cookNames.isNotEmpty)
+      'cook_names': {
+        for (final entry in cookNames.entries) '${entry.key}': entry.value,
+      },
     'task_graph': graph.toJson(),
     'prepared_tasks': prepared.toList(),
     'facts': <String, dynamic>{
@@ -145,6 +155,23 @@ Future<void> openCooking(
   );
 }
 
+/// 从会话数据里读回技能表；旧会话没有这个字段时返回空表，行为不变。
+CookSkills readCookSkills(Object? raw) {
+  if (raw is! Map) return const {};
+  final skills = <String, Map<String, double>>{};
+  for (final entry in raw.entries) {
+    if (entry.key is! String || entry.value is! Map) continue;
+    final profile = <String, double>{};
+    for (final factor in (entry.value as Map).entries) {
+      if (factor.key is String && factor.value is num) {
+        profile[factor.key as String] = (factor.value as num).toDouble();
+      }
+    }
+    if (profile.isNotEmpty) skills[entry.key as String] = profile;
+  }
+  return skills;
+}
+
 MealSchedule remainingMeal(
   List<DishTask> tasks,
   Map<String, List<String>> resources,
@@ -153,6 +180,7 @@ MealSchedule remainingMeal(
   int target, {
   Map<String, Set<String>> dependencies = const {},
   Map<String, int> durations = const {},
+  CookSkills cookSkills = const {},
 }) {
   final done = <String, ActualWindow>{};
   final active = <String, ActualWindow>{};
@@ -208,6 +236,9 @@ MealSchedule remainingMeal(
     cancelled: cancelled,
     thorough: false,
     dependencies: dependencies,
+    cookSkills: cookSkills,
+    // 手动改过计时的工序是实测证据，技能系数不再二次缩放。
+    unscaled: durations.keys.toSet(),
   );
 }
 
@@ -217,10 +248,14 @@ class CookingPage extends StatefulWidget {
     required this.data,
     this.clock = DateTime.now,
     this.initialKitchenView = false,
+    this.assistantClientFactory,
+    this.assistantVoice,
   });
   final Map<String, dynamic> data;
   final DateTime Function() clock;
   final bool initialKitchenView;
+  final AssistantClientFactory? assistantClientFactory;
+  final VoiceService? assistantVoice;
 
   @override
   State<CookingPage> createState() => _CookingPageState();
@@ -235,6 +270,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       if (entry.key is String && entry.value is int)
         entry.key as String: entry.value as int,
   };
+  late final _cookSkills = readCookSkills(_data['cook_skills']);
   late TableCooking? _graph = _data['task_graph'] is Map
       ? TableCooking.restore(_data['task_graph'] as Map)
       : null;
@@ -260,6 +296,32 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   int get _now => widget.clock().millisecondsSinceEpoch;
 
   MealBrief get _brief => _restoreBrief(_data);
+  Map<int, String> get _cookNames {
+    final raw = _data['cook_names'];
+    if (raw is! Map) return const {};
+    return {
+      for (final entry in raw.entries)
+        if (int.tryParse('${entry.key}') case final cook?
+            when entry.value is String &&
+                (entry.value as String).trim().isNotEmpty)
+          cook: (entry.value as String).trim(),
+    };
+  }
+
+  String _displayLane(String lane) {
+    if (lane.startsWith('备餐人 ')) {
+      final cook = int.tryParse(lane.substring(4));
+      final name = cook == null ? null : _cookNames[cook];
+      if (name != null) return name;
+    }
+    return lane;
+  }
+
+  List<String> _cookDisplayList() => [
+    for (var cook = 1; cook <= _brief.cooks; cook++)
+      _cookNames[cook] ?? '备餐人 $cook',
+  ];
+
   Map<String, double> get _portionFactors => {
     for (final entry in (_data['portion_factors'] as Map? ?? const {}).entries)
       if (entry.key is String && entry.value is num)
@@ -382,29 +444,56 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _act(
+  String _actVerb(String action) => switch (action) {
+    'start' => '开始',
+    'pause' => '暂停',
+    'resume' => '继续',
+    'extend' => '延长',
+    'retime' => '修改剩余时间',
+    'done' => '确认完成',
+    'cancel' => '取消',
+    _ => '操作',
+  };
+
+  String? _applyAct(
     DishTask task,
     ActualWindow slot,
     String action, {
     int? seconds,
-  }) async {
-    if (_saving) return;
+    int extendMinutes = 5,
+  }) {
     final now = _now;
     final before = _facts[task.id] as Map?;
     final updated = before == null
         ? <String, dynamic>{}
         : Map<String, dynamic>.from(before);
     final status = before?['status'];
-    if (action != 'start' && status != 'running' && status != 'paused') return;
+    if (action != 'start' && status != 'running' && status != 'paused') {
+      final label = switch (status) {
+        'done' => '已完成',
+        'cancelled' => '已取消',
+        null => '还没开始',
+        _ => '当前状态不可操作',
+      };
+      return '“${task.dish} · ${task.recipe.title}”$label，不能${_actVerb(action)}。';
+    }
     String reason;
     switch (action) {
       case 'start':
-        if (before != null) return;
-        if (taskParents(
+        if (before != null) {
+          return '“${task.dish} · ${task.recipe.title}”已经开始过，不能重复开始。';
+        }
+        final blockers = taskParents(
           task,
           _dependencies,
-        ).any((id) => _facts[id]?['status'] != 'done')) {
-          return;
+        ).where((id) => _facts[id]?['status'] != 'done').toList();
+        if (blockers.isNotEmpty) {
+          final names = [
+            for (final id in blockers)
+              _tasks.where((item) => item.id == id).firstOrNull?.recipe.title ??
+                  id,
+          ];
+          return '前置工序还没完成：${names.join('、')}。';
         }
         final inUse = _facts.values.cast<Map>().where(
           (fact) => ['running', 'paused'].contains(fact['status']),
@@ -413,8 +502,11 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
           for (final fact in inUse) ...(fact['lanes'] as List).cast<String>(),
         };
         final lanes = freeTaskLanes(task, _resources, used, slot.lanes);
-        if (lanes == null) return;
-        final timer = seconds! * _second;
+        if (lanes == null) {
+          return '当前没有空闲的人手或厨具，先暂停或完成其他步骤，再开始“${task.recipe.title}”。';
+        }
+        if (seconds == null) return '缺少计时时长。';
+        final timer = seconds * _second;
         updated.addAll({
           'status': 'running',
           'start': now,
@@ -436,9 +528,10 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         final remaining = status == 'paused'
             ? before!['remaining'] as int
             : math.max(0, (before!['deadline'] as int) - now);
-        final duration = seconds == null
-            ? remaining + 5 * minuteMs
-            : seconds * _second;
+        final duration = action == 'extend'
+            ? remaining + extendMinutes * minuteMs
+            : (seconds ?? 0) * _second;
+        if (action == 'retime' && seconds == null) return '缺少新的剩余时间。';
         final previousTotal =
             before['timer_total_ms'] as int? ??
             (_timerOverrides[task.id] ?? task.recipe.minutes * 60) * _second;
@@ -450,21 +543,24 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
           updated['deadline'] = now + duration;
         }
         if (action == 'retime') updated['estimate_buffer'] = 0;
-        reason = action == 'extend' ? '延长 5 分钟，后续安排已更新' : '剩余时间已调整，后续安排已更新';
+        reason = action == 'extend'
+            ? '延长 $extendMinutes 分钟，后续安排已更新'
+            : '剩余时间已调整，后续安排已更新';
       case 'done':
         updated['status'] = 'done';
         updated['end'] = now;
         reason = '已确认完成，释放设备和人手';
       case 'cancel':
-        if (_graph?.batches.containsKey(task.id) ?? false) return;
+        if (_graph?.batches.containsKey(task.id) ?? false) {
+          return '这道菜的剩余步骤需要一起取消，请按菜取消。';
+        }
         updated['status'] = 'cancelled';
         updated['end'] = now;
         reason = '取消这道菜的剩余步骤';
       default:
-        return;
+        return '不支持的操作。';
     }
     setState(() {
-      _saving = true;
       _facts[task.id] = updated;
       _forecast = null;
       if (_focusedListTask == task.id &&
@@ -505,6 +601,10 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       }
       _update = '${task.dish}：$reason';
     });
+    return null;
+  }
+
+  Future<void> _persistAct(DishTask task) async {
     try {
       await _save(_update!, taskId: task.id);
       await _updateAlarm(task);
@@ -513,6 +613,69 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _act(
+    DishTask task,
+    ActualWindow slot,
+    String action, {
+    int? seconds,
+  }) async {
+    if (_saving) return;
+    final error = _applyAct(task, slot, action, seconds: seconds);
+    if (error != null) return;
+    setState(() => _saving = true);
+    await _persistAct(task);
+  }
+
+  String? _applyCookingMenu(List<Dish> menu, String message) {
+    final portions = _portionFactors;
+    final updatedPortions = mealPortionFactors(
+      menu,
+      _brief.people,
+      portionBases: kitchen.recipePortionBases,
+      fixedFactors: {
+        for (final dish in menu)
+          if (_startedDish(dish.id)) dish.id: portions[dish.id] ?? 1,
+      },
+    );
+    TableCooking? newGraph;
+    if (_graph case final old?) {
+      final prepared = (_data['prepared_tasks'] as List? ?? const [])
+          .cast<String>()
+          .toSet();
+      newGraph = buildTableCooking(
+        _brief,
+        menu,
+        prepared,
+        portionBases: kitchen.recipePortionBases,
+        portionFactors: updatedPortions,
+      );
+      final before = {
+        for (final row in (old.toJson()['tasks'] as List).cast<Map>())
+          row['id']: row,
+      };
+      final after = {
+        for (final row in (newGraph.toJson()['tasks'] as List).cast<Map>())
+          row['id']: row,
+      };
+      if (_facts.keys.any(
+        (id) => jsonEncode(before[id]) != jsonEncode(after[id]),
+      )) {
+        return '换菜会影响已经开始或确认的备料，请选另一道菜。';
+      }
+    }
+    setState(() {
+      _data['dish_ids'] = menu.map((dish) => dish.id).toList();
+      _forecast = null;
+      if (portions.isNotEmpty) _data['portion_factors'] = updatedPortions;
+      if (newGraph != null) {
+        _graph = newGraph;
+        _data['task_graph'] = newGraph.toJson();
+      }
+      _update = message;
+    });
+    return null;
   }
 
   Future<void> _changeMenu() async {
@@ -570,56 +733,486 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     );
     if (replacement == null || !mounted) return;
     final menu = [for (final dish in _menu) dish == from ? replacement : dish];
-    final portions = _portionFactors;
-    final updatedPortions = mealPortionFactors(
+    final error = _applyCookingMenu(
       menu,
-      _brief.people,
-      portionBases: kitchen.recipePortionBases,
-      fixedFactors: {
-        for (final dish in menu)
-          if (_startedDish(dish.id)) dish.id: portions[dish.id] ?? 1,
-      },
+      '已将${from.name}换成${replacement.name}，剩余步骤重新安排。',
     );
-    TableCooking? newGraph;
-    if (_graph case final old?) {
-      final prepared = (_data['prepared_tasks'] as List? ?? const [])
-          .cast<String>()
-          .toSet();
-      newGraph = buildTableCooking(
-        _brief,
-        menu,
-        prepared,
-        portionBases: kitchen.recipePortionBases,
-        portionFactors: updatedPortions,
-      );
-      final before = {
-        for (final row in (old.toJson()['tasks'] as List).cast<Map>())
-          row['id']: row,
+    if (error != null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    await _save(_update!);
+  }
+
+  MealSchedule _forecastNow() => remainingMeal(
+    _tasks,
+    _resources,
+    _facts,
+    _now,
+    _brief.serveAt.millisecondsSinceEpoch,
+    dependencies: _dependencies,
+    durations: _timerOverrides,
+    cookSkills: _cookSkills,
+  );
+
+  void _queueAssistantSave(String reason, {String? taskId}) {
+    setState(() => _saving = true);
+    unawaited(() async {
+      try {
+        await _save(reason, taskId: taskId);
+      } on PlatformException {
+        if (mounted) setState(() => _update = '本次操作未能写入手机，请检查存储。');
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
+    }());
+  }
+
+  String _assistantArgString(Map<String, Object?> arguments, String key) {
+    final raw = arguments[key];
+    if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+    throw FormatException('缺少参数 $key。');
+  }
+
+  Map<String, Object?> _assistantSnapshot() {
+    final now = _now;
+    final brief = _brief;
+    final forecast = _forecastNow();
+    final occupied = {
+      for (final item in _facts.values.cast<Map>())
+        if (['running', 'paused'].contains(item['status']))
+          ...(item['lanes'] as List).cast<String>(),
+    };
+    final taskLabels = {
+      for (final task in _tasks) task.id: '${task.dish} · ${task.recipe.title}',
+    };
+    final startedDishIds = [
+      for (final dish in _menu)
+        if (_startedDish(dish.id)) dish.id,
+    ];
+    final tasks = <Map<String, Object?>>[];
+    for (final task in _tasks) {
+      final fact = _facts[task.id] as Map?;
+      final status = fact?['status'] as String? ?? 'pending';
+      final slot = forecast.windows[task.id];
+      final ready =
+          status == 'pending' &&
+          slot != null &&
+          _canStart(task, slot, occupied);
+      final remainingSeconds = switch (status) {
+        'running' =>
+          math.max(0, ((fact!['deadline'] as int) - now) / _second).ceil(),
+        'paused' => ((fact!['remaining'] as int) / _second).ceil(),
+        _ => null,
       };
-      final after = {
-        for (final row in (newGraph.toJson()['tasks'] as List).cast<Map>())
-          row['id']: row,
+      final blockers = [
+        for (final parent in taskParents(task, _dependencies))
+          if (_facts[parent]?['status'] != 'done') taskLabels[parent] ?? parent,
+      ];
+      final item = <String, Object?>{
+        'task_id': task.id,
+        'dish_id': taskDishId(task.id),
+        'dish': task.dish,
+        'title': task.recipe.title,
+        'status': status,
+        'ready': ready,
+        if (fact?['prepared'] == true) 'prepared': true,
+        if (slot != null) 'plan_start': _time(slot.start),
+        if (slot != null) 'plan_end': _time(slot.end),
+        'lanes': [
+          for (final lane
+              in (fact?['lanes'] as List? ?? slot?.lanes ?? const []))
+            _displayLane('$lane'),
+        ],
+        'remaining_seconds': ?remainingSeconds,
+        if (status == 'running' && fact?['deadline'] is int)
+          'deadline_at': _time(fact!['deadline'] as int),
+        if (blockers.isNotEmpty && status == 'pending') 'blocked_by': blockers,
       };
-      if (_facts.keys.any(
-        (id) => jsonEncode(before[id]) != jsonEncode(after[id]),
-      )) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('换菜会影响已经开始或确认的备料，请选另一道菜。')),
-        );
-        return;
+      tasks.add(item);
+    }
+    int rank(Map<String, Object?> task) => switch (task['status']) {
+      'running' || 'paused' => 0,
+      _ when task['ready'] == true => 1,
+      'done' || 'cancelled' => 3,
+      _ => 2,
+    };
+    tasks.sort((a, b) {
+      final diff = rank(a).compareTo(rank(b));
+      if (diff != 0) return diff;
+      return '${a['plan_start'] ?? ''}'.compareTo('${b['plan_start'] ?? ''}');
+    });
+    final focus = [
+      ...tasks.where((task) => rank(task) == 0),
+      ...tasks.where((task) => rank(task) == 1),
+    ].take(4).toList();
+    for (final item in focus) {
+      final id = item['task_id'] as String?;
+      final guides = id == null ? null : _graph?.instructions[id];
+      if (guides == null || guides.isEmpty) continue;
+      item['instructions'] = [
+        for (final guide in guides.take(3))
+          {
+            'title': guide.title,
+            'detail': guide.detail.length > 140
+                ? '${guide.detail.substring(0, 140)}…'
+                : guide.detail,
+          },
+      ];
+    }
+    final readyAt = forecast.ready;
+    final targetAt = brief.serveAt.millisecondsSinceEpoch;
+    final late = math.max(0, ((readyAt - targetAt) / minuteMs).ceil());
+    final remainingMinutes = math.max(0, ((readyAt - now) / minuteMs).ceil());
+    return {
+      'now': widget.clock().toIso8601String(),
+      'target_at': brief.serveAt.toIso8601String(),
+      'ready_at': _time(readyAt),
+      'late_minutes': late,
+      'remaining_minutes': remainingMinutes,
+      'freshness': forecast.freshness,
+      'progress': {
+        'done': tasks.where((task) => task['status'] == 'done').length,
+        'cancelled': tasks
+            .where((task) => task['status'] == 'cancelled')
+            .length,
+        'running': tasks.where((task) => task['status'] == 'running').length,
+        'paused': tasks.where((task) => task['status'] == 'paused').length,
+        'pending': tasks.where((task) => task['status'] == 'pending').length,
+        'total': tasks.length,
+      },
+      'current_tasks': focus,
+      'next_task': focus.firstOrNull,
+      'tasks': tasks.take(48).toList(),
+      'started_dish_ids': startedDishIds,
+      'cook_names': {
+        for (final entry in _cookNames.entries) '${entry.key}': entry.value,
+      },
+      'cook_display': _cookDisplayList(),
+      'forecast': {
+        'ready_at': _time(readyAt),
+        'target_at': brief.serveAt.toIso8601String(),
+        'late_minutes': late,
+        'remaining_minutes': remainingMinutes,
+        'freshness': forecast.freshness,
+        'score': forecast.score,
+      },
+    };
+  }
+
+  AssistantToolResult _assistantStep(
+    String action,
+    Map<String, Object?> arguments,
+  ) {
+    if (_saving) {
+      return AssistantToolResult.error('正在保存上一次操作，请稍等一下再试。');
+    }
+    final taskId = _assistantArgString(arguments, 'task_id');
+    final task = _tasks.where((item) => item.id == taskId).firstOrNull;
+    if (task == null) {
+      return AssistantToolResult.error('没有编号为 $taskId 的工序，请重新读取状态。');
+    }
+    final forecast = _forecastNow();
+    final slot = forecast.windows[task.id];
+    if (slot == null) {
+      return AssistantToolResult.error('这道工序当前无法排入时间线。');
+    }
+    final seconds = action == 'start'
+        ? (_timerOverrides[task.id] ?? task.recipe.minutes * 60)
+        : null;
+    var extendMinutes = 5;
+    if (action == 'extend') {
+      final raw = arguments['minutes'];
+      if (raw != null) {
+        if (raw is! int || raw < 1 || raw > 120) {
+          return AssistantToolResult.error('延长分钟数需要是 1 到 120 的整数。');
+        }
+        extendMinutes = raw;
       }
     }
-    setState(() {
-      _data['dish_ids'] = menu.map((dish) => dish.id).toList();
-      _forecast = null;
-      if (portions.isNotEmpty) _data['portion_factors'] = updatedPortions;
-      if (newGraph != null) {
-        _graph = newGraph;
-        _data['task_graph'] = newGraph.toJson();
-      }
-      _update = '已将${from.name}换成${replacement.name}，剩余步骤重新安排。';
+    final error = _applyAct(
+      task,
+      slot,
+      action,
+      seconds: seconds,
+      extendMinutes: extendMinutes,
+    );
+    if (error != null) return AssistantToolResult.error(error);
+    final message = _update ?? '已更新工序。';
+    setState(() => _saving = true);
+    unawaited(_persistAct(task));
+    return AssistantToolResult.ok(message, {
+      'task_id': task.id,
+      'status': _facts[task.id]?['status'],
     });
-    await _save(_update!);
+  }
+
+  AssistantToolResult _assistantTool(
+    String name,
+    Map<String, Object?> arguments,
+  ) {
+    if (_saving && name != 'preview_change') {
+      return AssistantToolResult.error('正在保存上一次操作，请稍等一下再试。');
+    }
+    try {
+      switch (name) {
+        case 'sync_cook_names':
+          final raw = arguments['cook_names'];
+          if (raw is! Map) {
+            return AssistantToolResult.error('厨师名称数据有误。');
+          }
+          final names = <String, String>{};
+          for (final entry in raw.entries) {
+            final cook = int.tryParse('${entry.key}');
+            final value = entry.value;
+            if (cook == null || cook < 1 || cook > 8) continue;
+            if (value is! String) continue;
+            final trimmed = value.trim();
+            if (trimmed.isEmpty || trimmed.length > 16) continue;
+            names['$cook'] = trimmed;
+          }
+          setState(() {
+            if (names.isEmpty) {
+              _data.remove('cook_names');
+            } else {
+              _data['cook_names'] = names;
+            }
+            _update = '已更新厨师显示名。';
+          });
+          _queueAssistantSave(_update!);
+          return AssistantToolResult.ok('已保存厨师显示名。');
+        case 'start_step':
+          return _assistantStep('start', arguments);
+        case 'pause_step':
+          return _assistantStep('pause', arguments);
+        case 'resume_step':
+          return _assistantStep('resume', arguments);
+        case 'complete_step':
+          return _assistantStep('done', arguments);
+        case 'extend_step':
+          return _assistantStep('extend', arguments);
+        case 'adjust_resources':
+          final raw = arguments['cooks'];
+          if (raw is! int || raw < 1 || raw > 8) {
+            return AssistantToolResult.error('下厨人数需要是 1 到 8 的整数。');
+          }
+          if (raw == _brief.cooks) {
+            return AssistantToolResult.error('当前已经有 $raw 人下厨。');
+          }
+          setState(() {
+            _data['cooks'] = raw;
+            _forecast = null;
+            _update = '已调整为 $raw 人下厨，仅重新安排未开始的任务。';
+          });
+          _queueAssistantSave(_update!);
+          return AssistantToolResult.ok(_update!, {'cooks': raw});
+        case 'shift_serve_at':
+          final raw = arguments['minutes'];
+          if (raw is! int || raw < -480 || raw > 480 || raw == 0) {
+            return AssistantToolResult.error('平移分钟数需要是非零整数，范围 -480 到 480。');
+          }
+          final target = _brief.serveAt.millisecondsSinceEpoch + raw * minuteMs;
+          if (target <= _now) {
+            return AssistantToolResult.error('调整后的开饭时间不能早于现在。');
+          }
+          setState(() {
+            _data['target'] = target;
+            _forecast = null;
+            _update = '开饭目标调整为 ${_time(target)}，剩余步骤已重排。';
+          });
+          _queueAssistantSave(_update!);
+          return AssistantToolResult.ok(_update!, {'target_at': _time(target)});
+        case 'preview_change':
+          return _previewCookingChange(arguments);
+        case 'replace_dish':
+          final targetId = _assistantArgString(arguments, 'dish_id');
+          final replacementId = _assistantArgString(
+            arguments,
+            'replacement_id',
+          );
+          final index = _menu.indexWhere((dish) => dish.id == targetId);
+          if (index < 0) {
+            return AssistantToolResult.error('当前菜单里没有编号为 $targetId 的菜。');
+          }
+          final current = _menu[index];
+          final replacement = recipeById(replacementId);
+          if (replacement == null ||
+              !_brief.candidates().contains(replacement)) {
+            return AssistantToolResult.error('替换菜不符合当前预算、忌口或厨具条件。');
+          }
+          if (_startedDish(current.id)) {
+            return AssistantToolResult.error('“${current.name}”已经开始做了，不能整道替换。');
+          }
+          final menu = List<Dish>.of(_menu)..[index] = replacement;
+          final message =
+              '已将“${current.name}”换成“${replacement.name}”，剩余步骤已重新安排。';
+          final error = _applyCookingMenu(menu, message);
+          if (error != null) return AssistantToolResult.error(error);
+          _queueAssistantSave(message);
+          return AssistantToolResult.ok(message, {'dish_id': replacement.id});
+        case 'add_dish':
+          final dishId = _assistantArgString(arguments, 'dish_id');
+          final dish = recipeById(dishId);
+          if (dish == null) {
+            return AssistantToolResult.error('找不到编号为 $dishId 的菜。');
+          }
+          if (_menu.length >= 8) {
+            return AssistantToolResult.error('菜单已经有 8 道菜，不能再加了。');
+          }
+          if (_menu.any((item) => item.id == dish.id)) {
+            return AssistantToolResult.error('“${dish.name}”已经在菜单里了。');
+          }
+          final message = '已加入“${dish.name}”，剩余步骤已重新安排。';
+          final error = _applyCookingMenu([..._menu, dish], message);
+          if (error != null) return AssistantToolResult.error(error);
+          _queueAssistantSave(message);
+          return AssistantToolResult.ok(message, {'dish_id': dish.id});
+        case 'remove_dish':
+          final dishId = _assistantArgString(arguments, 'dish_id');
+          final index = _menu.indexWhere((dish) => dish.id == dishId);
+          if (index < 0) {
+            return AssistantToolResult.error('当前菜单里没有编号为 $dishId 的菜。');
+          }
+          if (_menu.length <= 1) {
+            return AssistantToolResult.error('菜单至少需要保留 1 道菜。');
+          }
+          final current = _menu[index];
+          if (_startedDish(current.id)) {
+            return AssistantToolResult.error('“${current.name}”已经开始做了，不能删除。');
+          }
+          final menu = List<Dish>.of(_menu)..removeAt(index);
+          final message = '已删除“${current.name}”，剩余步骤已重新安排。';
+          final error = _applyCookingMenu(menu, message);
+          if (error != null) return AssistantToolResult.error(error);
+          _queueAssistantSave(message);
+          return AssistantToolResult.ok(message, {'dish_id': dishId});
+        default:
+          return AssistantToolResult.error('做菜进行中不支持该操作。');
+      }
+    } on FormatException catch (error) {
+      return AssistantToolResult.error(error.message);
+    }
+  }
+
+  AssistantToolResult _previewCookingChange(Map<String, Object?> arguments) {
+    const cookingTools = {
+      'burners',
+      'wok',
+      'steamer',
+      'rice_cooker',
+      'oven',
+      'microwave',
+    };
+    if (cookingTools.any(arguments.containsKey)) {
+      return AssistantToolResult.error('开始做饭后厨具已经投入使用，不能预演改厨具数量。');
+    }
+    final now = _now;
+    var candidate = _brief;
+    final cooksRaw = arguments['cooks'];
+    if (cooksRaw != null) {
+      if (cooksRaw is! int || cooksRaw < 1 || cooksRaw > 8) {
+        return AssistantToolResult.error('下厨人数需要是 1 到 8 的整数。');
+      }
+      candidate = candidate.copyWith(cooks: cooksRaw);
+    }
+    final delayRaw = arguments['delay_minutes'];
+    if (delayRaw != null &&
+        (delayRaw is! int || delayRaw < -480 || delayRaw > 480)) {
+      return AssistantToolResult.error('开饭时间平移需要是 -480 到 480 的整数。');
+    }
+    final delay = delayRaw is int ? delayRaw : 0;
+    final target = candidate.serveAt.millisecondsSinceEpoch + delay * minuteMs;
+    if (target <= now) {
+      return AssistantToolResult.error('预演后的开饭时间早于现在。');
+    }
+    final before = _forecastNow();
+    final after = remainingMeal(
+      _tasks,
+      tableResources(candidate),
+      _facts,
+      now,
+      target,
+      dependencies: _dependencies,
+      durations: _timerOverrides,
+      cookSkills: _cookSkills,
+    );
+    final beforeReady = before.ready;
+    final afterReady = after.ready;
+    final delta = ((afterReady - beforeReady) / minuteMs).ceil();
+    final late = math.max(0, ((afterReady - target) / minuteMs).ceil());
+    final parts = <String>[];
+    if (cooksRaw is int) parts.add('人手改为 $cooksRaw 人');
+    if (delay > 0) parts.add('开饭目标推迟 $delay 分钟');
+    if (delay < 0) parts.add('开饭目标提前 ${-delay} 分钟');
+    final change = parts.isEmpty ? '当前设置不变' : parts.join('、');
+    final impact = delta == 0
+        ? '预计上桌时间基本不变'
+        : delta < 0
+        ? '预计上桌最多提前 ${-delta} 分钟'
+        : '预计上桌推迟 $delta 分钟';
+    final message =
+        '按当前进度预演：$change，预计上桌从 ${_time(beforeReady)} 变为 ${_time(afterReady)}，$impact'
+        '${late > 0 ? '，仍比目标晚 $late 分钟' : '，可以赶上目标'}。';
+    return AssistantToolResult.ok(message, {
+      'before_ready_at': _time(beforeReady),
+      'after_ready_at': _time(afterReady),
+      'ready_delta_minutes': delta,
+      'late_minutes': late,
+      'freshness': after.freshness,
+    });
+  }
+
+  Future<void> _openAssistant() async {
+    if (_saving) return;
+    final started = [
+      for (final dish in _menu)
+        if (_startedDish(dish.id)) '${dish.id}-0',
+    ];
+    final workspace = MealWorkspace(
+      brief: _brief,
+      menu: _menu,
+      prepared: started.toSet(),
+      cookNames: _cookNames,
+      availableFrom: DateTime.fromMillisecondsSinceEpoch(_now),
+      stage: 'cooking',
+      cookingSnapshot: _assistantSnapshot,
+      cookingToolHandler: _assistantTool,
+    );
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => MealAssistantSheet(
+        brief: _brief,
+        menu: _menu,
+        prepared: started.toSet(),
+        cookNames: _cookNames,
+        workspace: workspace,
+        clientFactory: widget.assistantClientFactory,
+        voice: widget.assistantVoice,
+        greeting: '我在帮你盯着这桌菜，可以问下一步、剩余时间，或让我开始、暂停、完成工序、调人手。',
+        suggestions: const ['现在该做什么', '还有多久能开饭', '把厨师 1 改名叫老王'],
+        onChanged: (brief, menu, cookNames) {
+          if (!mounted) return;
+          setState(() {
+            _data['cooks'] = brief.cooks;
+            _data['target'] = brief.serveAt.millisecondsSinceEpoch;
+            _data['dish_ids'] = menu.map((dish) => dish.id).toList();
+            if (cookNames.isEmpty) {
+              _data.remove('cook_names');
+            } else {
+              _data['cook_names'] = {
+                for (final entry in cookNames.entries)
+                  '${entry.key}': entry.value,
+              };
+            }
+            _forecast = null;
+          });
+        },
+      ),
+    );
   }
 
   Future<void> _finish() async {
@@ -685,6 +1278,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         target,
         dependencies: _dependencies,
         durations: _timerOverrides,
+        cookSkills: _cookSkills,
       );
       _forecastRefreshAt = (now ~/ minuteMs + 1) * minuteMs;
       for (final fact in _facts.values.cast<Map>()) {
@@ -747,6 +1341,36 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       now,
       cue,
     ).map((task) => byId[task.id]!).toList();
+    final startableNow = [
+      for (final task in queue)
+        if (priority(task) == 1 && remaining[task.id]!.start <= now + minuteMs)
+          task,
+    ];
+    final parallelStarts = parallelStartLanes(
+      startableNow,
+      _resources,
+      activeResources,
+      preferred: {
+        for (final task in startableNow) task.id: remaining[task.id]!.lanes,
+      },
+    );
+    final parallelLabels = <String, String>{
+      if (cue != null &&
+          parallelStarts.containsKey(cue.id) &&
+          cue.action == CookingAction.start)
+        cue.id: currentLabel,
+      for (final task in startableNow)
+        if (parallelStarts.containsKey(task.id) && task.id != cue?.id)
+          task.id: [
+            cookingStepLabels.first,
+            () {
+              final cookLane = parallelStarts[task.id]!
+                  .where((lane) => lane.startsWith('备餐人 '))
+                  .firstOrNull;
+              return cookLane == null ? null : _displayLane(cookLane);
+            }(),
+          ].nonNulls.join(' · '),
+    };
     final finished = ordered.where((task) => priority(task) == 3).toList();
     final focused = _kitchenView ? null : byId[_focusedListTask];
 
@@ -776,17 +1400,23 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       );
     }
 
-    Widget queueRow(DishTask task, int index) => CookingStepRow(
-      key: ValueKey('live-step-${task.id}'),
-      number: index + 1,
-      label: index == 0
-          ? currentLabel
-          : index < cookingStepLabels.length
-          ? cookingStepLabels[index]
-          : null,
-      step: summarize(task),
-      onTap: () => setState(() => _focusedListTask = task.id),
-    );
+    Widget queueRow(DishTask task, int index) {
+      final parallelLabel = parallelLabels[task.id];
+      return CookingStepRow(
+        key: ValueKey('live-step-${task.id}'),
+        number: index + 1,
+        label: index == 0
+            ? currentLabel
+            : parallelLabel ??
+                  (index < cookingStepLabels.length
+                      ? cookingStepLabels[index]
+                      : null),
+        highlight: index == 0 || parallelLabel != null,
+        step: summarize(task),
+        onTap: () => setState(() => _focusedListTask = task.id),
+      );
+    }
+
     final cost = menu.fold(
       0,
       (sum, dish) => sum + dish.costCents(brief.people),
@@ -805,6 +1435,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       Text(
         '目标 ${_time(brief.serveAt.millisecondsSinceEpoch)} · ${brief.cooks} 人下厨 · 食材估算 ¥${(cost / 100).toStringAsFixed(2)}',
       ),
+      Text('厨师：${_cookDisplayList().join('、')}'),
       if (actualEnd > target)
         Text('距目标晚 ${((actualEnd - target) / minuteMs).ceil()} 分钟'),
       for (final issue in forecast.freshness) Text(issue),
@@ -900,6 +1531,12 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                 ),
           actions: [
             IconButton(
+              key: const ValueKey('cooking-assistant-button'),
+              tooltip: '做饭助手',
+              icon: const Icon(Icons.auto_awesome),
+              onPressed: _saving ? null : _openAssistant,
+            ),
+            IconButton(
               tooltip: _kitchenView ? '切换到步骤列表' : '切换到 3D 厨房',
               icon: Icon(_kitchenView ? Icons.view_list : Icons.view_in_ar),
               onPressed: () => setState(() {
@@ -920,6 +1557,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                 queue,
                 summarize,
                 kitchenProgress,
+                parallelLabels,
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1145,6 +1783,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     List<DishTask> guide,
     CookingStepSummary Function(DishTask, {String? station}) summarize,
     String progress,
+    Map<String, String> parallelLabels,
     Widget mealTools,
   ) {
     final active = <String, List<DishTask>>{};
@@ -1155,8 +1794,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       preparationStation: 'prep',
       platingStation: 'plate',
       for (final entry in _resources.entries)
-        if (entry.key != 'cook')
-          for (final lane in entry.value) lane: entry.key,
+        for (final lane in entry.value) lane: entry.key,
     };
     for (final task in ordered) {
       final fact = _facts[task.id] as Map?;
@@ -1248,6 +1886,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       progress: progress,
       mealTools: mealTools,
       currentStepLabel: currentLabel,
+      stepLabels: parallelLabels,
       stepGuide: [
         for (final task in guide)
           summarize(task, station: primaryStation(task.id)),
@@ -1255,9 +1894,13 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       stations: [
         KitchenStation(preparationStation, 'prep', status(preparationStation)),
         for (final entry in _resources.entries)
-          if (entry.key != 'cook')
-            for (final lane in entry.value)
-              KitchenStation(lane, entry.key, status(lane)),
+          for (final lane in entry.value)
+            KitchenStation(
+              lane,
+              entry.key,
+              status(lane),
+              label: _displayLane(lane),
+            ),
         KitchenStation(platingStation, 'plate', status(platingStation)),
       ],
       focusedDetails: (id) {
@@ -1274,7 +1917,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         if (current == null && waiting == null) {
           return ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(station.id),
+            title: Text(_displayLane(station.id)),
             subtitle: const Text('暂无待做工序'),
           );
         }
@@ -1329,7 +1972,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             Text(
-              '${_time(slot.start)}–${_time(slot.end)} · ${displayLanes.join('、')}',
+              '${_time(slot.start)}–${_time(slot.end)} · ${displayLanes.map(_displayLane).join('、')}',
             ),
             if (status == null)
               Text(

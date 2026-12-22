@@ -1522,6 +1522,11 @@ legend {
   box-shadow: var(--shadow-xs);
 }
 .library-toolbar .category-filter:hover { background: var(--tint-peach); color: var(--accent); border-color: var(--accent-border); transform: translateY(-1px); }
+.library-toolbar .category-filter:focus-visible,
+.kitchen-camera .secondary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
 .library-toolbar .category-filter[aria-pressed="true"] {
   background: var(--accent-grad);
   color: #ffffff;
@@ -1817,7 +1822,15 @@ dialog::backdrop {
 }
 
 .kitchen-camera { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 12px 0 0; }
-.kitchen-camera .secondary { min-height: 36px; padding: 5px 13px; border-radius: 999px; font-size: 0.84rem; }
+.kitchen-camera .secondary { min-height: 36px; padding: 5px 13px; border-radius: 999px; font-size: 0.84rem; white-space: nowrap; }
+#immersive-kitchen .kitchen-camera { max-width: calc(100% - 32px); border-radius: 18px; }
+#meal-assistant { width: min(500px, calc(100% - 24px)); max-height: min(80dvh, 720px); }
+#assistant-log { max-height: 42dvh; overflow: auto; margin: 12px 0; }
+.assistant-message { padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: var(--surface-warm); color: var(--ink); }
+.assistant-message p { margin: 4px 0 0; overflow-wrap: anywhere; }
+#assistant-form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+#assistant-form label { flex: 1 1 180px; }
+#assistant-form input { width: 100%; }
 .kitchen-camera .meta { margin: 0 6px 0 auto; font-size: 0.82rem; }
 
 body:has(#immersive-kitchen[open]) { overflow: hidden; }

@@ -41,6 +41,31 @@ List<String>? freeTaskLanes(
   return lanes;
 }
 
+/// Greedily reserves lanes for as many ready tasks as can start together.
+/// Earlier tasks in [tasks] keep their planned lanes when possible, and later
+/// tasks only start if a free cook/device combination still exists.
+Map<String, List<String>> parallelStartLanes(
+  Iterable<DishTask> tasks,
+  Map<String, List<String>> resources,
+  Set<String> occupied, {
+  Map<String, List<String>> preferred = const {},
+}) {
+  final reserved = {...occupied};
+  final result = <String, List<String>>{};
+  for (final task in tasks) {
+    final lanes = freeTaskLanes(
+      task,
+      resources,
+      reserved,
+      preferred[task.id] ?? const [],
+    );
+    if (lanes == null) continue;
+    result[task.id] = lanes;
+    reserved.addAll(lanes);
+  }
+  return result;
+}
+
 Set<String> taskParents(
   DishTask task, [
   Map<String, Set<String>> additional = const {},
@@ -75,6 +100,93 @@ String taskDishId(String stepId) {
   return delimiter < 0 || stepId.startsWith('shared:')
       ? stepId
       : stepId.substring(0, delimiter);
+}
+
+/// Speed factor per task kind for one cook lane: 1.0 keeps the recipe time,
+/// below 1.0 is faster, above 1.0 is slower. An empty map keeps every cook
+/// interchangeable, which is exactly the behaviour before skills existed.
+typedef CookSkills = Map<String, Map<String, double>>;
+
+/// 用户填不出 0.75 这种系数，但能回答「谁更拿手」。三档定性档位映射到系数，
+/// 取值来自基准扫描（`mobile/tool/planner_benchmark.dart` 的技能场景）：
+/// 0.90/1.10 这类弱系数最差——跨度收益小、忙时极差却从 20 分钟涨到 57 分钟；
+/// 0.75/1.25 处跨度降约 23%、最忙备餐人的忙时与无技能基本持平。
+const cookSkillTiers = {'擅长': 0.75, '一般': 1.0, '生疏': 1.25};
+
+/// 档位表转系数表。未知档位和「一般」都不写入，因此全是「一般」时得到空表，
+/// 排程行为与没有技能时完全一致。
+CookSkills cookSkillsFromTiers(Map<String, Map<String, String>> tiers) {
+  final skills = <String, Map<String, double>>{};
+  for (final entry in tiers.entries) {
+    final factors = <String, double>{};
+    for (final skill in entry.value.entries) {
+      final factor = cookSkillTiers[skill.value];
+      if (factor == null || factor == 1.0) continue;
+      factors[skill.key] = factor;
+    }
+    if (factors.isNotEmpty) skills[entry.key] = factors;
+  }
+  return skills;
+}
+
+const cookSkillKindNames = {
+  'prep': '备菜切配',
+  'stir': '炒制',
+  'steam': '蒸制',
+  'staple': '主食',
+  'bake': '烘烤加热',
+  'wash': '清洗锅具',
+};
+
+/// Which kind of work a step is, used to look up a cook's skill factor.
+/// Anything that is not a cooking device counts as prep, so plating and
+/// seasoning fall under the same profile as washing and cutting.
+String taskSkillKind(DishTask task) {
+  final needs = task.recipe.needs;
+  if (task.recipe.title.contains('清洗')) return 'wash';
+  if (needs.contains('wok')) return 'stir';
+  if (needs.contains('steamer')) return 'steam';
+  if (needs.contains('rice_cooker')) return 'staple';
+  if (needs.contains('oven') || needs.contains('microwave')) return 'bake';
+  return 'prep';
+}
+
+/// Minutes this step takes when [lanes] supply its cook. Falls back to the
+/// recipe time when no profile applies, so an empty [skills] map leaves every
+/// duration untouched.
+int taskMinutesFor(DishTask task, Iterable<String> lanes, CookSkills skills) {
+  final nominal = task.recipe.minutes;
+  if (skills.isEmpty) return nominal;
+  for (final lane in lanes) {
+    if (!lane.startsWith('备餐人 ')) continue;
+    final factor = skills[lane]?[taskSkillKind(task)];
+    if (factor == null) continue;
+    final scaled = (nominal * factor).round();
+    return scaled < 1 ? 1 : scaled;
+  }
+  return nominal;
+}
+
+/// Fastest this step can be done by any available cook, which keeps the lower
+/// bound valid once skills make some cooks faster than the recipe time.
+int fastestMinutes(
+  DishTask task,
+  Map<String, List<String>> resources,
+  CookSkills skills,
+) {
+  if (skills.isEmpty || !task.recipe.needs.contains('cook')) {
+    return task.recipe.minutes;
+  }
+  final lanes = resources['cook'] ?? const <String>[];
+  if (lanes.isEmpty) return task.recipe.minutes;
+  // A true minimum over the cooks who could take it. Starting from the recipe
+  // time instead would break the bound whenever every cook is slower.
+  var best = taskMinutesFor(task, [lanes.first], skills);
+  for (final lane in lanes.skip(1)) {
+    final minutes = taskMinutesFor(task, [lane], skills);
+    if (minutes < best) best = minutes;
+  }
+  return best;
 }
 
 typedef DishServing = ({
@@ -135,6 +247,7 @@ ServingPlan planForServing(
   Map<String, List<String>>? kitchenResources,
   Map<String, Set<String>> dependencies = const {},
   Map<String, List<String>> taskDishes = const {},
+  CookSkills cookSkills = const {},
 }) {
   final tasks = taskGraph ?? mealTasks(menu);
   final resources = kitchenResources ?? brief.resources;
@@ -155,6 +268,7 @@ ServingPlan planForServing(
     done: done,
     thorough: thorough,
     dependencies: dependencies,
+    cookSkills: cookSkills,
   );
   final pending = tasks.where((task) => !done.containsKey(task.id)).toList()
     ..sort(
@@ -175,7 +289,7 @@ ServingPlan planForServing(
         dish: task.dish,
         title: task.recipe.title,
         start: (slot.start - first) ~/ minuteMs,
-        minutes: task.recipe.minutes,
+        minutes: (slot.end - slot.start) ~/ minuteMs,
         resources: slot.lanes,
         dependencies: {
           for (final parent in taskParents(task, dependencies))
@@ -189,7 +303,12 @@ ServingPlan planForServing(
       lastOnLane[lane] = task.id;
     }
   }
-  final required = _lowerBound(pending, resources, dependencies);
+  final required = _lowerBound(
+    pending,
+    resources,
+    dependencies,
+    cookSkills: cookSkills,
+  );
   final status = schedule.ready <= target && schedule.freshness.isEmpty
       ? ServingStatus.feasible
       : now + required.minutes * minuteMs > target
@@ -208,11 +327,166 @@ ServingPlan planForServing(
       for (final dish in menu)
         _dishServing(dish, tasks, schedule, done, target, taskDishes),
     ],
-    bottleneck: required.minutes > 0
-        ? '${required.name}至少要 ${required.minutes} 分钟，距开饭还有 $openMinutes 分钟。'
-        : '',
+    bottleneck: _bottleneckMessage(
+      required,
+      resources,
+      openMinutes,
+      schedule.ready,
+      target,
+      currentSpan: schedule.score[3],
+      evaluateUpgrade: (kind) {
+        final lanes = resources[kind];
+        if (lanes == null || lanes.isEmpty) return null;
+        final extra = kind == 'cook'
+            ? '备餐人 ${lanes.length + 1}'
+            : '${kitchenResourceNames[kind] ?? kind} ${lanes.length + 1}';
+        final upgraded = {
+          ...resources,
+          kind: [...lanes, extra],
+        };
+        try {
+          final trial = scheduleForServing(
+            tasks,
+            upgraded,
+            now,
+            target,
+            done: done,
+            dependencies: dependencies,
+            thorough: false,
+            cookSkills: cookSkills,
+          );
+          return (ready: trial.ready, span: trial.score[3]);
+        } on MealProblem {
+          return null;
+        }
+      },
+    ),
   );
 }
+
+String _bottleneckMessage(
+  ({String name, int minutes, int chain, Map<String, int> busy}) lowerBound,
+  Map<String, List<String>> resources,
+  int openMinutes,
+  int readyAt,
+  int target, {
+  int currentSpan = 0,
+  ({int ready, int span})? Function(String kind)? evaluateUpgrade,
+}) {
+  if (lowerBound.minutes <= 0) return '';
+  final base =
+      '${lowerBound.name}至少要 ${lowerBound.minutes} 分钟，距开饭还有 $openMinutes 分钟。';
+  final lateMinutes = readyAt > target
+      ? (readyAt - target + minuteMs - 1) ~/ minuteMs
+      : 0;
+  final lateNote = lateMinutes > 0 ? '按目前计划最早会晚 $lateMinutes 分钟开饭。' : '';
+  final resourceBounds =
+      <
+        ({
+          String kind,
+          String label,
+          int lanes,
+          int minutes,
+          int rawWithOneMore,
+          int withOneMore,
+          int saving,
+        })
+      >[];
+  for (final entry in lowerBound.busy.entries) {
+    final lanes = resources[entry.key]?.length ?? 0;
+    if (lanes < 1) continue;
+    final minutes = (entry.value / lanes).ceil();
+    final rawWithOneMore = (entry.value / (lanes + 1)).ceil();
+    resourceBounds.add((
+      kind: entry.key,
+      label: kitchenResourceNames[entry.key] ?? entry.key,
+      lanes: lanes,
+      minutes: minutes,
+      rawWithOneMore: rawWithOneMore,
+      withOneMore: rawWithOneMore,
+      saving: 0,
+    ));
+  }
+  resourceBounds.sort((a, b) {
+    final minutes = b.minutes.compareTo(a.minutes);
+    return minutes == 0 ? a.kind.compareTo(b.kind) : minutes;
+  });
+  final top = resourceBounds.firstOrNull;
+  if (top != null && top.minutes >= lowerBound.minutes) {
+    final otherMax = resourceBounds
+        .skip(1)
+        .fold<int>(0, (best, bound) => math.max(best, bound.minutes));
+    final nextBound = math.max(
+      math.max(lowerBound.chain, otherMax),
+      top.rawWithOneMore,
+    );
+    final saving = math.max(0, lowerBound.minutes - nextBound);
+    final unit = _resourceUnits[top.kind] ?? '个';
+    final extra = saving > 0
+        ? '理论上再加 1 $unit可把理论下界降到 $nextBound 分钟'
+              '（理论下界最多降低 $saving 分钟）。'
+        : '';
+    final simulated = evaluateUpgrade?.call(top.kind);
+    final actual = simulated == null
+        ? ''
+        : _upgradeNote(
+            unit: unit,
+            currentReady: readyAt,
+            currentSpan: currentSpan,
+            target: target,
+            simulated: simulated,
+          );
+    return '$base$lateNote当前最紧的是${top.label}：共需 ${lowerBound.busy[top.kind]} 分钟，'
+        '只有 ${top.lanes} $unit可用，理论下界 ${lowerBound.minutes} 分钟。$extra$actual'
+        '如果无法增加厨具或人手，优先提前开始或替换耗时的菜。';
+  }
+  final resourceNote =
+      top == null || top.minutes < math.max(1, lowerBound.minutes * 0.6)
+      ? ''
+      : '另外${top.label}单独理论下界 ${top.minutes} 分钟'
+            '${top.rawWithOneMore < top.minutes ? '，加 1 ${_resourceUnits[top.kind] ?? '个'}可把该资源下界降到 ${top.rawWithOneMore} 分钟（整体仍受前置链限制）' : ''}。';
+  return '$base$lateNote主要受${lowerBound.name}这条前置链限制，'
+      '增加人手或厨具无法缩短它；想更快需要提前开始、简化步骤或换做法更快的菜。$resourceNote';
+}
+
+String _upgradeNote({
+  required String unit,
+  required int currentReady,
+  required int currentSpan,
+  required int target,
+  required ({int ready, int span}) simulated,
+}) {
+  final currentLate = math.max(
+    0,
+    (currentReady - target + minuteMs - 1) ~/ minuteMs,
+  );
+  final nextLate = math.max(
+    0,
+    (simulated.ready - target + minuteMs - 1) ~/ minuteMs,
+  );
+  final savedLate = math.max(0, currentLate - nextLate);
+  if (savedLate > 0) {
+    final ending = nextLate == 0 ? '准点开饭' : '晚 $nextLate 分钟';
+    return '按当前菜单重排，加 1 $unit可把开饭时间提前 $savedLate 分钟'
+        '（从晚 $currentLate 分钟变为$ending）。';
+  }
+  final savedSpan = math.max(0, (currentSpan - simulated.span) ~/ minuteMs);
+  if (savedSpan > 0) {
+    final before = (currentSpan / minuteMs).ceil();
+    final after = (simulated.span / minuteMs).ceil();
+    return '按当前菜单重排，加 1 $unit可把整桌占用从 $before 分钟缩短到 '
+        '$after 分钟（可晚 $savedSpan 分钟再开工）。';
+  }
+  return '按当前菜单重排，加 1 $unit暂不能缩短总时间，瓶颈还在其他工序或厨具上。';
+}
+
+const _resourceUnits = {
+  'cook': '名',
+  'wok': '口',
+  'steamer': '口',
+  'stockpot': '口',
+  'frying_pan': '口',
+};
 
 DishServing _dishServing(
   Dish dish,
@@ -242,14 +516,17 @@ DishServing _dishServing(
   );
 }
 
-({String name, int minutes}) _lowerBound(
+({String name, int minutes, int chain, Map<String, int> busy}) _lowerBound(
   List<DishTask> tasks,
   Map<String, List<String>> resources,
-  Map<String, Set<String>> dependencies,
-) {
+  Map<String, Set<String>> dependencies, {
+  bool includePostServe = false,
+  CookSkills cookSkills = const {},
+}) {
   final critical = <String, int>{};
   final busy = <String, int>{};
   var bound = (name: '', minutes: 0);
+  var chain = 0;
   final byId = {for (final task in tasks) task.id: task};
   void visit(DishTask task) {
     if (critical.containsKey(task.id)) return;
@@ -262,20 +539,22 @@ DishServing _dishServing(
     }
     // Cleanup after plating may move past serving time. Leaving it out makes
     // this a lower bound even when some cleanup must happen earlier.
-    final end = predecessorLength + task.recipe.minutes;
+    final minutes = fastestMinutes(task, resources, cookSkills);
+    final end = predecessorLength + minutes;
     critical[task.id] = end;
+    chain = math.max(chain, end);
     if (end > bound.minutes) bound = (name: '${task.dish}的前置步骤', minutes: end);
     for (final resource in task.recipe.needs) {
       busy.update(
         resource,
-        (minutes) => minutes + task.recipe.minutes,
-        ifAbsent: () => task.recipe.minutes,
+        (total) => total + minutes,
+        ifAbsent: () => minutes,
       );
     }
   }
 
   for (final task in tasks) {
-    if (task.servingWindow != null) visit(task);
+    if (includePostServe || task.servingWindow != null) visit(task);
   }
   for (final entry in busy.entries) {
     final minutes = (entry.value / resources[entry.key]!.length).ceil();
@@ -286,8 +565,36 @@ DishServing _dishServing(
       );
     }
   }
-  return bound;
+  return (
+    name: bound.name,
+    minutes: bound.minutes,
+    chain: chain,
+    busy: Map.unmodifiable(busy),
+  );
 }
+
+/// The lower bound the planner itself uses for its feasibility certificate and
+/// bottleneck message, exposed so benchmarks and diagnostics share one
+/// definition instead of drifting apart.
+///
+/// By default it only counts work that must finish before the dishes are
+/// served, so cleanup after plating stays out of the bound — that is the
+/// right question for "can dinner start on time". Pass
+/// [includePostServe] to also count post-serve cleanup, which is the tighter
+/// bound for the total span, because the span runs until cleanup ends.
+({String name, int minutes, int chain, Map<String, int> busy}) servingLowerBound(
+  List<DishTask> tasks,
+  Map<String, List<String>> resources, {
+  Map<String, Set<String>> dependencies = const {},
+  bool includePostServe = false,
+  CookSkills cookSkills = const {},
+}) => _lowerBound(
+  tasks,
+  resources,
+  dependencies,
+  includePostServe: includePostServe,
+  cookSkills: cookSkills,
+);
 
 MealSchedule scheduleForServing(
   List<DishTask> tasks,
@@ -299,6 +606,8 @@ MealSchedule scheduleForServing(
   Set<String> cancelled = const {},
   bool thorough = true,
   Map<String, Set<String>> dependencies = const {},
+  CookSkills cookSkills = const {},
+  Set<String> unscaled = const {},
 }) {
   final stopwatch = Stopwatch()..start();
   final budget = thorough ? 700 : 200;
@@ -315,6 +624,17 @@ MealSchedule scheduleForServing(
       )
       .toList();
   final fixed = {...done, ...active};
+  for (final task in tasks) {
+    if (!fixed.containsKey(task.id) || cancelled.contains(task.id)) continue;
+    for (final parent in parents[task.id]!) {
+      if (cancelled.contains(parent)) continue;
+      if (!fixed.containsKey(parent)) {
+        throw MealProblem(
+          '工序「${task.dish}」已完成或进行中，但前置步骤「$parent」尚未开始，请先取消或重置该工序。',
+        );
+      }
+    }
+  }
   final pending = tasks.where((task) => !fixed.containsKey(task.id)).toList();
   final lanesByNeeds = <String, List<List<String>>>{};
   final laneOptions = {
@@ -334,6 +654,28 @@ MealSchedule scheduleForServing(
   };
   final byId = {for (final task in pending) task.id: task};
   final order = {for (final (index, task) in pending.indexed) task.id: index};
+  // 中途重排时把已完成/进行中的工作计入初始负载，新加入的帮手才能分到
+  // 更多剩余工序，而不是只按剩余任务平摊。
+  final initialLoad = <String, int>{};
+  for (final task in tasks) {
+    if (cancelled.contains(task.id) || !task.recipe.needs.contains('cook')) {
+      continue;
+    }
+    final slot = fixed[task.id];
+    if (slot == null) continue;
+    // Use the recorded window, so a skilled cook's shorter run counts as the
+    // work it actually took rather than the recipe estimate.
+    final minutes = (slot.end - slot.start) ~/ minuteMs;
+    for (final lane in slot.lanes) {
+      if (lane.startsWith('备餐人 ')) {
+        initialLoad.update(
+          lane,
+          (load) => load + minutes,
+          ifAbsent: () => minutes,
+        );
+      }
+    }
+  }
   final demand = <String, int>{};
   for (final task in pending) {
     for (final kind in task.recipe.needs) {
@@ -378,6 +720,21 @@ MealSchedule scheduleForServing(
   for (final task in pending) {
     measureTail(task);
   }
+  final head = <String, int>{};
+  int measureHead(DishTask task) {
+    if (head[task.id] case final cached?) return cached;
+    var before = 0;
+    for (final parent in taskParents(task, dependencies)) {
+      if (byId[parent] case final predecessor?) {
+        before = math.max(before, measureHead(predecessor));
+      }
+    }
+    return head[task.id] = before + task.recipe.minutes;
+  }
+
+  for (final task in pending) {
+    measureHead(task);
+  }
 
   MealSchedule? best;
   int? earliest;
@@ -409,11 +766,20 @@ MealSchedule scheduleForServing(
       (end, task) => math.max(end, windows[task.id]!.end),
     );
     final switches = _cookSwitches(pending, windows);
+    final skillMiss = _skillMiss(pending, windows, resources, cookSkills);
+    final cookSpread = _cookLoadSpread(
+      tasks,
+      windows,
+      resources,
+      cancelled: cancelled,
+    );
     final score = [
       late > 0 ? 1 : 0,
       late,
       penalty,
       math.max(last, serving) - first,
+      cookSpread,
+      skillMiss,
       waiting,
       switches,
     ];
@@ -423,7 +789,7 @@ MealSchedule scheduleForServing(
     }
   }
 
-  final attempts = thorough ? 6 : 2;
+  final attempts = thorough ? 12 : 2;
   final forwardPlans = <Map<String, ActualWindow>>[];
   for (var preference = 0; preference < attempts; preference++) {
     if (preference > 0 && stopwatch.elapsedMilliseconds >= budget) break;
@@ -433,6 +799,7 @@ MealSchedule scheduleForServing(
       parents,
       successors,
       tail,
+      head,
       laneOptions,
       watchedLanes,
       order,
@@ -443,6 +810,9 @@ MealSchedule scheduleForServing(
       target,
       backwards: false,
       preference: preference,
+      initialLoad: initialLoad,
+      skills: cookSkills,
+      unscaled: unscaled,
       expired: preference == 0
           ? null
           : () => stopwatch.elapsedMilliseconds >= budget,
@@ -471,6 +841,7 @@ MealSchedule scheduleForServing(
         parents,
         successors,
         tail,
+        head,
         laneOptions,
         watchedLanes,
         order,
@@ -481,6 +852,9 @@ MealSchedule scheduleForServing(
         anchor,
         backwards: true,
         preference: preference,
+        initialLoad: initialLoad,
+        skills: cookSkills,
+        unscaled: unscaled,
         expired: () => stopwatch.elapsedMilliseconds >= budget,
       );
       if (backward != null) consider(backward);
@@ -505,6 +879,73 @@ int _cookSwitches(List<DishTask> tasks, Map<String, ActualWindow> windows) {
     }
   }
   return switches;
+}
+
+/// Difference between the busiest and least busy cook, in minutes. A lower
+/// spread means helpers share the work instead of one person doing everything.
+int _cookLoadSpread(
+  List<DishTask> tasks,
+  Map<String, ActualWindow> windows,
+  Map<String, List<String>> resources, {
+  Set<String> cancelled = const {},
+}) {
+  final cookLanes = resources['cook'] ?? const <String>[];
+  if (cookLanes.length < 2) return 0;
+  final loads = {for (final lane in cookLanes) lane: 0};
+  for (final task in tasks) {
+    if (cancelled.contains(task.id) || !task.recipe.needs.contains('cook')) {
+      continue;
+    }
+    final slot = windows[task.id];
+    if (slot == null) continue;
+    // Count the time the slot actually occupies, so skill-shortened work is
+    // weighed against the minutes it really took.
+    final minutes = (slot.end - slot.start) ~/ minuteMs;
+    for (final lane in slot.lanes) {
+      if (loads.containsKey(lane)) loads[lane] = loads[lane]! + minutes;
+    }
+  }
+  final values = loads.values;
+  return values.reduce(math.max) - values.reduce(math.min);
+}
+
+/// Minutes this plan wastes by handing work to someone slower than the best
+/// available cook. Zero whenever no skill table applies, so the dimension
+/// never changes behaviour for plans without skills.
+int _skillMiss(
+  List<DishTask> tasks,
+  Map<String, ActualWindow> windows,
+  Map<String, List<String>> resources,
+  CookSkills skills,
+) {
+  if (skills.isEmpty) return 0;
+  final cookLanes = resources['cook'] ?? const <String>[];
+  if (cookLanes.length < 2) return 0;
+  var miss = 0;
+  for (final task in tasks) {
+    if (!task.recipe.needs.contains('cook')) continue;
+    final slot = windows[task.id];
+    if (slot == null) continue;
+    final lane = slot.lanes
+        .where((name) => name.startsWith('备餐人 '))
+        .firstOrNull;
+    if (lane == null) continue;
+    final kind = taskSkillKind(task);
+    var bestLane = cookLanes.first;
+    var bestFactor = skills[bestLane]?[kind] ?? 1.0;
+    for (final cook in cookLanes.skip(1)) {
+      final factor = skills[cook]?[kind] ?? 1.0;
+      if (factor < bestFactor) {
+        bestFactor = factor;
+        bestLane = cook;
+      }
+    }
+    if ((skills[lane]?[kind] ?? 1.0) <= bestFactor) continue;
+    final ideal = taskMinutesFor(task, [bestLane], skills);
+    final actual = (slot.end - slot.start) ~/ minuteMs;
+    miss += math.max(0, actual - ideal);
+  }
+  return miss;
 }
 
 Map<String, ActualWindow> _rightShift(
@@ -568,6 +1009,7 @@ Map<String, ActualWindow>? _trial(
   Map<String, Set<String>> parents,
   Map<String, List<String>> successors,
   Map<String, int> tail,
+  Map<String, int> head,
   Map<String, List<List<String>>> laneOptions,
   Map<String, Set<String>> watchedLanes,
   Map<String, int> order,
@@ -578,10 +1020,20 @@ Map<String, ActualWindow>? _trial(
   int target, {
   required bool backwards,
   required int preference,
+  Map<String, int> initialLoad = const {},
+  CookSkills skills = const {},
+  Set<String> unscaled = const {},
   bool Function()? expired,
 }) {
   final placed = {...fixed};
   final used = <String, List<ResourceInterval>>{};
+  final laneLoad = <String, int>{...initialLoad};
+  final tie = preference >= 8
+      ? {
+          for (final task in pending)
+            task.id: _stableHash('$preference:${task.id}'),
+        }
+      : const <String, int>{};
   final updated = <String, int>{};
   var revision = 0;
   void reserve(ActualWindow slot) {
@@ -606,7 +1058,8 @@ Map<String, ActualWindow>? _trial(
     for (final task in pending)
       if (blockers[task.id] == 0) task,
   ];
-  final cached = <String, ({int revision, ActualWindow slot})>{};
+  final cached =
+      <String, ({int revision, String? preferred, ActualWindow slot})>{};
   var remaining = pending.length;
   while (ready.isNotEmpty) {
     if (expired?.call() ?? false) return null;
@@ -620,22 +1073,52 @@ Map<String, ActualWindow>? _trial(
         from,
         (start, id) => math.max(start, fixed[id]?.end ?? from),
       );
-      final length = task.recipe.minutes * minuteMs;
+      final nominal = task.recipe.minutes * minuteMs;
+      // A task whose duration was measured or set by hand is evidence, not a
+      // prediction: skill factors must not scale it a second time.
+      int lengthFor(List<String> lanes) => unscaled.contains(task.id)
+          ? nominal
+          : taskMinutesFor(task, lanes, skills) * minuteMs;
       final boundary = backwards
           ? next.isEmpty
-                ? (task.servingWindow == null ? target + length : target)
+                ? (task.servingWindow == null ? target + nominal : target)
                 : next.map((id) => placed[id]!.start).reduce(math.min)
           : previous.fold(floor, (end, id) => math.max(end, placed[id]!.end));
       if (laneOptions[task.id]!.isEmpty) return null;
+      String? preferredCook;
+      for (final relatedId in [...previous, ...next]) {
+        final related = placed[relatedId];
+        if (related == null) continue;
+        for (final lane in related.lanes) {
+          if (lane.startsWith('备餐人 ')) {
+            preferredCook = lane;
+            break;
+          }
+        }
+        if (preferredCook != null) break;
+      }
       final version = watchedLanes[task.id]!.fold(
         0,
         (value, lane) => math.max(value, updated[lane] ?? 0),
       );
       final saved = cached[task.id];
-      final slot = saved?.revision == version
+      final slot =
+          saved?.revision == version && saved?.preferred == preferredCook
           ? saved!.slot
-          : _findSlot(laneOptions[task.id]!, length, used, boundary, backwards);
-      cached[task.id] = (revision: version, slot: slot);
+          : _findSlot(
+              laneOptions[task.id]!,
+              lengthFor,
+              used,
+              boundary,
+              backwards,
+              laneLoad,
+              preferredCook,
+            );
+      cached[task.id] = (
+        revision: version,
+        preferred: preferredCook,
+        slot: slot,
+      );
       if (backwards && slot.start < floor) return null;
       final window =
           task.servingWindow ??
@@ -646,21 +1129,43 @@ Map<String, ActualWindow>? _trial(
       final edge = backwards ? -slot.end : slot.start;
       final priority = backwards ? window : -tail[task.id]!;
       final score = switch (preference) {
-        1 => [priority, edge, -length],
-        2 => [edge, -length, priority],
-        3 => [edge, priority, length],
-        4 => [edge, -pressure[task.id]!, priority, -length],
+        1 => [priority, edge, -nominal],
+        2 => [edge, -nominal, priority],
+        3 => [edge, priority, nominal],
+        4 => [edge, -pressure[task.id]!, priority, -nominal],
         5 =>
           backwards
-              ? [priority, -length, edge]
+              ? [priority, -nominal, edge]
               : [
                   edge + math.min(15, 30 - tail[task.id]!) * minuteMs,
                   -pressure[task.id]!,
                   edge,
                 ],
-        _ => [edge, priority, -length],
+        6 =>
+          backwards
+              ? [-head[task.id]!, priority, -nominal, edge]
+              : [edge, -tail[task.id]!, -pressure[task.id]!, -nominal],
+        7 =>
+          backwards
+              ? [-head[task.id]!, -nominal, priority, edge]
+              : [edge, -(tail[task.id]! + pressure[task.id]!), -nominal],
+        8 =>
+          backwards
+              ? [-head[task.id]!, priority, edge, tie[task.id]!]
+              : [edge, -tail[task.id]!, -pressure[task.id]!, tie[task.id]!],
+        9 =>
+          backwards
+              ? [priority, -head[task.id]!, -nominal, tie[task.id]!]
+              : [edge, -pressure[task.id]!, -tail[task.id]!, tie[task.id]!],
+        10 =>
+          backwards ? [-head[task.id]!, tie[task.id]!] : [edge, tie[task.id]!],
+        11 =>
+          backwards
+              ? [priority, -head[task.id]!, edge, tie[task.id]!]
+              : [edge, -nominal, tie[task.id]!],
+        _ => [edge, priority, -nominal],
       };
-      score.add(order[task.id]!);
+      if (preference < 8) score.add(order[task.id]!);
       if (bestScore == null || compareScheduleScore(score, bestScore) < 0) {
         bestSlot = slot;
         bestScore = score;
@@ -668,19 +1173,39 @@ Map<String, ActualWindow>? _trial(
       }
     }
     if (chosen == null || bestSlot == null) return null;
-    placed[chosen.id] = bestSlot;
+    final placedTask = chosen;
+    placed[placedTask.id] = bestSlot;
     reserve(bestSlot);
-    ready.remove(chosen);
+    for (final lane in bestSlot.lanes) {
+      if (lane.startsWith('备餐人 ')) {
+        final worked = (bestSlot.end - bestSlot.start) ~/ minuteMs;
+        laneLoad.update(
+          lane,
+          (load) => load + worked,
+          ifAbsent: () => worked,
+        );
+      }
+    }
+    ready.remove(placedTask);
     remaining--;
     final unlocked = backwards
-        ? parents[chosen.id]!
-        : successors[chosen.id] ?? const [];
+        ? parents[placedTask.id]!
+        : successors[placedTask.id] ?? const [];
     for (final id in unlocked) {
       if (!blockers.containsKey(id)) continue;
       if (blockers.update(id, (count) => count - 1) == 0) ready.add(byId[id]!);
     }
   }
   return remaining == 0 ? placed : null;
+}
+
+int _stableHash(String input) {
+  var hash = 2166136261;
+  for (final code in input.codeUnits) {
+    hash ^= code;
+    hash = (hash * 16777619) & 0x7fffffff;
+  }
+  return hash;
 }
 
 void _reserve(List<ResourceInterval> slots, ActualWindow window) {
@@ -730,13 +1255,18 @@ List<List<String>> _availableLanes(
 
 ActualWindow _findSlot(
   List<List<String>> choices,
-  int length,
+  int Function(List<String> lanes) lengthFor,
   Map<String, List<ResourceInterval>> used,
   int boundary,
-  bool backwards,
-) {
+  bool backwards, [
+  Map<String, int> laneLoad = const {},
+  String? preferredCook,
+]) {
   ActualWindow? best;
+  int? bestLoad;
+  int? bestHandoff;
   for (final lanes in choices) {
+    final length = lengthFor(lanes);
     var start = backwards ? boundary - length : boundary;
     final busy = [for (final lane in lanes) ?used[lane]];
     while (true) {
@@ -760,8 +1290,37 @@ ActualWindow _findSlot(
       if (moved == start) break;
       start = moved;
     }
-    if (best == null || (backwards ? start > best.start : start < best.start)) {
-      best = (start: start, end: start + length, lanes: lanes);
+    final load = lanes.fold<int>(
+      0,
+      (total, lane) =>
+          total + (lane.startsWith('备餐人 ') ? (laneLoad[lane] ?? 0) : 0),
+    );
+    final handoff = preferredCook == null || lanes.contains(preferredCook)
+        ? 0
+        : 1;
+    final end = start + length;
+    final tieBetter =
+        handoff < (bestHandoff ?? 1) ||
+        (handoff == bestHandoff && (bestLoad == null || load < bestLoad));
+    // Forward plans compare completion time, because a slower cook can start
+    // earlier and still finish later. Backward plans are pinned at the
+    // boundary, so the later start is the shorter and better slot. With equal
+    // durations both reduce to the previous "earliest start" rule.
+    bool better;
+    if (best == null) {
+      better = true;
+    } else if (backwards) {
+      better = start > best.start || (start == best.start && tieBetter);
+    } else {
+      better =
+          end < best.end ||
+          (end == best.end &&
+              (start < best.start || (start == best.start && tieBetter)));
+    }
+    if (better) {
+      best = (start: start, end: end, lanes: lanes);
+      bestLoad = load;
+      bestHandoff = handoff;
     }
   }
   return best!;

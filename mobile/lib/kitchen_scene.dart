@@ -27,10 +27,13 @@ enum StationUse {
 }
 
 class KitchenStation {
-  const KitchenStation(this.id, this.kind, this.use);
+  const KitchenStation(this.id, this.kind, this.use, {this.label});
   final String id;
   final String kind;
   final StationUse use;
+  final String? label;
+
+  String get displayName => label ?? id;
 }
 
 class KitchenScene extends StatefulWidget {
@@ -44,6 +47,7 @@ class KitchenScene extends StatefulWidget {
     this.mealTools,
     this.stepGuide = const [],
     this.currentStepLabel = '现在做',
+    this.stepLabels = const {},
     this.focusedDetails,
   });
 
@@ -55,6 +59,7 @@ class KitchenScene extends StatefulWidget {
   final Widget? mealTools;
   final List<CookingStepSummary> stepGuide;
   final String currentStepLabel;
+  final Map<String, String> stepLabels;
   final Widget? Function(String taskId)? focusedDetails;
 
   @override
@@ -124,7 +129,8 @@ class _KitchenSceneState extends State<KitchenScene> {
     final geometryKey = [
       widget.equipment.stove.name,
       widget.equipment.tableware.name,
-      for (final station in widget.stations) '${station.id}:${station.kind}',
+      for (final station in widget.stations)
+        '${station.id}:${station.kind}:${station.label ?? ''}',
     ].join('/');
     if (_geometry == null || _geometryKey != geometryKey) {
       _geometry = _KitchenModel(widget.stations, widget.equipment, _room);
@@ -267,8 +273,8 @@ class _KitchenSceneState extends State<KitchenScene> {
     key: ValueKey('station-${station.id}'),
     label: Text(
       widget.stationDetails == null
-          ? station.id
-          : '${station.id} · ${station.use.label}',
+          ? station.displayName
+          : '${station.displayName} · ${station.use.label}',
     ),
     avatar: widget.stationDetails == null
         ? null
@@ -339,9 +345,17 @@ class _KitchenSceneState extends State<KitchenScene> {
                                   CookingStepRow(
                                     key: ValueKey('kitchen-guide-${step.id}'),
                                     number: index + 1,
-                                    label: index == 0
-                                        ? widget.currentStepLabel
-                                        : cookingStepLabels[index],
+                                    label:
+                                        widget.stepLabels[step.id] ??
+                                        (index == 0
+                                            ? widget.currentStepLabel
+                                            : cookingStepLabels[index]),
+                                    highlight:
+                                        index == 0 ||
+                                        widget.stepLabels[step.id]?.startsWith(
+                                              '现在做',
+                                            ) ==
+                                            true,
                                     step: step,
                                     compact: true,
                                     onTap: () =>
@@ -752,7 +766,7 @@ class _KitchenPainter extends CustomPainter {
       if (mark.station.id != selected) continue;
       final label = TextPainter(
         text: TextSpan(
-          text: mark.station.id,
+          text: mark.station.displayName,
           style: const TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
@@ -786,7 +800,9 @@ class _KitchenPainter extends CustomPainter {
       old._model != _model ||
       old.stations.length != stations.length ||
       stations.asMap().entries.any(
-        (entry) => old.stations[entry.key].use != entry.value.use,
+        (entry) =>
+            old.stations[entry.key].use != entry.value.use ||
+            old.stations[entry.key].label != entry.value.label,
       ) ||
       old.selected != selected ||
       old.yaw != yaw ||

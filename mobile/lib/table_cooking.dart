@@ -132,6 +132,7 @@ ServingPlan planTableForServing(
   Map<String, int> portionBases = const {},
   Map<String, double>? portionFactors,
   bool thorough = true,
+  CookSkills cookSkills = const {},
 }) {
   final graph = buildTableCooking(
     brief,
@@ -150,6 +151,7 @@ ServingPlan planTableForServing(
     kitchenResources: tableResources(brief),
     dependencies: graph.dependencies,
     taskDishes: graph.dishes,
+    cookSkills: cookSkills,
   );
 }
 

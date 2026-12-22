@@ -234,6 +234,8 @@ key.properties
 *.jks
 *.keystore
 /server/runtime/
+server/api_config.json
+python_demo/api_config.json
 /mobile/android/.gradle/
 # Keep Flutter source visible even with a Python ignore template.
 !mobile/lib/

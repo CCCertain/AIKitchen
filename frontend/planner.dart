@@ -4,6 +4,7 @@ import 'dart:js_interop_unsafe';
 
 import '../mobile/lib/cooking_attention.dart';
 import '../mobile/lib/meal_planner.dart';
+import '../mobile/lib/meal_assistant.dart';
 import '../mobile/lib/menu_adjustments.dart';
 import '../mobile/lib/recipe_data.dart';
 import '../mobile/lib/recipe_guides.dart';
@@ -29,7 +30,50 @@ List<Dish> _updatedCandidates(MealBrief brief) => brief
     .where((dish) => _updatedRecipeIds.contains(dish.id))
     .toList();
 
+@JS('webAssistantTurn')
+external JSPromise<JSString> _webAssistantTurn(JSString body);
+@JS('webAssistantCookingSnapshot')
+external JSString _webCookingSnapshot();
+@JS('webAssistantCookingTool')
+external JSString _webCookingTool(JSString name, JSString body);
+
+MealAssistantAgent? _assistant;
+
+Future<JSString> _askAssistant(MealAssistantAgent? agent, String text) async {
+  if (agent == null) return '{"error":"请先打开本餐助手。"}'.toJS;
+  try {
+    final before = agent.workspace.revision;
+    final response = await agent.ask(text);
+    final work = agent.workspace;
+    final brief = work.brief;
+    return jsonEncode({
+      'reply': response.text,
+      'changed': work.revision != before,
+      'ids': work.menu.map((item) => item.id).toList(),
+      'cookNames': work.cookNames.map((key, value) => MapEntry('$key', value)),
+      'brief': {
+        'count': work.menu.length,
+        'cooks': brief.cooks,
+        'burners': brief.burners,
+        'wok': brief.hasWok,
+        'rice': brief.hasRiceCooker,
+        'steamer': brief.hasSteamer,
+        'oven': brief.hasOven,
+        'microwave': brief.hasMicrowave,
+        'target': brief.serveAt.millisecondsSinceEpoch,
+        'toolQuantities': brief.toolQuantities,
+      },
+    }).toJS;
+  } on Object {
+    return '{"error":"联网做饭助手暂不可用。"}'.toJS;
+  }
+}
+
 void main() {
+  globalContext['kitchenAssistantAsk'] = ((JSString text) => _askAssistant(
+    _assistant,
+    text.toDart,
+  ).toJS).toJS;
   globalContext['kitchenPlanner'] = ((JSString method, JSString input) {
     try {
       return jsonEncode(
@@ -80,15 +124,15 @@ Object _call(String method, Map<String, dynamic> input) {
         .toList();
   }
   if (method == 'init') {
-    installRecipeData(
-      readRecipeData(
-        input['recipes'] as String,
-        localization: input['translation'] as String,
-      ),
+    final published = readRecipeData(
+      input['recipes'] as String,
+      localization: input['translation'] as String,
     );
+    installRecipeData(published);
     _byId
       ..clear()
       ..addEntries(dishes.map((dish) => MapEntry(dish.id, dish)));
+    installRecipeData(published, published: published);
     _covers
       ..clear()
       ..addAll(jsonDecode(input['covers'] as String) as Map<String, dynamic>);
@@ -102,7 +146,10 @@ Object _call(String method, Map<String, dynamic> input) {
             )
             .map((entry) => entry.key),
       );
-    return dishes.where((dish) => _updatedRecipeIds.contains(dish.id)).map(_summary).toList();
+    return dishes
+        .where((dish) => _updatedRecipeIds.contains(dish.id))
+        .map(_summary)
+        .toList();
   }
   final brief = _brief(input['brief'] as Map);
   final menuIds = (input['menu'] as List? ?? []).cast<String>();
@@ -115,6 +162,57 @@ Object _call(String method, Map<String, dynamic> input) {
   final menu = menuIds.map((id) => _byId[id]!).toList();
   if (method == 'recipe') _requireUpdatedRecipes([input['id'] as String]);
   final now = input['now'] as int;
+  if (method == 'assistantOpen') {
+    final cooking = input['cooking'] == true;
+    _assistant = MealAssistantAgent(
+      workspace: MealWorkspace(
+        brief: brief,
+        menu: menu,
+        availableFrom: DateTime.fromMillisecondsSinceEpoch(now),
+        prepared: (input['prepared'] as List? ?? []).cast<String>().toSet(),
+        cookNames: {
+          for (final entry in (input['cookNames'] as Map? ?? {}).entries)
+            int.parse(entry.key as String): entry.value as String,
+        },
+        stage: cooking ? 'cooking' : 'planning',
+        cookingSnapshot: cooking
+            ? () => (jsonDecode(_webCookingSnapshot().toDart) as Map)
+                  .cast<String, Object?>()
+            : null,
+        cookingToolHandler: cooking
+            ? (name, args) {
+                final result = jsonDecode(
+                  _webCookingTool(name.toJS, jsonEncode(args).toJS).toDart,
+                ) as Map;
+                final message = result['message'] as String;
+                return result['ok'] == true
+                    ? AssistantToolResult.ok(
+                        message,
+                        (result['data'] as Map? ?? {}).cast<String, Object?>(),
+                      )
+                    : AssistantToolResult.error(message);
+              }
+            : null,
+      ),
+      client: ({required messages, required context}) async {
+        final raw = await _webAssistantTurn(
+          jsonEncode({'messages': messages, 'context': context}).toJS,
+        ).toDart;
+        final result = jsonDecode(raw.toDart) as Map;
+        return AssistantModelTurn(
+          reply: result['reply'] as String,
+          toolCalls: [
+            for (final call in result['tool_calls'] as List)
+              AssistantToolCall(
+                name: call['name'] as String,
+                arguments: (call['arguments'] as Map).cast<String, Object?>(),
+              ),
+          ],
+        );
+      },
+    );
+    return {'ok': true};
+  }
   return switch (method) {
     'propose' => _propose(brief, input['autoCount'] == true),
     'balance' => _balance(brief, menu, now),
@@ -591,13 +689,26 @@ Map<String, Object?> _live(
           schedule.windows[task.id]!.lanes,
         ),
   };
+  final readyNow = [
+    for (final task in ordered)
+      if (startable[task.id] != null &&
+          schedule.windows[task.id]!.start <= now + minuteMs)
+        task,
+  ];
+  final parallelStarts = parallelStartLanes(
+    readyNow,
+    resources,
+    occupied,
+    preferred: {
+      for (final task in readyNow) task.id: schedule.windows[task.id]!.lanes,
+    },
+  );
   return {
     'ready': schedule.ready,
     'notes': schedule.freshness,
     'stations': [
       for (final entry in resources.entries)
-        if (entry.key != 'cook')
-          for (final name in entry.value) {'id': name, 'kind': entry.key},
+        for (final name in entry.value) {'id': name, 'kind': entry.key},
     ],
     'tasks': [
       for (final task in ordered)
@@ -615,6 +726,8 @@ Map<String, Object?> _live(
           'serving': task.servingWindow != null,
           if (cooking != null) ...cooking.explain(task),
           'canStart': startable[task.id] != null,
+          'parallelStart': parallelStarts.containsKey(task.id),
+          if (parallelStarts[task.id] case final lanes?) 'parallelLanes': lanes,
         },
     ],
   };

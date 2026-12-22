@@ -2,8 +2,10 @@ import 'dart:math' as math;
 
 import 'recipe_portions.dart';
 import 'preference_ranker.dart';
+import 'requirement_intent.dart';
 
 export 'recipe_portions.dart' show RecipeAmount, recipeQuantity;
+export 'requirement_intent.dart' show RequirementIntent;
 
 typedef Ingredient = ({String name, int grams});
 typedef RecipeStep = ({String title, int minutes, List<String> needs});
@@ -962,7 +964,12 @@ List<CookedDish> cookingHistoryFor(
 
 final _tastePatterns = <String, RegExp>{
   '清淡': RegExp(r'清淡|清蒸|清炒|白灼|白切|清汤'),
-  '香辣': RegExp(r'麻辣|香辣|辣椒|辣酱|干锅|水煮牛肉|泡椒|\b(chilli|chili|cayenne)\b'),
+  '香辣': RegExp(
+    r'麻辣|香辣|辣椒|辣酱|干锅|水煮牛肉|泡椒|'
+    r'微辣|中辣|重辣|超辣|特辣|较辣|偏辣|口味偏辣|'
+    r'吃辣|要辣|来点辣|辣一点|辣一些|辣些|辣菜|辣味|无辣不欢|'
+    r'\b(chilli|chili|cayenne)\b',
+  ),
   '酸甜': RegExp(r'酸甜|糖醋|咕噜|sweet and sour'),
   '酸辣': RegExp(r'酸辣|hot and sour'),
   '酱香': RegExp(r'酱香|红烧|香菇焖|卤味|照烧|teriyaki'),
@@ -1058,6 +1065,7 @@ class MealBrief {
     this.savedTaste = '',
     this.historyTastes = const {},
     this.recentSuggestions = const {},
+    this.intent,
   });
 
   final String scene;
@@ -1086,35 +1094,67 @@ class MealBrief {
   final String savedTaste;
   final Map<String, int> historyTastes;
   final Set<String> recentSuggestions;
+  final RequirementIntent? intent;
 
-  MealBrief withPeople(int servings) => MealBrief(
-    scene: scene,
-    people: servings,
-    count: count,
-    budgetCents: budgetCents,
-    serveAt: serveAt,
-    request: request,
-    avoid: avoid,
-    cooks: cooks,
-    burners: burners,
-    hasWok: hasWok,
-    hasSteamer: hasSteamer,
-    hasRiceCooker: hasRiceCooker,
-    hasOven: hasOven,
-    hasMicrowave: hasMicrowave,
-    toolQuantities: toolQuantities,
-    inventory: inventory,
-    locked: locked,
-    favorites: favorites,
-    lessLiked: lessLiked,
-    cookingHistory: cookingHistory,
-    completedRecipeCounts: completedRecipeCounts,
-    goal: goal,
-    skill: skill,
-    savedTaste: savedTaste,
-    historyTastes: historyTastes,
-    recentSuggestions: recentSuggestions,
+  MealBrief copyWith({
+    String? scene,
+    int? people,
+    int? count,
+    int? budgetCents,
+    DateTime? serveAt,
+    String? request,
+    String? avoid,
+    int? cooks,
+    int? burners,
+    bool? hasWok,
+    bool? hasSteamer,
+    bool? hasRiceCooker,
+    bool? hasOven,
+    bool? hasMicrowave,
+    Map<String, int>? toolQuantities,
+    Set<String>? inventory,
+    Set<String>? locked,
+    Set<String>? favorites,
+    Set<String>? lessLiked,
+    List<CookedDish>? cookingHistory,
+    Map<String, int>? completedRecipeCounts,
+    String? goal,
+    String? skill,
+    String? savedTaste,
+    Map<String, int>? historyTastes,
+    Set<String>? recentSuggestions,
+    RequirementIntent? intent,
+  }) => MealBrief(
+    scene: scene ?? this.scene,
+    people: people ?? this.people,
+    count: count ?? this.count,
+    budgetCents: budgetCents ?? this.budgetCents,
+    serveAt: serveAt ?? this.serveAt,
+    request: request ?? this.request,
+    avoid: avoid ?? this.avoid,
+    cooks: cooks ?? this.cooks,
+    burners: burners ?? this.burners,
+    hasWok: hasWok ?? this.hasWok,
+    hasSteamer: hasSteamer ?? this.hasSteamer,
+    hasRiceCooker: hasRiceCooker ?? this.hasRiceCooker,
+    hasOven: hasOven ?? this.hasOven,
+    hasMicrowave: hasMicrowave ?? this.hasMicrowave,
+    toolQuantities: toolQuantities ?? this.toolQuantities,
+    inventory: inventory ?? this.inventory,
+    locked: locked ?? this.locked,
+    favorites: favorites ?? this.favorites,
+    lessLiked: lessLiked ?? this.lessLiked,
+    cookingHistory: cookingHistory ?? this.cookingHistory,
+    completedRecipeCounts: completedRecipeCounts ?? this.completedRecipeCounts,
+    goal: goal ?? this.goal,
+    skill: skill ?? this.skill,
+    savedTaste: savedTaste ?? this.savedTaste,
+    historyTastes: historyTastes ?? this.historyTastes,
+    recentSuggestions: recentSuggestions ?? this.recentSuggestions,
+    intent: intent ?? this.intent,
   );
+
+  MealBrief withPeople(int servings) => copyWith(people: servings);
 
   bool hasFood(String name) => inventory.contains(normalizeFood(name));
 
@@ -1139,42 +1179,36 @@ class MealBrief {
   };
 
   late final excluded = <String>{
-    ...avoid.split(RegExp(r'[、，,；;\s]+')).where((term) => term.isNotEmpty),
-    if (_avoidsSpicy.hasMatch(request) ||
-        (!_asksForSpicy.hasMatch(request) && _avoidsSpicy.hasMatch(savedTaste)))
+    ..._termsFromAvoidText(avoid),
+    ...?intent?.excludeTerms,
+    if (intent?.spiceLevel == 'none' ||
+        intent?.excludeTerms.contains('辣') == true)
       '辣',
-    for (final term in {
-      '葱',
-      '姜',
-      '蒜',
-      '花生',
-      '牛奶',
-      '鸡蛋',
-      '虾',
-      '鱼',
-      '牛肉',
-      '豆腐',
+    if (intent == null && _avoidsSpicy.hasMatch(request)) '辣',
+    if (intent == null &&
+        !_asksForSpicy.hasMatch(_positiveRequest) &&
+        _avoidsSpicy.hasMatch(savedTaste))
       '辣',
-    })
-      if (RegExp('(不吃|不放|不要|不能吃|忌)$term|$term(过敏|不能吃)')
-          .hasMatch(request.replaceAll(' ', '')))
-        term,
+    ..._legacyRestrictedTerms(request),
   };
 
   late final _dietText = '$request $avoid'.replaceAll(RegExp(r'\s+'), '');
-  late final vegan = RegExp(r'全素|纯素|严格素食|纯植物|不吃任何动物').hasMatch(_dietText);
+  late final vegan =
+      intent?.vegan ?? RegExp(r'全素|纯素|严格素食|纯植物|不吃任何动物').hasMatch(_dietText);
   late final meatless =
-      vegan ||
-      RegExp(
-        r'(?:不(?:想|能|爱|喜欢)?吃|不要|不做|不放|忌)(?:任何|一点)?(?:肉类|肉(?!丸|末|馅|松)|荤菜|荤腥|荤食|荤)|只(?:想)?吃素|吃素食|素食餐|素食者|素食主义|只做素菜',
-      ).hasMatch(_dietText) ||
-      avoid.trim() == '肉' ||
-      avoid.trim() == '荤';
-  late final skipStaple = RegExp(r'不(?:想|能)?吃主食|不要主食|不做主食|低碳|生酮')
-      .hasMatch(_dietText);
-  late final skipVegetable = RegExp(
-    r'不(?:想|能)?吃(?:蔬菜|素菜)|不要(?:蔬菜|素菜)|只(?:想)?吃肉',
-  ).hasMatch(_dietText);
+      intent?.meatless ??
+      (vegan ||
+          RegExp(
+            r'(?:不(?:想|能|爱|喜欢)?吃|不要|不做|不放|忌)(?:任何|一点)?(?:肉类|肉(?!丸|末|馅|松)|荤菜|荤腥|荤食|荤)|只(?:想)?吃素|吃素食|素食餐|素食者|素食主义|只做素菜',
+          ).hasMatch(_dietText) ||
+          avoid.trim() == '肉' ||
+          avoid.trim() == '荤');
+  late final skipStaple =
+      intent?.skipStaple ??
+      RegExp(r'不(?:想|能)?吃主食|不要主食|不做主食|低碳|生酮').hasMatch(_dietText);
+  late final skipVegetable =
+      intent?.skipVegetable ??
+      RegExp(r'不(?:想|能)?吃(?:蔬菜|素菜)|不要(?:蔬菜|素菜)|只(?:想)?吃肉').hasMatch(_dietText);
 
   List<Dish> candidates({bool requirePrices = false}) => dishes.where((dish) {
     if (requirePrices && !dish.hasPrice) return false;
@@ -1194,58 +1228,101 @@ class MealBrief {
       (!skipVegetable || dish.tableRole != TableRole.vegetable) &&
       !_matchesExclusion(dish);
 
-  bool _matchesExclusion(Dish dish) => excluded.any((term) {
-    final translated = _excludedEnglish[term];
-    return [
-      dish.name,
-      ...dish.tags,
-      ...dish.ingredientNames,
-      if (dish.profile != null)
-        ...dish.profile!.amounts.map((item) => item.displayName),
-    ].any((label) {
-      final text = label.toLowerCase();
-      if (term == '辣' && RegExp(r'不辣|甜椒|彩椒|无辣').hasMatch(text)) {
-        return false;
-      }
-      return text.contains(term.toLowerCase()) ||
-          (translated != null && translated.hasMatch(text));
-    });
-  });
+  bool _matchesExclusion(Dish dish) =>
+      excluded.any((term) => _matchesDishTerm(dish, term));
 
   late final _positiveRequest = request.toLowerCase().replaceAll(
-    RegExp(r'(?:不吃|不想吃|不放|不要|不能吃|不喜欢|讨厌|去掉)[^，。；！？,;\s]{1,16}'),
+    RegExp('$_spicyNegation(?:太|很|那么|这么|一点|任何)?[^，。；！？,;\\s]{0,16}'),
     ' ',
   );
 
-  late final _queryTopics = _mealTopics.entries
-      .where((entry) => entry.value.hasMatch(_positiveRequest))
-      .map((entry) => entry.key)
-      .toSet();
+  late final _queryTopics = <String>{
+    for (final entry in _mealTopics.entries)
+      if (entry.value.hasMatch(_positiveRequest) ||
+          (intent?.keywords.any(entry.value.hasMatch) ?? false))
+        entry.key,
+  };
 
   int discoveryFit(Dish dish) {
     final entry = _searchRecipe(dish);
-    final named = _positiveRequest.contains(entry.name);
-    final ingredientMatches = entry.foods
-        .where(
-          (name) =>
-              name.length > 1 &&
-              (_positiveRequest.contains(name) || inventory.contains(name)),
-        )
-        .length;
+    final keywords = intent?.keywords ?? const <String>[];
+    final includes = intent?.includeIngredients ?? const <String>[];
+    final named =
+        _positiveRequest.contains(entry.name) ||
+        keywords.any((term) => entry.name.contains(term.toLowerCase())) ||
+        includes.any((term) => entry.name.contains(term.toLowerCase()));
+    final ingredientMatches = intent != null
+        ? includes.where((term) => _matchesDishTerm(dish, term)).length
+        : entry.foods
+              .where(
+                (name) =>
+                    name.length > 1 &&
+                    (_positiveRequest.contains(name) ||
+                        inventory.contains(name)),
+              )
+              .length;
+    final inventoryMatches = intent == null
+        ? 0
+        : entry.foods
+              .where((name) => name.length > 1 && inventory.contains(name))
+              .length;
+    final keywordMatches = intent == null
+        ? 0
+        : keywords.where((term) => _matchesDishTerm(dish, term)).length;
     final topics = entry.topics.intersection(_queryTopics).length;
     final originMatch =
         dish.profile?.origins.any(
           (origin) =>
               origin.length > 1 &&
-              _positiveRequest.contains(origin.toLowerCase()),
+              (_positiveRequest.contains(origin.toLowerCase()) ||
+                  keywords.any(
+                    (term) => origin.toLowerCase().contains(term.toLowerCase()),
+                  )),
         ) ??
         false;
     final repeat = recentSuggestions.contains(dish.id) && !named;
-    final quick =
-        _positiveRequest.contains('省时') || _positiveRequest.contains('快手');
-    return (quick ? math.max(-15, 23 - dish.estimatedMinutes) : 0) +
+    var timeFit = 0;
+    if (intent != null) {
+      if (intent!.quick) {
+        timeFit += math.max(-15, 23 - dish.estimatedMinutes);
+      }
+      if (intent!.maxMinutes != null) {
+        final limit = intent!.maxMinutes!;
+        timeFit += dish.estimatedMinutes <= limit
+            ? 22
+            : -math.min(30, (dish.estimatedMinutes - limit) * 2);
+      }
+    } else {
+      final quick =
+          _positiveRequest.contains('省时') || _positiveRequest.contains('快手');
+      timeFit += quick ? math.max(-15, 23 - dish.estimatedMinutes) : 0;
+    }
+    var courseFit = 0;
+    if (intent != null) {
+      if (intent!.mustHaveCourses.contains('soup') &&
+          dish.tableRole == TableRole.soup) {
+        courseFit += 30;
+      }
+      if (intent!.mustHaveCourses.contains('staple') &&
+          dish.tableRole == TableRole.staple) {
+        courseFit += 16;
+      }
+      if (intent!.mustHaveCourses.contains('protein') &&
+          dish.mealCourse == MealCourse.protein &&
+          dish.tableRole != TableRole.staple) {
+        courseFit += 8;
+      }
+      if ((intent!.minVegetables ?? 0) > 0 &&
+          dish.tableRole == TableRole.vegetable) {
+        courseFit += 16;
+      }
+    }
+    return timeFit +
+        courseFit +
         (named ? 64 : 0) +
-        math.min(ingredientMatches, 3) * 14 +
+        math.min(ingredientMatches, 3) * 16 +
+        math.min(inventoryMatches, 2) * 12 +
+        math.min(keywordMatches, 3) * 14 +
         topics * 14 +
         (originMatch ? 32 : 0) +
         (repeat ? -26 : 0) -
@@ -1253,9 +1330,17 @@ class MealBrief {
   }
 
   int tasteFit(Dish dish) {
-    final wantsLight = _lightTaste.hasMatch(request);
+    final wantsLight = intent != null
+        ? intent!.goal == '清淡' ||
+              intent!.goal == '减脂' ||
+              intent!.goal == '控糖' ||
+              intent!.tastes.contains('清淡')
+        : _lightTaste.hasMatch(request);
     final wantsSpicy =
-        _asksForSpicy.hasMatch(request) && !excluded.contains('辣');
+        (intent != null
+            ? intent!.spiceLevel != null && intent!.spiceLevel != 'none'
+            : _asksForSpicy.hasMatch(_positiveRequest)) &&
+        !excluded.contains('辣');
     final light =
         wantsLight || (!wantsSpicy && _lightTaste.hasMatch(savedTaste));
     final spicy =
@@ -1263,9 +1348,9 @@ class MealBrief {
         (wantsSpicy || (!wantsLight && _asksForSpicy.hasMatch(savedTaste)));
     final tags = [dish.name, ...dish.tags].join(' ');
     final tastes = recipeTastes(dish);
-    final requestedFlavors = _tastePatterns.keys.where(
-      _positiveRequest.contains,
-    );
+    final requestedFlavors = intent != null
+        ? intent!.tastes.where(_tastePatterns.containsKey).toSet()
+        : _tastePatterns.keys.where(_positiveRequest.contains).toSet();
     final history =
         wantsLight ||
             wantsSpicy ||
@@ -1282,7 +1367,7 @@ class MealBrief {
         (light && _lightDish.hasMatch(tags) ? 18 : 0) +
         (light && _heavyDish.hasMatch(tags) ? -24 : 0) +
         (spicy && _spicyDish.hasMatch(tags) ? 18 : 0) +
-        (request.contains('酸甜') && tags.contains('酸甜') ? 12 : 0);
+        (requestedFlavors.contains('酸甜') && tags.contains('酸甜') ? 12 : 0);
   }
 
   Map<String, Object> toJson({
@@ -1320,12 +1405,22 @@ class MealBrief {
       ],
     'goal': goal,
     'skill': skill,
+    if (intent != null) 'intent': intent!.toJson(),
   };
 }
 
 final _lightTaste = RegExp(r'清淡|清爽|偏淡|少油|少盐|低油|低盐|口味淡');
-final _avoidsSpicy = RegExp(r'不辣|不(?:想|爱|能|喜欢)?吃辣|不放辣|不要辣|忌辣|零辣');
-final _asksForSpicy = RegExp(r'微辣|中辣|重辣|麻辣|口味偏辣|喜欢吃辣|想吃辣|爱吃辣');
+const _spicyNegation =
+    r'(?:不太能吃|不能吃|不想吃|不爱吃|不喜欢吃|不喜欢|不吃|不放|不用|不加|不要|别放|别加|别用|别吃|别太|忌口|忌|去掉|拒绝)';
+const _spicyTerms = r'(?:麻辣|香辣|酸辣|甜辣|微辣|中辣|重辣|超辣|特辣|辣味|辣菜|辣椒|辣的|辣)';
+final _avoidsSpicy = RegExp(
+  '不辣|零辣|无辣(?!不欢)|$_spicyNegation(?:太|很|那么|这么|一点|任何)?$_spicyTerms',
+);
+final _asksForSpicy = RegExp(
+  r'微辣|中辣|重辣|超辣|特辣|较辣|麻辣|香辣|酸辣|'
+  r'口味偏辣|偏辣|喜欢吃辣|想吃辣|爱吃辣|要吃辣|要辣|'
+  r'来点辣|辣一点|辣一些|辣些|辣菜|辣味|无辣不欢',
+);
 final _lightDish = RegExp(r'清淡|清蒸|清炒|白灼|水煮青菜');
 final _heavyDish = RegExp(r'麻辣|香辣|干锅|油炸|糖醋|红油|红烧|辣');
 final _spicyDish = RegExp(r'麻辣|香辣|水煮牛肉|干锅|辣');
@@ -1335,13 +1430,150 @@ final _excludedEnglish = <String, RegExp>{
   '花生': RegExp(r'\b(peanut|groundnut)s?\b'),
   '牛奶': RegExp(r'\b(milk|butter|cream|cheese|yogurt)\b'),
   '虾': RegExp(r'\b(shrimp|prawn)s?\b'),
+  '蟹': RegExp(r'\b(crab)s?\b'),
+  '贝': RegExp(r'\b(scallop|oyster|clam|mussel)s?\b'),
   '鱼': RegExp(r'\b(fish|tuna|salmon|cod|anchov\w+)\b'),
   '牛肉': RegExp(r'\b(beef|steak)\b'),
+  '猪肉': RegExp(r'\b(pork|bacon|ham|sausage)s?\b'),
+  '鸡肉': RegExp(r'\b(chicken|turkey)\b'),
+  '鸭肉': RegExp(r'\bduck\b'),
+  '羊肉': RegExp(r'\b(lamb|mutton)\b'),
   '葱': RegExp(r'\b(scallion|spring onion|green onion|chive)s?\b'),
   '蒜': RegExp(r'\bgarlic\b'),
   '姜': RegExp(r'\bginger\b'),
   '辣': RegExp(r'\b(chil+l?i|cayenne|hot sauce)s?\b'),
 };
+
+final _foodTermPatterns = <String, RegExp>{
+  '鸡肉': RegExp(r'鸡(?!蛋|精|粉|毛菜|腿菇)', caseSensitive: false),
+  '鸭肉': RegExp(r'鸭(?!蛋)', caseSensitive: false),
+  '猪肉': RegExp(
+    r'猪|五花肉|排骨|里脊|肉末|肉馅|瘦肉|肉松|培根|火腿|香肠|腊肉|叉烧|红烧肉|回锅肉|锅包肉|东坡肉|鱼香肉丝|咕噜肉|荔枝肉|梅菜扣肉',
+    caseSensitive: false,
+  ),
+  '牛肉': RegExp(r'牛(?!奶|油果|蒡)', caseSensitive: false),
+  '羊肉': RegExp(r'羊(?!角蜜|肚菌)', caseSensitive: false),
+  '鱼': RegExp(r'鱼(?!香|腥草|露)', caseSensitive: false),
+  '贝': RegExp(r'贝(?!贝南瓜|果)', caseSensitive: false),
+  '牛奶': RegExp(
+    r'牛奶|奶油|黄油|芝士|奶酪|乳酪|酸奶|炼乳|奶粉|\b(milk|butter|cream|cheese|yogurt)\b',
+    caseSensitive: false,
+  ),
+  '鸡蛋': RegExp(
+    r'鸡蛋|鸭蛋|鹌鹑蛋|蛋黄|蛋清|蛋白(?!质)|\begg(s| white| yolk)?\b',
+    caseSensitive: false,
+  ),
+};
+
+const _knownExcludedTerms = [
+  '辣',
+  '葱',
+  '姜',
+  '蒜',
+  '香菜',
+  '芹菜',
+  '洋葱',
+  '花生',
+  '芝麻',
+  '牛奶',
+  '鸡蛋',
+  '虾',
+  '蟹',
+  '贝',
+  '鱼',
+  '牛肉',
+  '猪肉',
+  '鸡肉',
+  '鸭肉',
+  '羊肉',
+  '豆腐',
+  '茄子',
+  '菌菇',
+  '木耳',
+];
+
+Set<String> _termsFromAvoidText(String avoid) {
+  final out = <String>{};
+  final text = avoid.trim();
+  if (text.isEmpty) return out;
+  const categories = {
+    '海鲜': ['虾', '蟹', '贝', '鱼'],
+    '水产': ['虾', '蟹', '贝', '鱼'],
+    '坚果': ['花生', '芝麻'],
+    '牛羊肉': ['牛肉', '羊肉'],
+    '葱姜蒜': ['葱', '姜', '蒜'],
+    '乳制品': ['牛奶'],
+    '奶制品': ['牛奶'],
+    '蛋类': ['鸡蛋'],
+  };
+  for (final entry in categories.entries) {
+    if (text.contains(entry.key)) out.addAll(entry.value);
+  }
+  for (final term in _knownExcludedTerms) {
+    if (text.contains(term)) out.add(term);
+  }
+  return out;
+}
+
+Set<String> _legacyRestrictedTerms(String request) {
+  final text = request.replaceAll(RegExp(r'\s+'), '');
+  final out = <String>{};
+  final clauses = text.split(RegExp(r'[，。；！？,;!?]|但是|但|不过|可是|然而'));
+  final negation = RegExp(r'不吃|不想吃|不能吃|不要|不放|不用|不加|别放|别加|别吃|忌口|忌|吃不了|不碰|拒绝|过敏');
+  for (final clause in clauses) {
+    if (clause.isEmpty || !negation.hasMatch(clause)) continue;
+    for (final term in _knownExcludedTerms) {
+      // Spicy wording is interpreted by the model when an intent exists; the
+      // legacy regex only handles it in the offline fallback path.
+      if (term == '辣') continue;
+      final hit = term == '鱼'
+          ? RegExp(r'鱼(?!香|腥草|露)').hasMatch(clause)
+          : clause.contains(term);
+      if (hit) out.add(term);
+    }
+    if (clause.contains('海鲜') || clause.contains('水产')) {
+      out.addAll(['虾', '蟹', '贝', '鱼']);
+    }
+    if (clause.contains('坚果')) out.addAll(['花生', '芝麻']);
+    if (clause.contains('牛羊肉')) out.addAll(['牛肉', '羊肉']);
+    if (clause.contains('葱姜蒜')) out.addAll(['葱', '姜', '蒜']);
+    if (clause.contains('乳制品') ||
+        clause.contains('奶制品') ||
+        clause.contains('奶')) {
+      out.add('牛奶');
+    }
+    if (clause.contains('蛋类')) out.add('鸡蛋');
+  }
+  return out;
+}
+
+final _dishTextCache = Expando<String>();
+String _dishSearchText(Dish dish) => _dishTextCache[dish] ??= [
+  dish.name,
+  dish.kind,
+  ...dish.tags,
+  ...?dish.profile?.origins,
+  dish.profile?.originalName ?? '',
+  ...dish.ingredientNames,
+  ...dish.amounts.map((item) => item.displayName),
+].join(' ').toLowerCase();
+
+bool _matchesDishTerm(Dish dish, String term) {
+  final text = _dishSearchText(dish);
+  if (term == '辣') {
+    if (RegExp(r'不辣|甜椒|彩椒|无辣').hasMatch(text)) return false;
+    final translated = _excludedEnglish['辣'];
+    if (text.contains('辣') || (translated?.hasMatch(text) ?? false)) {
+      return true;
+    }
+    return recipeTastes(dish).any((tag) => tag == '香辣' || tag == '酸辣');
+  }
+  final pattern = _foodTermPatterns[term];
+  if (pattern != null && pattern.hasMatch(text)) return true;
+  if (pattern == null && text.contains(term.toLowerCase())) return true;
+  final translated = _excludedEnglish[term];
+  return translated?.hasMatch(text) ?? false;
+}
 
 final _mealTopics = <String, RegExp>{
   '早餐': RegExp(r'早餐|早饭|粥|燕麦|oatmeal'),
@@ -1474,10 +1706,22 @@ int _mixPenalty(MealBrief brief, List<int> roles, int count, int remaining) {
   int lacks(TableRole role, int expected) =>
       math.max(0, expected - have(role) - remaining);
   int excess(TableRole role, int maximum) => math.max(0, have(role) - maximum);
+  final courses = brief.intent?.mustHaveCourses ?? const <String>[];
+  final minVegetables = brief.skipVegetable
+      ? 0
+      : brief.intent?.minVegetables ?? 0;
   return (brief.meatless ? 0 : lacks(TableRole.meat, count >= 7 ? 2 : 1) * 12) +
       (brief.skipVegetable
           ? 0
-          : lacks(TableRole.vegetable, count >= 6 ? 2 : 1) * 12) +
+          : lacks(
+                  TableRole.vegetable,
+                  math.max(count >= 6 ? 2 : 1, minVegetables),
+                ) *
+                12) +
+      (!brief.skipStaple && courses.contains('staple')
+          ? lacks(TableRole.staple, 1) * 14
+          : 0) +
+      (courses.contains('soup') ? lacks(TableRole.soup, 1) * 24 : 0) +
       (brief.skipStaple || count < 3 ? 0 : lacks(TableRole.staple, 1) * 5) +
       (brief.meatless && count >= 3
           ? lacks(TableRole.meatlessProtein, 1) * 7

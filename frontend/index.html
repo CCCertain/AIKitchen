@@ -14,6 +14,7 @@
   <script defer src="/three.min.js"></script>
   <script defer src="/kitchen-scene.js"></script>
   <script defer src="/app.js"></script>
+  <script defer src="/assistant.js"></script>
 </head>
 <body>
   <header class="top">
@@ -286,6 +287,18 @@
         <button class="secondary" type="button" id="cooking-view-cancel">取消</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="meal-assistant" aria-labelledby="assistant-title">
+    <div class="dialog-frame">
+      <form method="dialog"><button class="secondary dialog-close">关闭</button></form>
+      <h2 id="assistant-title">做饭助手</h2>
+      <div id="assistant-log" role="log" aria-live="polite"></div>
+      <form id="assistant-form">
+        <label>你想问什么<input name="message" maxlength="500" required autocomplete="off"></label>
+        <button class="primary" id="assistant-send" type="submit">发送</button>
+      </form>
+      <p id="assistant-status" class="meta" role="status"></p>
+    </div>
   </dialog>
   <dialog id="timer-dialog">
     <form id="timer-form" class="dialog-frame">

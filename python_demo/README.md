@@ -45,7 +45,8 @@
 | `queries.sql` | 管理老师要看的 SQL 查询。 |
 | `database.py` | 管理 Python 对 SQLite 的读写和事务。保存菜单与明细时，任一步失败会一起回滚。 |
 | `serve_demo.py` | 管理本机课堂接口，复用已有的后端 HTTP 服务。 |
-| `backend/demo_server.py` | 当前项目 Python 推荐服务的源码副本。`/demo/menu/propose` 是实际模型请求入口，调用它需要配置模型密钥。 |
+| `backend/demo_server.py` | 当前项目 Python 推荐服务的源码副本。`/demo/requirement/parse`、`/demo/menu/propose`、`/demo/plan/analyze` 和 `/demo/assistant/turn` 是模型请求入口，调用它们需要配置模型密钥；`requirement/parse` 只输出结构化需求意图，助手只返回回复与本地工具调用请求。 |
+| `backend/api_config.py` | 模型 API 配置模块同步副本；与 `demo_server.py` 的 `/demo/config` 一起管理模型名、API 地址、密钥和每小时请求上限。 |
 | `runtime/kitchen_demo.sqlite3` | 实际生成的本机数据库。把建表 SQL、查询和样例提交到 Git，运行数据留在本机。 |
 
 课堂代码随仓库的 `main` 分支更新。推荐后端以 `backend/demo_server.py` 为源，独立课堂使用的 `backend/demo_server.py` 与其同步。调度和推荐时长由 Android 端计算。
