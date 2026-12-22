@@ -145,7 +145,16 @@ class MyApp extends StatelessWidget {
         selectedColor: _red,
         side: const BorderSide(color: Color(0x1A1E1916)),
         shape: const StadiumBorder(),
-        labelStyle: const TextStyle(fontWeight: FontWeight.w600),
+        labelStyle: TextStyle(
+          fontWeight: FontWeight.w600,
+          color: WidgetStateColor.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return const Color(0xFF6E5A49);
+            }
+            return states.contains(WidgetState.selected) ? _light : _ink;
+          }),
+        ),
+        checkmarkColor: _light,
       ),
       textSelectionTheme: const TextSelectionThemeData(
         cursorColor: _red,

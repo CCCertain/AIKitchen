@@ -243,7 +243,6 @@ void main() {
       );
       expect(positions.map((position) => position.dy).toSet(), hasLength(1));
 
-
       await tester.tap(find.text('膳食计划'));
       await tester.pumpAndSettle();
       for (final meal in ['早餐', '午餐', '晚餐']) {
@@ -310,6 +309,54 @@ void main() {
       await tester.tap(find.text('膳食计划'));
       await tester.pumpAndSettle();
       expect(find.text('晚餐').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'Catalog and kitchen controls keep readable labels on narrow screens',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 860);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('搜索菜谱'));
+      await tester.tap(find.text('搜索菜谱'));
+      await tester.pumpAndSettle();
+      Finder chip(String label) => find.widgetWithText(ChoiceChip, label);
+      Color? labelColor(String label) {
+        final text = find.descendant(
+          of: chip(label),
+          matching: find.text(label),
+        );
+        return DefaultTextStyle.of(tester.element(text)).style.color;
+      }
+
+      await tester.ensureVisible(chip('全部'));
+      expect(labelColor('全部'), const Color(0xFFFFFDF9));
+      expect(labelColor('主食'), const Color(0xFF2A1C14));
+      await tester.ensureVisible(chip('主食'));
+      await tester.tap(chip('主食'));
+      await tester.pumpAndSettle();
+      expect(labelColor('主食'), const Color(0xFFFFFDF9));
+      expect(labelColor('全部'), const Color(0xFF2A1C14));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('个性化厨房'));
+      await tester.pumpAndSettle();
+      for (final label in ['向左转', '向右转', '放大', '缩小', '重置视角']) {
+        final button = find.widgetWithText(OutlinedButton, label);
+        expect(button.hitTestable(), findsOneWidget);
+        final bounds = tester.getRect(button);
+        expect(bounds.left, greaterThanOrEqualTo(0));
+        expect(bounds.right, lessThanOrEqualTo(320));
+        await tester.tap(button);
+        await tester.pump();
+      }
       expect(tester.takeException(), isNull);
     },
   );

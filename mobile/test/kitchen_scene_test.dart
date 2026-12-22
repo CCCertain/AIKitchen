@@ -95,6 +95,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('kitchen-3d-canvas')), findsOneWidget);
       expect(find.textContaining('再下一步'), findsOneWidget);
+      for (final label in ['向左转', '向右转', '放大', '缩小', '重置视角']) {
+        expect(
+          find.widgetWithText(OutlinedButton, label).hitTestable(),
+          findsOneWidget,
+        );
+      }
       await tester.tap(find.text('展开工序'));
       await tester.pumpAndSettle();
       expect(find.text('整桌工序列表'), findsOneWidget);

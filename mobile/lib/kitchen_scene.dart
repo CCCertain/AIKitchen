@@ -139,21 +139,14 @@ class _KitchenSceneState extends State<KitchenScene> {
       _zoom,
       widget.immersive,
     );
-    if (widget.immersive) return _immersive(painter, selected);
+    if (widget.immersive) return _immersive(painter, selected, context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '3D 厨房',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            ..._cameraControls(),
-          ],
-        ),
+        Text('3D 厨房', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 6),
+        _cameraControls(context),
+        const SizedBox(height: 8),
         const Padding(
           padding: EdgeInsets.only(bottom: 8),
           child: Text('拖动旋转 · 双指缩放 · 点选工位'),
@@ -188,41 +181,62 @@ class _KitchenSceneState extends State<KitchenScene> {
     );
   }
 
-  List<Widget> _cameraControls() => [
-    IconButton(
-      tooltip: '向左旋转厨房',
-      onPressed: () => setState(() => _yaw = (_yaw - .18).clamp(-.76, .76)),
-      icon: const Icon(Icons.rotate_left),
-    ),
-    IconButton(
-      tooltip: '向右旋转厨房',
-      onPressed: () => setState(() => _yaw = (_yaw + .18).clamp(-.76, .76)),
-      icon: const Icon(Icons.rotate_right),
-    ),
-    IconButton(
-      tooltip: '恢复厨房视角',
-      onPressed: () => setState(() {
-        _yaw = _defaultYaw;
-        _pitch = _defaultPitch;
-        _zoom = _defaultZoom;
-      }),
-      icon: const Icon(Icons.center_focus_strong),
-    ),
-    if (widget.immersive) ...[
-      IconButton(
-        tooltip: '放大厨房',
-        onPressed: () =>
-            setState(() => _zoom = (_zoom * 1.13).clamp(.70, 1.50)),
-        icon: const Icon(Icons.zoom_in),
-      ),
-      IconButton(
-        tooltip: '缩小厨房',
-        onPressed: () =>
-            setState(() => _zoom = (_zoom / 1.13).clamp(.70, 1.50)),
-        icon: const Icon(Icons.zoom_out),
-      ),
-    ],
-  ];
+  Widget _cameraControls(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final background = widget.immersive
+        ? const Color(0xFF432F23)
+        : scheme.surface;
+    final foreground = widget.immersive
+        ? const Color(0xFFFFF8EC)
+        : scheme.onSurface;
+    final style = OutlinedButton.styleFrom(
+      backgroundColor: background,
+      foregroundColor: foreground,
+      side: BorderSide(color: foreground.withValues(alpha: .5)),
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      shape: const StadiumBorder(),
+    );
+    return Wrap(
+      key: const ValueKey('kitchen-camera-controls'),
+      spacing: 6,
+      runSpacing: 2,
+      children: [
+        OutlinedButton(
+          style: style,
+          onPressed: () => setState(() => _yaw = (_yaw - .18).clamp(-.76, .76)),
+          child: const Text('向左转'),
+        ),
+        OutlinedButton(
+          style: style,
+          onPressed: () => setState(() => _yaw = (_yaw + .18).clamp(-.76, .76)),
+          child: const Text('向右转'),
+        ),
+        OutlinedButton(
+          style: style,
+          onPressed: () =>
+              setState(() => _zoom = (_zoom * 1.13).clamp(.70, 1.50)),
+          child: const Text('放大'),
+        ),
+        OutlinedButton(
+          style: style,
+          onPressed: () =>
+              setState(() => _zoom = (_zoom / 1.13).clamp(.70, 1.50)),
+          child: const Text('缩小'),
+        ),
+        OutlinedButton(
+          style: style,
+          onPressed: () => setState(() {
+            _yaw = _defaultYaw;
+            _pitch = _defaultPitch;
+            _zoom = _defaultZoom;
+          }),
+          child: const Text('重置视角'),
+        ),
+      ],
+    );
+  }
 
   Widget _surface(_KitchenPainter painter, Size size) => Semantics(
     image: true,
@@ -274,158 +288,169 @@ class _KitchenSceneState extends State<KitchenScene> {
   Widget _immersive(
     _KitchenPainter painter,
     KitchenStation? selected,
-  ) => LayoutBuilder(
-    builder: (context, constraints) {
-      final size = constraints.biggest;
-      final focused = _focusedTask == null
-          ? null
-          : widget.focusedDetails?.call(_focusedTask!);
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          _surface(painter, size),
-          Positioned(
-            top: 8,
-            left: 12,
-            right: 12,
-            child: Align(
-              alignment: Alignment.topRight,
-              child: Material(
-                color: const Color(0xFFFFF2DE),
-                elevation: 2,
-                borderRadius: BorderRadius.circular(24),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: _cameraControls(),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Material(
-              color: const Color(0xFFFFF7E9),
-              elevation: 14,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(18),
-              ),
-              child: SafeArea(
-                top: false,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: size.height * .82),
-                  child: SingleChildScrollView(
-                    primary: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final (index, step)
-                              in widget.stepGuide.take(3).indexed)
-                            CookingStepRow(
-                              key: ValueKey('kitchen-guide-${step.id}'),
-                              number: index + 1,
-                              label: index == 0
-                                  ? widget.currentStepLabel
-                                  : cookingStepLabels[index],
-                              step: step,
-                              compact: true,
-                              onTap: () =>
-                                  _select(step.station, taskId: step.id),
-                            ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  widget.progress ?? '做饭工序',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () =>
-                                    setState(() => _showSteps = !_showSteps),
-                                child: Text(_showSteps ? '收起工序' : '展开工序'),
-                              ),
-                            ],
-                          ),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
+    BuildContext sceneContext,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ColoredBox(
+        color: const Color(0xFF2A1C14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          child: _cameraControls(sceneContext),
+        ),
+      ),
+      Expanded(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final size = constraints.biggest;
+            final focused = _focusedTask == null
+                ? null
+                : widget.focusedDetails?.call(_focusedTask!);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                _surface(painter, size),
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: Material(
+                    color: const Color(0xFFFFF7E9),
+                    elevation: 14,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(18),
+                    ),
+                    child: SafeArea(
+                      top: false,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: size.height * .82,
+                        ),
+                        child: SingleChildScrollView(
+                          primary: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                for (final station in widget.stations)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 6),
-                                    child: _stationChip(station, selected?.id),
+                                for (final (index, step)
+                                    in widget.stepGuide.take(3).indexed)
+                                  CookingStepRow(
+                                    key: ValueKey('kitchen-guide-${step.id}'),
+                                    number: index + 1,
+                                    label: index == 0
+                                        ? widget.currentStepLabel
+                                        : cookingStepLabels[index],
+                                    step: step,
+                                    compact: true,
+                                    onTap: () =>
+                                        _select(step.station, taskId: step.id),
+                                  ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        widget.progress ?? '做饭工序',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => setState(
+                                        () => _showSteps = !_showSteps,
+                                      ),
+                                      child: Text(_showSteps ? '收起工序' : '展开工序'),
+                                    ),
+                                  ],
+                                ),
+                                SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: Row(
+                                    children: [
+                                      for (final station in widget.stations)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: 6,
+                                          ),
+                                          child: _stationChip(
+                                            station,
+                                            selected?.id,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                if (_showSteps)
+                                  ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxHeight: (size.height * .28).clamp(
+                                        80,
+                                        320,
+                                      ),
+                                    ),
+                                    child: SingleChildScrollView(
+                                      controller: _stepScroll,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          if (focused != null)
+                                            KeyedSubtree(
+                                              key: const Key('kitchen-3d-step'),
+                                              child: focused,
+                                            )
+                                          else if (selected != null &&
+                                              widget.stationDetails != null)
+                                            KeyedSubtree(
+                                              key: const Key('kitchen-3d-step'),
+                                              child: widget.stationDetails!(
+                                                selected,
+                                              ),
+                                            )
+                                          else
+                                            const Padding(
+                                              padding: EdgeInsets.symmetric(
+                                                vertical: 5,
+                                              ),
+                                              child: Text('点工位查看做法和计时'),
+                                            ),
+                                          ExpansionTile(
+                                            title: const Text('整桌工序列表'),
+                                            children: [
+                                              for (final (index, step)
+                                                  in widget.stepGuide.indexed)
+                                                CookingStepRow(
+                                                  number: index + 1,
+                                                  step: step,
+                                                  compact: true,
+                                                  onTap: () => _select(
+                                                    step.station,
+                                                    taskId: step.id,
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                          if (widget.mealTools != null)
+                                            widget.mealTools!,
+                                        ],
+                                      ),
+                                    ),
                                   ),
                               ],
                             ),
                           ),
-                          if (_showSteps)
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight: (size.height * .28).clamp(80, 320),
-                              ),
-                              child: SingleChildScrollView(
-                                controller: _stepScroll,
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    if (focused != null)
-                                      KeyedSubtree(
-                                        key: const Key('kitchen-3d-step'),
-                                        child: focused,
-                                      )
-                                    else if (selected != null &&
-                                        widget.stationDetails != null)
-                                      KeyedSubtree(
-                                        key: const Key('kitchen-3d-step'),
-                                        child: widget.stationDetails!(selected),
-                                      )
-                                    else
-                                      const Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          vertical: 5,
-                                        ),
-                                        child: Text('点工位查看做法和计时'),
-                                      ),
-                                    ExpansionTile(
-                                      title: const Text('整桌工序列表'),
-                                      children: [
-                                        for (final (index, step)
-                                            in widget.stepGuide.indexed)
-                                          CookingStepRow(
-                                            number: index + 1,
-                                            step: step,
-                                            compact: true,
-                                            onTap: () => _select(
-                                              step.station,
-                                              taskId: step.id,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    if (widget.mealTools != null)
-                                      widget.mealTools!,
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ),
-        ],
-      );
-    },
+              ],
+            );
+          },
+        ),
+      ),
+    ],
   );
 }
 
