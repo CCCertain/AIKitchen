@@ -24,6 +24,7 @@ import 'meal_calendar.dart';
 import 'recipe_catalog.dart';
 import 'kitchen_store.dart';
 import 'model_connection.dart';
+import 'meal_assistant_sheet.dart';
 import 'meal_planner.dart';
 import 'menu_adjustments.dart';
 import 'serving_plan.dart';
@@ -375,108 +376,158 @@ class _MealRequestPageState extends State<MealRequestPage> {
       _showError('请先描述这顿饭，或填写一项用餐条件。');
       return;
     }
-    final intent = recipeRequest(description);
-    if (intent.unavailable && _selectedDishes.isEmpty) {
+    final legacyIntent = recipeRequest(description);
+    if (legacyIntent.unavailable && _selectedDishes.isEmpty) {
       _showError('菜谱库里暂时没有找到这道菜，试试换个菜名或用主要食材来找。');
       return;
     }
     final exact = _selectedDishes.isNotEmpty
         ? _selectedDishes.map(recipeById).whereType<Dish>().toList()
-        : intent.exact
-        ? intent.dishes
+        : legacyIntent.exact
+        ? legacyIntent.dishes
         : const <Dish>[];
-    final namedIds = (exact.isEmpty ? intent.dishes : exact)
+    final namedIds = (exact.isEmpty ? legacyIntent.dishes : exact)
         .map((dish) => dish.id)
         .toSet();
-    final requestedCount = intent.requestedCount;
-    if (requestedCount != null && (requestedCount < 1 || requestedCount > 8)) {
-      _showError('一餐可安排 1 到 8 道，请调整菜数。');
-      return;
-    }
-    final single = exact.isEmpty ? intent.single : exact.length == 1;
-    final direction = exact.isEmpty && needsMealIdeas(description)
-        ? await _askMealDirection(description)
-        : '';
-    if (!mounted || direction == null) return;
-    final target = _suggestedServeAt(description) ?? _serveAt;
-    if (!target.isAfter(DateTime.now()) && !single) {
-      _showError('请选择晚于现在的开饭时间。');
-      return;
-    }
-    final inferred = _mealContext(description);
-    final people =
-        int.tryParse(_people.text.trim()) ??
-        inferred.people ??
-        (widget.forArrangement && description.isEmpty ? 2 : 4);
-    final budget = double.tryParse(_budget.text.trim());
-    final cents = budget == null
-        ? inferred.budgetCents ??
-              math.max(
-                people * 4000,
-                exact.fold(0, (sum, dish) => sum + dish.costCents(people)),
-              )
-        : (budget * 100).round();
+    final legacyRequestedCount = legacyIntent.requestedCount;
+    final single = exact.isEmpty ? legacyIntent.single : exact.length == 1;
     final prefs = kitchen.object('preferences');
     final completed = kitchen.rows('cooked');
-    final cookingHistory = exact.isEmpty
-        ? cookingHistoryFor(description, completed)
-        : const <CookedDish>[];
-    final historyTastes = exact.isEmpty
-        ? cookingTasteClues(completed)
-        : const <String, int>{};
     final recentMenus = kitchen.rows('menu_suggestions');
     final recentSuggestions = <String>{
       for (final record in recentMenus.take(2))
         if (record['dish_ids'] is List)
           ...(record['dish_ids'] as List).whereType<String>(),
     };
-    MealBrief briefFor(int count) => MealBrief(
-      scene: inferred.scene,
-      people: people,
-      count: count,
-      budgetCents: cents,
-      serveAt: target,
-      request: [
-        if (widget.slot != null) widget.slot!.label,
-        description,
-        if (direction.isNotEmpty) direction,
-      ].join(' '),
-      historyTastes: historyTastes,
-      recentSuggestions: recentSuggestions,
-      savedTaste: [
-        if (prefs['咸淡'] case final String salt) salt == '偏淡' ? '清淡' : salt,
-        '${prefs['辣度'] ?? ''}',
-        '${prefs['自定义口味'] ?? ''}',
-      ].join(' '),
-      avoid: [_avoid.text, '${prefs['忌口'] ?? ''}'].join(' '),
-      cooks: _equipment.cooks,
-      burners: _equipment.burners,
-      hasWok: _equipment.wok,
-      hasSteamer: _equipment.steamer,
-      hasRiceCooker: _equipment.riceCooker,
-      hasOven: _equipment.oven,
-      hasMicrowave: _equipment.microwave,
-      inventory: ingredientNames(_inventory.text),
-      locked: namedIds,
-      favorites: kitchen.favorites,
-      lessLiked: kitchen.lessLiked,
-      cookingHistory: cookingHistory,
-      completedRecipeCounts: completedRecipeCounts(completed),
-      goal: prefs['饮食目标']?.toString() ?? '',
-      skill: prefs['难度']?.toString() ?? '',
-    );
+    final formPeople = int.tryParse(_people.text.trim());
+    final formBudget = double.tryParse(_budget.text.trim());
+    final formBudgetCents = formBudget == null
+        ? null
+        : (formBudget * 100).round();
+    final explicitAvoid = [
+      _avoid.text.trim(),
+      '${prefs['忌口'] ?? ''}'.trim(),
+    ].where((text) => text.isNotEmpty).join(' ');
     setState(() {
       _error = null;
       _loading = true;
     });
     try {
+      RequirementIntent? parsed;
+      String? requirementProblem;
+      if (withModel && description.isNotEmpty) {
+        try {
+          parsed = await _parseRequirements(
+            description,
+            people: formPeople,
+            budgetCents: formBudgetCents,
+            avoid: explicitAvoid,
+          );
+        } on MealProblem catch (error) {
+          requirementProblem = error.message;
+        }
+      }
+      if (!mounted) return;
+      final wantsDirection =
+          exact.isEmpty &&
+          (parsed != null ? parsed.mealIdeas : needsMealIdeas(description));
+      final direction = wantsDirection
+          ? await _askMealDirection(description)
+          : '';
+      if (!mounted || direction == null) return;
+      final intent = parsed != null && direction.isNotEmpty
+          ? parsed.applyDirection(direction)
+          : parsed;
+      final requestedCount =
+          intent?.dishCount ?? (parsed == null ? legacyRequestedCount : null);
+      if (requestedCount != null &&
+          (requestedCount < 1 || requestedCount > 8)) {
+        _showError('一餐可安排 1 到 8 道，请调整菜数。');
+        return;
+      }
+      DateTime? suggestedServeAt() {
+        if (_hasChosenTime || widget.day != null) return null;
+        if (intent?.serveInMinutes != null) {
+          return DateTime.now().add(Duration(minutes: intent!.serveInMinutes!));
+        }
+        if (parsed == null) return _suggestedServeAt(description);
+        return null;
+      }
+
+      final target = suggestedServeAt() ?? _serveAt;
+      if (!target.isAfter(DateTime.now()) && !single) {
+        _showError('请选择晚于现在的开饭时间。');
+        return;
+      }
+      final inferred = _mealContext(description);
+      final people =
+          formPeople ??
+          intent?.people ??
+          (parsed == null ? inferred.people : null) ??
+          (widget.forArrangement && description.isEmpty ? 2 : 4);
+      final inferredBudget = formBudgetCents ?? intent?.budgetCents;
+      final cents =
+          inferredBudget ??
+          (parsed == null ? inferred.budgetCents : null) ??
+          math.max(
+            people * 4000,
+            exact.fold(0, (sum, dish) => sum + dish.costCents(people)),
+          );
+      final scene = intent?.scene ?? (parsed == null ? inferred.scene : '家常');
+      final historyRequest = parsed == null
+          ? description
+          : parsed.mealIdeas
+          ? '不知道吃什么'
+          : '';
+      final cookingHistory = exact.isEmpty
+          ? cookingHistoryFor(historyRequest, completed)
+          : const <CookedDish>[];
+      final historyTastes = exact.isEmpty
+          ? cookingTasteClues(completed)
+          : const <String, int>{};
+      MealBrief briefFor(int count) => MealBrief(
+        scene: scene,
+        people: people,
+        count: count,
+        budgetCents: cents,
+        serveAt: target,
+        request: [
+          if (widget.slot != null) widget.slot!.label,
+          description,
+          if (direction.isNotEmpty) direction,
+        ].join(' '),
+        historyTastes: historyTastes,
+        recentSuggestions: recentSuggestions,
+        savedTaste: [
+          if (prefs['咸淡'] case final String salt) salt == '偏淡' ? '清淡' : salt,
+          '${prefs['辣度'] ?? ''}',
+          '${prefs['自定义口味'] ?? ''}',
+        ].join(' '),
+        avoid: explicitAvoid,
+        cooks: _equipment.cooks,
+        burners: _equipment.burners,
+        hasWok: _equipment.wok,
+        hasSteamer: _equipment.steamer,
+        hasRiceCooker: _equipment.riceCooker,
+        hasOven: _equipment.oven,
+        hasMicrowave: _equipment.microwave,
+        toolQuantities: _equipment.toolQuantities,
+        inventory: ingredientNames(_inventory.text),
+        locked: namedIds,
+        favorites: kitchen.favorites,
+        lessLiked: kitchen.lessLiked,
+        cookingHistory: cookingHistory,
+        completedRecipeCounts: completedRecipeCounts(completed),
+        goal: intent?.goal ?? prefs['饮食目标']?.toString() ?? '',
+        skill: intent?.skill ?? prefs['难度']?.toString() ?? '',
+        intent: intent,
+      );
       await rememberTasteClues(description);
       if (!mounted) return;
       final fixedCount = single ? 1 : requestedCount;
       final constraints = briefFor(fixedCount ?? 1);
       final candidates = constraints.candidates(
-        requirePrices:
-            exact.isEmpty && (budget != null || inferred.budgetCents != null),
+        requirePrices: exact.isEmpty && inferredBudget != null,
       );
       if (single && exact.length == 1) {
         final dish = exact.single;
@@ -577,6 +628,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
             selection,
             availableFrom: checkedAt,
             portionBases: kitchen.recipePortionBases,
+            cookSkills: _equipment.cookSkills,
           );
       var preview = previewMenu(menu, brief);
       final mix = menuMixPenalty(brief, menu);
@@ -644,9 +696,11 @@ class _MealRequestPageState extends State<MealRequestPage> {
       final summary = exact.isNotEmpty
           ? '按你指定的菜品整理'
           : model != null
-          ? '推荐理由 · ${model.reason}'
+          ? '${requirementProblem == null ? '推荐理由' : '本机理解需求后的推荐'} · ${model.reason}'
           : modelProblem != null
           ? '已用本机菜谱搭配。$modelProblem'
+          : requirementProblem != null
+          ? '本机规划完成。$requirementProblem'
           : '离线菜谱推荐';
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -1070,6 +1124,39 @@ Future<ModelMenu> _proposeWithModel(
   );
 }
 
+Future<RequirementIntent> _parseRequirements(
+  String description, {
+  required int? people,
+  required int? budgetCents,
+  required String avoid,
+}) async {
+  final connection = await ModelConnection.current();
+  final data = await connection.request(
+    '/demo/requirement/parse',
+    body: {
+      'request': description,
+      'form': {
+        'people': ?people,
+        'budget_cents': ?budgetCents,
+        if (avoid.isNotEmpty) 'avoid': avoid,
+      },
+    },
+    responseTimeout: const Duration(seconds: 15),
+  );
+  final raw = data['intent'];
+  if ((data['source'] != 'deepseek' && data['source'] != 'form') ||
+      raw is! Map) {
+    throw const MealProblem('没有收到有效的需求解析结果。');
+  }
+  try {
+    return RequirementIntent.fromJson(
+      raw.map<String, dynamic>((key, value) => MapEntry(key.toString(), value)),
+    );
+  } on Object {
+    throw const MealProblem('没有收到有效的需求解析结果。');
+  }
+}
+
 class _MealRecipesPage extends StatelessWidget {
   const _MealRecipesPage({
     required this.brief,
@@ -1217,6 +1304,8 @@ class _MenuPage extends StatefulWidget {
 class _MenuPageState extends State<_MenuPage> {
   late final _menu = List<Dish>.of(widget.menu);
   late var _portionFactors = _calculatePortions(_menu);
+  late var _brief = widget.brief;
+  final _cookNames = <int, String>{};
   var _prepared = <String>{};
   int? _preparedAt;
   late ServingPlan _serving;
@@ -1235,7 +1324,7 @@ class _MenuPageState extends State<_MenuPage> {
         'late_minutes': plan.lateMinutes,
         'bottleneck': plan.bottleneck,
         'total_steps': plan.steps.length,
-        'resources': widget.brief.resources,
+        'resources': _brief.resources,
       },
       'steps': [
         for (final step in plan.steps.take(60))
@@ -1286,18 +1375,19 @@ class _MenuPageState extends State<_MenuPage> {
             initial.checkedAt.millisecondsSinceEpoch ~/ minuteMs == minute
         ? initial.plan
         : planTableForServing(
-            widget.brief,
+            _brief,
             _menu,
             availableFrom: now,
             prepared: _prepared,
             portionBases: kitchen.recipePortionBases,
             portionFactors: _portionFactors,
+            cookSkills: savedCookSkills(),
           );
     _adjustments = _serving.status == ServingStatus.feasible
         ? null
         : compute(tableAdjustments, (
             (
-              brief: widget.brief,
+              brief: _brief,
               menu: List.of(_menu),
               candidates: widget.candidates,
               availableFrom: now,
@@ -1312,14 +1402,16 @@ class _MenuPageState extends State<_MenuPage> {
   var _changed = false;
 
   int get _cost =>
-      _menu.fold(0, (sum, dish) => sum + dish.costCents(widget.brief.people));
+      _menu.fold(0, (sum, dish) => sum + dish.costCents(_brief.people));
   final _purchased = <String>{};
+
+  String _cookLabel(int cook) => _cookNames[cook] ?? '备餐人 $cook';
 
   Future<void> _openPlan([String? stepId]) async {
     setState(() => _refreshPlan(clearAdvice: false));
     await kitchen.upsert('planned', {
       'id': newKitchenId(),
-      'title': '${widget.brief.scene} · ${_menu.length} 道',
+      'title': '${_brief.scene} · ${_menu.length} 道',
       'date': DateTime.now().toIso8601String(),
       'dish_ids': _menu.map((dish) => dish.id).toList(),
     });
@@ -1330,13 +1422,44 @@ class _MenuPageState extends State<_MenuPage> {
         builder: (_) => _PlanPage(
           steps: _serving.steps,
           begin: _serving.begin,
-          target: widget.brief.serveAt,
-          brief: widget.brief,
+          target: _brief.serveAt,
+          brief: _brief,
           portionFactors: _portionFactors,
           menu: List.of(_menu),
           prepared: Set.of(_prepared),
           preparedAt: _preparedAt,
+          cookNames: Map.of(_cookNames),
           initialStep: stepId,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openAssistant() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.82,
+        child: MealAssistantSheet(
+          brief: _brief,
+          menu: List.of(_menu),
+          prepared: Set.of(_prepared),
+          cookNames: Map.of(_cookNames),
+          availableFrom: DateTime.now(),
+          onChanged: (brief, menu, cookNames) {
+            if (!mounted) return;
+            setState(() {
+              _brief = brief;
+              _cookNames
+                ..clear()
+                ..addAll(cookNames);
+              _replaceMenu(menu);
+              _changed = true;
+              _refreshPlan();
+            });
+          },
         ),
       ),
     );
@@ -1385,7 +1508,7 @@ class _MenuPageState extends State<_MenuPage> {
     Map<String, double> fixed = const {},
   }) => mealPortionFactors(
     menu,
-    widget.brief.people,
+    _brief.people,
     portionBases: kitchen.recipePortionBases,
     fixedFactors: fixed,
   );
@@ -1457,9 +1580,7 @@ class _MenuPageState extends State<_MenuPage> {
   Future<void> _swap(int index, {bool methodOnly = false}) async {
     final current = _menu[index];
     final remaining =
-        widget.brief.budgetCents -
-        _cost +
-        current.costCents(widget.brief.people);
+        _brief.budgetCents - _cost + current.costCents(_brief.people);
     final options = widget.candidates
         .where(
           (dish) =>
@@ -1468,7 +1589,7 @@ class _MenuPageState extends State<_MenuPage> {
               !_menu.any(
                 (other) => other != current && other.family == dish.family,
               ) &&
-              dish.costCents(widget.brief.people) <= remaining,
+              dish.costCents(_brief.people) <= remaining,
         )
         .toList();
     final choice = await showModalBottomSheet<Dish>(
@@ -1486,7 +1607,7 @@ class _MenuPageState extends State<_MenuPage> {
                 subtitle: Text(
                   item.family == current.family ? '同食材 · 换做法' : item.kind,
                 ),
-                trailing: Text(_money(item.costCents(widget.brief.people))),
+                trailing: Text(_money(item.costCents(_brief.people))),
                 onTap: () => Navigator.pop(context, item),
               ),
           ],
@@ -1506,7 +1627,7 @@ class _MenuPageState extends State<_MenuPage> {
   Widget build(BuildContext context) {
     final shopping = shoppingAmounts(
       _menu,
-      widget.brief.people,
+      _brief.people,
       portionBases: kitchen.recipePortionBases,
       portionFactors: _portionFactors,
     );
@@ -1516,7 +1637,7 @@ class _MenuPageState extends State<_MenuPage> {
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
         children: [
           Text(
-            '${widget.brief.scene} · ${widget.brief.people} 人 · ${_menu.length} 道',
+            '${_brief.scene} · ${_brief.people} 人 · ${_menu.length} 道',
             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 14),
@@ -1536,7 +1657,7 @@ class _MenuPageState extends State<_MenuPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${_menu.any((dish) => !dish.hasPrice) ? '已标价食材估算' : '常规份量估算'} ${_money(_cost)} / 预算 ${_money(widget.brief.budgetCents)}',
+                  '${_menu.any((dish) => !dish.hasPrice) ? '已标价食材估算' : '常规份量估算'} ${_money(_cost)} / 预算 ${_money(_brief.budgetCents)}',
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -1551,13 +1672,24 @@ class _MenuPageState extends State<_MenuPage> {
                 if (_adjustments != null) _adjustmentList(),
                 if (_prepared.isNotEmpty)
                   Text('已确认提前完成 ${_prepared.length} 项备菜'),
-                if (widget.brief.excluded.isNotEmpty)
-                  Text('已按菜谱食材排除：${widget.brief.excluded.join('、')}'),
+                if (_brief.excluded.isNotEmpty)
+                  Text('已按菜谱食材排除：${_brief.excluded.join('、')}'),
+                const SizedBox(height: 4),
+                Text(
+                  '厨师：${[for (var cook = 1; cook <= _brief.cooks; cook++) _cookLabel(cook)].join('、')}',
+                ),
+                const SizedBox(height: 4),
+                OutlinedButton.icon(
+                  key: const Key('meal-assistant-button'),
+                  onPressed: _openAssistant,
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                  label: const Text('问 AI 助手'),
+                ),
               ],
             ),
           ),
           const SizedBox(height: 12),
-          if (widget.brief.cookingHistory.isNotEmpty)
+          if (_brief.cookingHistory.isNotEmpty)
             const Text('已参考你做过的菜，搭配相似或互补的菜品。'),
           Text(
             _changed
@@ -1599,7 +1731,7 @@ class _MenuPageState extends State<_MenuPage> {
               onTap: () => openRecipe(
                 context,
                 dish,
-                widget.brief.people,
+                _brief.people,
                 portionFactor: _portionFactors[dish.id] ?? 1,
               ),
               title: Text(
@@ -1607,11 +1739,11 @@ class _MenuPageState extends State<_MenuPage> {
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               subtitle: Text(
-                '${dish.kind} · ${_money(dish.costCents(widget.brief.people))}',
+                '${dish.kind} · ${_money(dish.costCents(_brief.people))}',
               ),
               trailing: _prepared.contains('${dish.id}-0')
                   ? const Text('已备菜')
-                  : widget.brief.locked.contains(dish.id)
+                  : _brief.locked.contains(dish.id)
                   ? const Text('已保留')
                   : PopupMenuButton<String>(
                       tooltip: '调整菜品',
@@ -1650,7 +1782,7 @@ class _MenuPageState extends State<_MenuPage> {
           Text(
             '已标注味型：${_menu.expand((dish) => dish.tags).where((tag) => ['清淡', '辣', '酸甜', '下饭', '下酒'].contains(tag)).toSet().join('、')}',
           ),
-          if (widget.brief.goal.contains('减脂'))
+          if (_brief.goal.contains('减脂'))
             const Text('已参考你选的清淡饮食目标，候选优先选择清蒸、清炒等做法。可按个人情况调整份量。'),
           const Divider(),
           ExpansionTile(
@@ -1678,9 +1810,7 @@ class _MenuPageState extends State<_MenuPage> {
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               title: Text(item.name),
-              subtitle: Text(
-                widget.brief.hasFood(item.name) ? '已有，核对数量' : '待采购',
-              ),
+              subtitle: Text(_brief.hasFood(item.name) ? '已有，核对数量' : '待采购'),
               secondary: Text(item.amount),
               value: _purchased.contains(item.name),
               onChanged: (value) => setState(() {
@@ -1712,6 +1842,7 @@ class _PlanPage extends StatefulWidget {
     required this.portionFactors,
     required this.prepared,
     required this.preparedAt,
+    this.cookNames = const {},
     this.initialStep,
   });
   final MealBrief brief;
@@ -1719,6 +1850,7 @@ class _PlanPage extends StatefulWidget {
   final Map<String, double> portionFactors;
   final Set<String> prepared;
   final int? preparedAt;
+  final Map<int, String> cookNames;
   final List<ScheduledStep> steps;
   final DateTime begin;
   final DateTime target;
@@ -1907,6 +2039,8 @@ class _PlanPageState extends State<_PlanPage> {
                           portionFactors: widget.portionFactors,
                           prepared: widget.prepared,
                           preparedAt: widget.preparedAt,
+                          cookSkills: savedCookSkills(),
+                          cookNames: widget.cookNames,
                         ),
                         child: const Text('开始实际计时'),
                       ),
@@ -1916,6 +2050,15 @@ class _PlanPageState extends State<_PlanPage> {
               ),
       ),
     );
+  }
+
+  String _resourceLabel(String lane) {
+    if (lane.startsWith('备餐人 ')) {
+      final cook = int.tryParse(lane.substring(4));
+      final alias = cook == null ? null : widget.cookNames[cook];
+      if (alias != null && alias.isNotEmpty) return alias;
+    }
+    return lane;
   }
 
   Widget _stepDetail(ScheduledStep step, ({int start, int end}) window) {
@@ -1939,7 +2082,7 @@ class _PlanPageState extends State<_PlanPage> {
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
             Text(
-              '预计用时 ${window.end - window.start} 分钟 · ${step.resources.join('、')}',
+              '预计用时 ${window.end - window.start} 分钟 · ${step.resources.map(_resourceLabel).join('、')}',
               style: const TextStyle(color: _leaf),
             ),
             if (_graph.instructions[step.id] case final guide?

@@ -61,6 +61,7 @@ class CookingStepRow extends StatelessWidget {
     required this.step,
     required this.onTap,
     this.label,
+    this.highlight,
     this.compact = false,
   });
 
@@ -68,12 +69,14 @@ class CookingStepRow extends StatelessWidget {
   final CookingStepSummary step;
   final VoidCallback onTap;
   final String? label;
+  final bool? highlight;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final current = number == 1 && label != null;
+    final current =
+        (highlight ?? (number == 1 && label != null)) && label != null;
     final tint = step.urgent && current
         ? const Color(0xFFC12B1F)
         : current

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'api_settings.dart';
 import 'cooking_session.dart';
 import 'kitchen_notes.dart';
 import 'kitchen_store.dart';
@@ -712,6 +713,12 @@ class _Profile extends StatelessWidget {
       ),
     );
     final settings = [
+      (
+        Icons.cloud_outlined,
+        'API 配置',
+        '配置推荐服务地址、访问口令和模型密钥',
+        () => _open(context, const ApiSettingsPage()),
+      ),
       for (final shortcut in _KitchenShortcut.values)
         (
           shortcut.icon,

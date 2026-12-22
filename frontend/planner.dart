@@ -591,13 +591,26 @@ Map<String, Object?> _live(
           schedule.windows[task.id]!.lanes,
         ),
   };
+  final readyNow = [
+    for (final task in ordered)
+      if (startable[task.id] != null &&
+          schedule.windows[task.id]!.start <= now + minuteMs)
+        task,
+  ];
+  final parallelStarts = parallelStartLanes(
+    readyNow,
+    resources,
+    occupied,
+    preferred: {
+      for (final task in readyNow) task.id: schedule.windows[task.id]!.lanes,
+    },
+  );
   return {
     'ready': schedule.ready,
     'notes': schedule.freshness,
     'stations': [
       for (final entry in resources.entries)
-        if (entry.key != 'cook')
-          for (final name in entry.value) {'id': name, 'kind': entry.key},
+        for (final name in entry.value) {'id': name, 'kind': entry.key},
     ],
     'tasks': [
       for (final task in ordered)
@@ -615,6 +628,8 @@ Map<String, Object?> _live(
           'serving': task.servingWindow != null,
           if (cooking != null) ...cooking.explain(task),
           'canStart': startable[task.id] != null,
+          'parallelStart': parallelStarts.containsKey(task.id),
+          if (parallelStarts[task.id] case final lanes?) 'parallelLanes': lanes,
         },
     ],
   };

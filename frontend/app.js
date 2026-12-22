@@ -536,8 +536,9 @@ function stepList(onOpen, label) {
       if (number.textContent !== position.padStart(2, '0')) number.textContent = position.padStart(2, '0');
       if (role.textContent !== (label ?? '')) role.textContent = label ?? '';
       if (state.textContent !== caption) state.textContent = caption;
-      row.classList.toggle('is-current', index === 0 && Boolean(label));
-      row.classList.toggle('is-urgent', index === 0 && Boolean(label) && Boolean(urgent));
+      const isCurrent = Boolean(label) && (index === 0 || task.parallelStart);
+      row.classList.toggle('is-current', isCurrent);
+      row.classList.toggle('is-urgent', isCurrent && Boolean(urgent));
       row.setAttribute('aria-expanded', String(task.id === selected));
       return row;
     });
@@ -832,7 +833,7 @@ function taskAction(id, operation, seconds) {
     if (operation === 'start') {
       if (!task?.canStart) return notify('请先完成前置步骤或等厨具空出。');
       const duration = current.durations[id] ?? task.minutes * 60;
-      current.facts[id] = { status: 'running', start: now, deadline: now + duration * 1000, durationMs: duration * 1000, lanes: task.startLanes ?? task.lanes };
+      current.facts[id] = { status: 'running', start: now, deadline: now + duration * 1000, durationMs: duration * 1000, lanes: task.parallelLanes ?? task.startLanes ?? task.lanes };
       message = '启动计时';
     } else if (fact && fact.status !== 'done') {
       switch (operation) {
@@ -948,6 +949,7 @@ function executionCard(task, current, expand) {
   const priorNames = live.tasks.filter((entry) => priorIds.includes(entry.id)).map((entry) => entry.title);
   const reason = priorNames.length ? '先完成：' + priorNames.join('、') : '等厨具或人手空出';
   const guide = taskInstructions(task, current);
+  const lanes = (task.parallelLanes ?? task.startLanes ?? task.lanes).join(' · ');
   return el('article', {
     class: 'task cooking-step ' + status, 'data-task': task.id, 'data-timer-task': task.id,
   },
@@ -956,7 +958,7 @@ function executionCard(task, current, expand) {
     el('span', { class: 'step-status' }, fact ? (fact.status === 'paused' ? '已暂停' : '进行中') :
       task.canStart ? '可开始' : '待开始')),
   el('p', { class: 'meta' },
-    [fact ? '已开始 ' + time(fact.start) : '预计 ' + time(task.start), (task.startLanes ?? task.lanes).join(' · '),
+    [fact ? '已开始 ' + time(fact.start) : '预计 ' + time(task.start), lanes,
       task.handsFree ? '可与其他工序并行' : null].filter(Boolean).join(' · ')),
   fact || task.canStart
     ? el('details', { class: 'cooking-directions', open: expand ? '' : null }, el('summary', {}, '怎么做'), guide)
@@ -1010,10 +1012,17 @@ function cookingStepGuide(current, pending, onOpen, { full = false, open = false
       resume: '现在继续',
       start: (ordered[0]?.start ?? 0) > now + minutesMs ? '待开工' : stepLabels[0],
     }[cue.action] ?? '等待条件';
+    const parallelLabel = (task) => {
+      if (!task.parallelStart) return null;
+      const cook = (task.parallelLanes ?? []).find((lane) => lane.startsWith('备餐人'));
+      return cook ? stepLabels[0] + ' · ' + cook : stepLabels[0];
+    };
     primary.render(rows.slice(0, 3).map((row, index) => ({
-      ...row, label: index === 0 ? first : stepLabels[index],
+      ...row, label: index === 0 ? first : parallelLabel(row.task) ?? stepLabels[index],
     })), 0, selected);
-    other.render(full ? rows : rows.slice(3), full ? 0 : 3, selected);
+    other.render((full ? rows : rows.slice(3)).map((row) => ({
+      ...row, label: parallelLabel(row.task),
+    })), full ? 0 : 3, selected);
     return cue;
   }
   return { top: primary.section, more, refresh, rules };

@@ -2,12 +2,12 @@
 
 知味厨房提供 Android 应用和电脑网页，可按场合、人数、预算和忌口推荐整桌菜单，根据开饭时间、人手和厨具安排烹饪步骤。执行过程中可以计时，并在延误后重新安排剩余任务。内置菜谱支持离线查阅和分步跟做。
 
-## 当前进度 · 2026-12-14
+## 当前进度 · 2026-12-22
 
 - [项目计划书 v5.0](docs/Wechef_微厨_项目计划书_v5.0_技术详解版.docx) · [PDF 预览](docs/Wechef_微厨_项目计划书_v5.0_技术详解版_预览.pdf) · [实验复核包](docs/Wechef_微厨_v5.0_实验复核材料.zip)
 - [答辩演示](docs/Wechef_微厨_答辩PPT.zip) · [演示源文件](docs/presentation/index.html) · [算法交互演示](docs/Wechef_微厨_算法交互演示_v4.2.html)
 - 电脑端和安卓端当前发布 467 道菜。301 道有成品封面，共有 2003 张步骤图，尚有 59 个步骤缺图。其余 166 道为文字菜谱。没有完整价格时需复核预算。
-- 复测入口为 `tests/test_recipe_art.py`、`tests/test_recipe_search.py`、`tests/updated_menu_web_check.mjs` 和 `tests/shared_meal_algorithm_check.dart`。程序结果与真实下厨记录分开统计。安卓端未同步本轮网页改动。
+- 复测入口为 `tests/test_recipe_art.py`、`tests/test_recipe_search.py`、`tests/updated_menu_web_check.mjs` 和 `tests/shared_meal_algorithm_check.dart`。程序结果与真实下厨记录分开统计。电脑端与安卓端当前菜谱和配图资源已通过 `mobile/sync_desktop_assets.py` 同步。
 
 ## 电脑网页
 
@@ -28,6 +28,14 @@ flutter run
 ## 项目资料
 
 - [手机端功能和调试](mobile/README.md)
+- [更新日志](CHANGELOG.md)
+- [排程算法与 AI 工程总览](docs/AI算法与工程介绍.md)
+- [PPT 技术底稿：从输入需求到开始做饭](docs/PPT_技术底稿.md)
+- [2026-12-21 算法研究记录](docs/算法研究记录_20261221.md)
+- [2026-12-22 算法基准与压力测试报告](docs/算法基准与压力测试报告_20261222.md)
+- [做饭助手接口契约](docs/ASSISTANT_CONTRACT.md)
+- [需求理解结构化意图契约](docs/REQUIREMENT_INTENT.md)
+- [后端 API 配置模块与手机端 API 配置页](docs/API_CONFIG.md)
 - [菜谱数据、图片来源和许可](data/README.md)
 - [项目目标和验收范围](PROJECT_CONTEXT.md)
 - [正式接口草案](docs/API_CONTRACT.md)和[数据格式草案](docs/DATA_SCHEMA.md)

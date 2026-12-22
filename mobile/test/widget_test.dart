@@ -313,6 +313,35 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('开饭安排页可以打开做饭助手并看到语音与文字入口', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await _openMealForm(tester);
+    await tester.enterText(
+      find.byKey(const Key('meal-description')),
+      '三人晚饭，两菜一汤，预算100元',
+    );
+    await tester.tap(find.text('离线搭配'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('查看整桌排程'));
+    await tester.pumpAndSettle();
+    expect(find.text('开饭安排'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('meal-assistant-button')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byKey(const Key('meal-assistant-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('做饭助手'), findsOneWidget);
+    expect(find.byKey(const Key('assistant-input')), findsOneWidget);
+    expect(find.byKey(const Key('assistant-mic')), findsOneWidget);
+    expect(find.textContaining('厨师：'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _openMealForm(WidgetTester tester) async {
