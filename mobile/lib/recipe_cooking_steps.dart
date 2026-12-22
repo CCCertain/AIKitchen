@@ -161,6 +161,7 @@ List<RecipeCookingStep> recipeCookingSteps(
         ..._fromDirection(step.detail, people, sourcePeople, title: step.title),
     ];
   }
+  final published = isPublishedRecipe(dish.id);
   return [
     for (final (index, step) in profile.directions.indexed)
       ..._fromDirection(
@@ -168,14 +169,26 @@ List<RecipeCookingStep> recipeCookingSteps(
         people,
         sourcePeople,
         international: profile.originalName != null,
-        title: profile.illustrated || isPublishedRecipe(dish.id)
-            ? step.title
-            : null,
+        preserveDirection: published,
+        title: profile.illustrated || published ? step.title : null,
         needs: step.needs,
         image: step.image,
         translation: profile.translatedSteps.elementAtOrNull(index),
       ),
   ];
+}
+
+int migrateRecipeCookingIndex(Dish dish, int previousIndex) {
+  final profile = dish.profile;
+  if (profile == null || !isPublishedRecipe(dish.id)) return previousIndex;
+  var remaining = previousIndex;
+  for (final (index, step) in profile.directions.indexed) {
+    final detail =
+        profile.translatedSteps.elementAtOrNull(index) ?? step.detail;
+    remaining -= _splitDirections(detail).length;
+    if (remaining < 0) return index;
+  }
+  return 0;
 }
 
 RecipeAction _stepAction(String detail, Iterable<String> needs) {
@@ -311,13 +324,15 @@ Iterable<RecipeCookingStep> _fromDirection(
   num people,
   int? sourcePeople, {
   bool international = false,
+  bool preserveDirection = false,
   String? title,
   Iterable<String> needs = const [],
   int? image,
   String? translation,
 }) sync* {
   final originalOnly = international && translation == null;
-  final parts = _splitDirections(translation ?? detail);
+  final text = translation ?? detail;
+  final parts = preserveDirection ? [text] : _splitDirections(text);
   final sourceTimer = recipeReminderSeconds(detail);
   final translatedTimers = [
     for (final part in parts) recipeReminderSeconds(part),
@@ -338,7 +353,7 @@ Iterable<RecipeCookingStep> _fromDirection(
           ? recipeStepHint(action, part)
           : scaleRecipeInstruction(part, people, sourcePeople),
       action,
-      image: image,
+      image: index == 0 ? image : null,
       original: international ? (originalOnly ? part : detail) : null,
       originalOnly: originalOnly,
       reminderSeconds: timer,

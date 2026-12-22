@@ -45,14 +45,20 @@ void main() {
         final directions = dish.profile!.directions;
         final expectedFrames = directions
             .map((step) => step.image)
-            .whereType<int>()
-            .toSet();
+            .whereType<int>();
         final guided = recipeCookingSteps(dish, 2, dish.profile!.servings);
         expect(
-          guided.map((step) => step.image).whereType<int>().toSet(),
-          expectedFrames,
+          guided.map((step) => (step.title, step.image)),
+          directions.map((step) => (step.title, step.image)),
           reason: dish.id,
         );
+        const splitDirections = {
+          'kung_pao': (1, 0),
+          'htc_961ae3ea5f72116b34': (3, 2),
+        };
+        if (splitDirections[dish.id] case (final oldIndex, final sourceIndex)) {
+          expect(migrateRecipeCookingIndex(dish, oldIndex), sourceIndex);
+        }
         for (final frame in expectedFrames) {
           expect(
             File('$desktopAssetDirectory/${dish.id}-$frame.jpg').existsSync(),

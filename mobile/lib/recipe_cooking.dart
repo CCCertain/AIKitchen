@@ -112,10 +112,17 @@ class _RecipeCookingPageState extends State<RecipeCookingPage> {
     widget.people,
     widget.sourcePeople,
   );
-  late int _index = switch (widget.draft?['step']) {
-    final int index when index >= 0 && index < _steps.length => index,
-    _ => 0,
-  };
+  late int _index = _initialStepIndex();
+
+  int _initialStepIndex() {
+    final savedIndex = widget.draft?['step'];
+    if (savedIndex is! int || savedIndex < 0) return 0;
+    final index = widget.draft?['step_format'] == 'source_direction'
+        ? savedIndex
+        : migrateRecipeCookingIndex(widget.dish, savedIndex);
+    return index < _steps.length ? index : 0;
+  }
+
   late _Reminder? _reminder = _Reminder.read(widget.draft?['timer']);
   late int _now = widget.clock().millisecondsSinceEpoch;
   Timer? _pulse;
@@ -191,6 +198,7 @@ class _RecipeCookingPageState extends State<RecipeCookingPage> {
         'people': widget.people,
         'source_people': widget.sourcePeople,
         'step': index,
+        'step_format': 'source_direction',
         'timer': timer?.json,
       });
       if (mounted) {
