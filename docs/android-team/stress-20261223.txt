@@ -1,0 +1,8 @@
+seed=20261223 catalog=501 p50/p95/max in ms
+3c/2b/2w 5d 120min skills=false n=200 maxTasks=25 late=99 freshness=99 chain=95 capacity=4 unresolved=0 lateShort=0/31 underused=0 solo=0 initial=17.0/35.6/133.2 live=1.2/4.1/9.4
+3c/2b/2w 5d 60min skills=true n=200 maxTasks=27 late=165 freshness=116 chain=124 capacity=21 unresolved=20 lateShort=6/32 underused=0 solo=0 initial=18.3/28.5/47.1 live=1.0/3.0/6.0
+3c/2b/2w 8d 120min skills=false n=200 maxTasks=39 late=162 freshness=194 chain=139 capacity=18 unresolved=5 lateShort=0/10 underused=0 solo=0 initial=36.6/57.2/66.7 live=2.2/7.3/9.5
+1c/1b/1w 5d 35min skills=false n=200 maxTasks=28 late=200 freshness=198 chain=198 capacity=2 unresolved=0 lateShort=32/32 underused=0 solo=0 initial=16.7/28.0/34.8 live=1.1/4.1/7.1
+2c/1b/1w 8d 90min skills=true n=200 maxTasks=36 late=200 freshness=199 chain=131 capacity=69 unresolved=0 lateShort=11/11 underused=0 solo=0 initial=39.8/64.3/87.6 live=2.6/8.0/14.1
+4c/3b/3w 8d 180min skills=true n=200 maxTasks=44 late=78 freshness=163 chain=78 capacity=0 unresolved=0 lateShort=0/9 underused=0 solo=0 initial=102.1/161.5/244.9 live=5.9/21.3/29.5
+cases=1200 dishes=501 steps=25836 handsFree=826 delayed=1200 errors=0

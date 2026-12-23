@@ -18,6 +18,7 @@ import 'wechef_theme.dart';
 
 import 'cooking_session.dart';
 import 'cooking_step_list.dart';
+import 'cook_assignments.dart';
 import 'table_cooking.dart';
 import 'kitchen_equipment.dart';
 import 'kitchen_hub.dart';
@@ -1407,6 +1408,7 @@ class _MenuPageState extends State<_MenuPage> {
   var _prepared = <String>{};
   int? _preparedAt;
   late ServingPlan _serving;
+  late TableCooking _previewGraph;
   late DateTime _checkedAt;
   Future<List<MenuAdjustment>>? _adjustments;
   Future<String>? _advice;
@@ -1468,6 +1470,13 @@ class _MenuPageState extends State<_MenuPage> {
     }
     if (clearAdvice) _advice = null;
     _checkedAt = now;
+    _previewGraph = buildTableCooking(
+      _brief,
+      _menu,
+      _prepared,
+      portionBases: kitchen.recipePortionBases,
+      portionFactors: _portionFactors,
+    );
     _serving =
         initial != null &&
             initial.checkedAt.millisecondsSinceEpoch ~/ minuteMs == minute
@@ -1738,17 +1747,46 @@ class _MenuPageState extends State<_MenuPage> {
             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 14),
-          for (final (index, step) in _serving.steps.take(3).indexed)
-            CookingStepRow(
-              key: ValueKey('meal-preview-${step.id}'),
-              number: index + 1,
-              label: cookingStepLabels[index],
-              step: _scheduledSummary(step, _serving.begin, (
-                start: step.start,
-                end: step.end,
-              ), cookNames: _cookNames),
-              onTap: () => _openPlan(step.id),
-            ),
+          if (_brief.cooks > 1)
+            CookAssignments(
+              preview: true,
+              cooks: _brief.resources['cook']!,
+              displayName: (lane) => _cookLabel(int.parse(lane.substring(4))),
+              openStep: _openPlan,
+              jobs: [
+                for (final step in _serving.steps)
+                  CookJob(
+                    id: step.id,
+                    dish: step.dish,
+                    action: cookingAction(
+                      step.title,
+                      _previewGraph.instructions[step.id],
+                    ),
+                    status: '开工',
+                    window: (
+                      start:
+                          _serving.begin.millisecondsSinceEpoch +
+                          step.start * minuteMs,
+                      end:
+                          _serving.begin.millisecondsSinceEpoch +
+                          step.end * minuteMs,
+                      lanes: step.resources,
+                    ),
+                  ),
+              ],
+            )
+          else
+            for (final (index, step) in _serving.steps.take(3).indexed)
+              CookingStepRow(
+                key: ValueKey('meal-preview-${step.id}'),
+                number: index + 1,
+                label: cookingStepLabels[index],
+                step: _scheduledSummary(step, _serving.begin, (
+                  start: step.start,
+                  end: step.end,
+                ), cookNames: _cookNames),
+                onTap: () => _openPlan(step.id),
+              ),
           _Panel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1979,6 +2017,7 @@ class _PlanPage extends StatefulWidget {
 class _PlanPageState extends State<_PlanPage> {
   var _running = false;
   late String? _focusedStep = widget.initialStep;
+  String? _selectedCook;
   final _done = <String>{};
   final _active = <String>{};
   final _extra = <String, int>{};
@@ -2040,15 +2079,20 @@ class _PlanPageState extends State<_PlanPage> {
     final focused = widget.steps
         .where((step) => step.id == _focusedStep)
         .firstOrNull;
+    final multi = widget.brief.cooks > 1;
+    final visible = ordered
+        .where((s) => matchesCook(s.resources, _selectedCook))
+        .toList();
     Widget row(ScheduledStep step, int index) => CookingStepRow(
       key: ValueKey('planned-step-${step.id}'),
       number: index + 1,
-      label: index < 3 ? cookingStepLabels[index] : null,
+      label: !multi && index < 3 ? cookingStepLabels[index] : null,
       step: _scheduledSummary(
         step,
         widget.begin,
         windows[step.id]!,
         cookNames: widget.cookNames,
+        guide: _graph.instructions[step.id],
         status: !_running
             ? null
             : switch (phase(step)) {
@@ -2112,11 +2156,27 @@ class _PlanPageState extends State<_PlanPage> {
                 key: ValueKey(focused?.id ?? 'planned-step-list'),
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                 children: [
-                  for (final (index, step) in ordered.take(3).indexed)
-                    row(step, index),
                   if (focused != null)
                     _stepDetail(focused, windows[focused.id]!)
-                  else ...[
+                  else if (multi) ...[
+                    if (!_running)
+                      CookFilter(
+                        cooks: widget.brief.resources['cook']!,
+                        displayName: _resourceLabel,
+                        selected: _selectedCook,
+                        hasWaits: ordered.any(
+                          (s) => matchesCook(s.resources, ''),
+                        ),
+                        onSelected: (value) =>
+                            setState(() => _selectedCook = value),
+                      ),
+                    const SizedBox(height: 8),
+                    if (visible.isEmpty) const ListTile(title: Text('暂无待做工序')),
+                    for (final (index, step) in visible.indexed)
+                      row(step, index),
+                  ] else ...[
+                    for (final (index, step) in ordered.take(3).indexed)
+                      row(step, index),
                     if (ordered.isEmpty) const ListTile(title: Text('本轮演练已完成')),
                     if (ordered.length > 3)
                       ExpansionTile(
@@ -2142,6 +2202,7 @@ class _PlanPageState extends State<_PlanPage> {
                     OutlinedButton(
                       onPressed: () => setState(() {
                         _running = true;
+                        _selectedCook = null;
                         _focusedStep = null;
                       }),
                       child: const Text('开始下厨演练'),
@@ -2201,24 +2262,15 @@ class _PlanPageState extends State<_PlanPage> {
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
             Text(
-              '预计用时 ${window.end - window.start} 分钟 · ${step.resources.map(_resourceLabel).join('、')}',
+              '预计用时 ${window.end - window.start} 分钟 · ${step.resources.isEmpty ? '等待期间可做其他步骤' : step.resources.map(_resourceLabel).join('、')}',
               style: const TextStyle(color: _leaf),
             ),
             if (_graph.instructions[step.id] case final guide?
                 when guide.isNotEmpty)
-              Material(
-                type: MaterialType.transparency,
-                child: ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  title: const Text('本步做法与用量'),
-                  children: [
-                    for (final item in guide)
-                      ListTile(
-                        title: Text(item.title),
-                        subtitle: Text(item.detail),
-                      ),
-                  ],
-                ),
+              CookingDirections(
+                key: ValueKey(step.id),
+                id: step.id,
+                guide: guide,
               ),
             if (_running)
               if (done)
@@ -2266,6 +2318,7 @@ CookingStepSummary _scheduledSummary(
   DateTime begin,
   ({int start, int end}) window, {
   String? status,
+  List<CookingInstruction>? guide,
   Map<int, String> cookNames = const {},
 }) {
   final cook = step.resources
@@ -2276,7 +2329,7 @@ CookingStepSummary _scheduledSummary(
       : cookNames[int.tryParse(cook.substring(4))] ?? cook;
   return (
     id: step.id,
-    title: {step.dish, step.title}.join(' · '),
+    title: {step.dish, cookingAction(step.title, guide)}.join(' · '),
     caption:
         '$who · ${status ?? '${_clock(begin.add(Duration(minutes: window.start)))} 开始'} · ${window.end - window.start} 分钟',
     station: null,

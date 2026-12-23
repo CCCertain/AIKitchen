@@ -40,8 +40,9 @@ void main() {
       expect(plan.bottleneck, contains('共需 30 分钟'));
       expect(plan.bottleneck, contains('只有 1 口可用'));
       expect(plan.bottleneck, contains('再加 1 口'));
-      expect(plan.bottleneck, contains('降到 15 分钟'));
-      expect(plan.bottleneck, contains('理论下界最多降低 15 分钟'));
+      expect(plan.bottleneck, contains('降到 20 分钟'));
+      expect(plan.bottleneck, isNot(contains('降到 15 分钟')));
+      expect(plan.bottleneck, contains('理论下界最多降低 10 分钟'));
       expect(plan.bottleneck, contains('按当前菜单重排'));
       expect(plan.bottleneck, contains('从 30 分钟缩短到 20 分钟'));
       expect(plan.bottleneck, contains('可晚 10 分钟再开工'));
@@ -63,9 +64,9 @@ void main() {
       availableFrom: brief.serveAt.subtract(const Duration(hours: 1)),
     );
     expect(plan.bottleneck, contains('当前最紧的是炒锅'));
-    expect(plan.bottleneck, contains('理论下界 30 分钟'));
-    expect(plan.bottleneck, contains('降到 28 分钟'));
-    expect(plan.bottleneck, contains('理论下界最多降低 2 分钟'));
+    expect(plan.bottleneck, contains('理论下界 48 分钟'));
+    expect(plan.bottleneck, contains('降到 38 分钟'));
+    expect(plan.bottleneck, contains('理论下界最多降低 10 分钟'));
     expect(plan.bottleneck, isNot(contains('降到 15 分钟')));
     expect(plan.bottleneck, contains('从 48 分钟缩短到 38 分钟'));
   });

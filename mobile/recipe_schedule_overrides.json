@@ -1,0 +1,943 @@
+{
+  "htc_6417780c575ca5ed05": {
+    "name": "干煎阿根廷红虾",
+    "signature": "5d1726eca87c7316c6e21229f630c188029523739b5cf1be9db8bd210db1bd7b",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"},
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"},
+      "10": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "11": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "htc_eb849be42cbb064be2": {
+    "name": "水煮鱼",
+    "signature": "f47d4c89e454619117c13ea851bbadf3e2950c1012776b371374dbc2f6881af1",
+    "steps": {
+      "10": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"}
+    }
+  },
+  "htc_4dbabae176214aaa08": {
+    "name": "油焖大虾",
+    "signature": "bc29a05df605ec8e17f5e5150f86c0cd341764bd715c3c4f8c9d4c95d100e1de",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"},
+      "5": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "6": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "9": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_a5ad40355b767e44c7": {
+    "name": "红烧鱼",
+    "signature": "69113243175a5daaada0cb089ffbad840635b945c9ec7658e3066b89b08e48af",
+    "steps": {
+      "3": {"title": "鱼身改刀调味", "minutes": 2, "waitAfter": {"title": "等待鱼入味", "minutes": 10}}
+    }
+  },
+  "htc_2e80c786dc11857d9c": {
+    "name": "红烧鲤鱼",
+    "signature": "169ba06593fde52370a570d931d0356ea4263593fe87569d72b5d5a74172ea05",
+    "steps": {
+      "14": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "15": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "16": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "17": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "18": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "19": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "20": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "21": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_bd0928f82e92505f64": {
+    "name": "阳朔啤酒鱼",
+    "signature": "40cb917c0385784c3b14b13aafdab72251e938ac61bb0b151f28f6423889736f",
+    "steps": {
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2}
+    }
+  },
+  "htc_f8c41af7879a19d5cb": {
+    "name": "鲤鱼炖白菜",
+    "signature": "738d960434eaadb3d6f61f30f68f0eb08149c9771fec95ba686bb7a2e1f05e41",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2}
+    }
+  },
+  "htc_6bb8f801a8b8e8c2f2": {
+    "name": "手抓饼",
+    "signature": "c2082779c4cb759f2994741f7aa764c55c56da305af2815201dbb2e2d74f0ce1",
+    "steps": {
+      "1": {"title": "和面后盖湿布", "minutes": 8, "waitAfter": {"title": "等待面团静置", "minutes": 20}}
+    }
+  },
+  "htc_853f4dcc16af4157d1": {
+    "name": "水煮玉米",
+    "signature": "42421a8b29b14d3f0902c1ad3f259b11e3aa599b9a9d1a2002e84dd2ee436628",
+    "steps": {
+      "2": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_515e68668fde39090e": {
+    "name": "燕麦鸡蛋饼",
+    "signature": "8c8c07f69430ef7179562b3ff6f0198ad9d7b4e90549288f5f9bea2f3bd97cd5",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_a27c91703f1aaf0595": {
+    "name": "美式炒蛋",
+    "signature": "78ca9596dca561a70108e391d124af42cc6be72075fe0b4d0e7113316f2509aa",
+    "steps": {
+      "3": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2}
+    }
+  },
+  "htc_c75ae014f76e19cdf4": {
+    "name": "茶叶蛋",
+    "signature": "6b8a8599fe3dd95399e00f4534459811ac65c71ae1679234ef12b50a26ef70d1",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_61c1012b42f158b1e1": {
+    "name": "蛋煎糍粑",
+    "signature": "ff23366573075a5013bbe5f7acfb9c20457d7b3a92ec740d9b34ed978b3533e8",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_12a0f2535a3d3305c0": {
+    "name": "奥利奥冰淇淋",
+    "signature": "c76c903a57701fcf06d787f0cd301a85b0ac3ae429ec83830744f7aaae1a80d1",
+    "steps": {
+      "7": {"title": "放入冷冻室", "minutes": 1, "waitAfter": {"title": "等待冰淇淋冷冻", "minutes": 240}}
+    }
+  },
+  "htc_545e3a3e64c935de8a": {
+    "name": "酸奶意式奶冻",
+    "signature": "22d4b80669efc2176019bd97c8db1027c1a4e52e4a047663c5744043858d52f3",
+    "steps": {
+      "6": {"title": "分装后冷藏", "minutes": 3, "waitAfter": {"title": "等待奶冻冷藏", "minutes": 240}}
+    }
+  },
+  "htc_e2015e2e0cc1c5e72c": {
+    "name": "乡村啤酒鸭",
+    "signature": "0b317a6366c9011bcde3459b95bcf1de80a783b6ba0b20bc475384e350ca3251",
+    "steps": {
+      "10": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "htc_75dec508093166f9f9": {
+    "name": "冬瓜桑拿鸡",
+    "signature": "018b3001bdd64c9c740f1a74bd8fc3d6f25b56c58e4f69037e851aba72120fa1",
+    "steps": {
+      "1": {"title": "切鸡肉并拌调料", "minutes": 5, "waitAfter": {"title": "等待鸡肉入味", "minutes": 20, "parallelPrep": 2}}
+    }
+  },
+  "htc_ad28ce802c922811e2": {
+    "name": "卤菜",
+    "signature": "2f37df1afe9a123d36aa5bd1fafa6a5f5063dd598dbd83cd81d1212f1413dc0b",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"]},
+      "5": {"needs": ["cook", "burner", "wok"]},
+      "6": {"needs": ["cook", "burner", "wok"]},
+      "7": {"needs": ["cook", "burner", "wok"]},
+      "11": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "htc_3a892c884d6f39e0b6": {
+    "name": "可乐鸡翅",
+    "signature": "4380f2dbea26f14029542d3e1b7ffb09f283a799c6cf7037adc7cee09503c1ea",
+    "steps": {
+      "3": {"title": "鸡翅改刀拌生抽", "minutes": 3, "waitAfter": {"title": "等待鸡翅入味", "minutes": 10}},
+      "6": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_5a753afd111fed656e": {
+    "name": "台式卤肉饭",
+    "signature": "1d8f5e9490bfa0d6bf3995dc5ce2b5107a5d03497ff76d056d42f7f27de876c6",
+    "steps": {
+      "9": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"},
+      "12": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_e21f5bfb5fe6ef44bb": {
+    "name": "咖喱肥牛",
+    "signature": "e2c2aa0822255efdab79a84efc25a8f592708d920014608c3984f37214bd1ccb",
+    "steps": {
+      "6": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_dacc0e7e690a15f032": {
+    "name": "回锅肉",
+    "signature": "8a6312dfd0c05a6381398a5e4c5ede165e8f99ed1665e695014ebda50cdfc838",
+    "steps": {
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_0a5faf76b239b0937c": {
+    "name": "姜炒鸡",
+    "signature": "d102eb8def2e53e761bcf61e285401524658b2af2bc2e1dede4c315b7b159578",
+    "steps": {
+      "1": {"title": "切鸡肉并拌调料", "minutes": 6, "waitAfter": {"title": "等待鸡肉入味", "minutes": 30}}
+    }
+  },
+  "htc_127edac8e578c1e16b": {
+    "name": "孜然牛肉",
+    "signature": "3835dd753f3a36ab60c9bb970fb5264f08870aa7cb2f3049dec976f0ac606d65",
+    "steps": {
+      "4": {"title": "拌匀牛肉和调料", "minutes": 2, "waitAfter": {"title": "等待牛肉入味", "minutes": 30}},
+      "5": {"minutes": 4},
+      "6": {"minutes": 3},
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2}
+    }
+  },
+  "htc_824114aa00bd36da50": {
+    "name": "小炒黄牛肉",
+    "signature": "d0faca51fb3c8a6800896add2fb19ccf0b0c01a1fc28d1551c3383d83d3ebeb3",
+    "steps": {
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "9": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_27b738de814e6ba588": {
+    "name": "小米辣炒肉",
+    "signature": "be44baecdb6c856228bb67bd497a0b7f93f0ce4059da55501fdc547ba810b336",
+    "steps": {
+      "2": {"title": "切肉并拌调料", "minutes": 4, "waitAfter": {"title": "等待肉片入味", "minutes": 5}}
+    }
+  },
+  "htc_2ed6cf0478f173fe47": {
+    "name": "小酥肉",
+    "signature": "638ecf73260d9e0d8eb01ba30320cda7202ee337c3dc0341706214a5a15dff23",
+    "steps": {
+      "2": {"title": "给肉条拌调料", "minutes": 2, "waitAfter": {"title": "等待肉条入味", "minutes": 20, "parallelPrep": 1}},
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_e4f312a87ba6fab823": {
+    "name": "广式萝卜牛腩",
+    "signature": "257c20721aaec698dcc10dfc8cd0b59b1f23be1a36d248f1b6ac8baf6317733b",
+    "steps": {
+      "6": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_96dd22806c8012837a": {
+    "name": "新疆大盘鸡",
+    "signature": "afa1002ba02f452dd5463fed20dbb8f5628870d6138817b4adb9dc08575d2614",
+    "steps": {
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_4217ebd7f1e5c45355": {
+    "name": "梅菜扣肉",
+    "signature": "71922fc519152f3fb130a622e83f054f89fe172f1d9d05a3b22a718e9ff379af",
+    "steps": {
+      "1": {"title": "加水泡梅菜", "minutes": 1, "waitAfter": {"title": "等待梅菜泡发", "minutes": 60}}
+    }
+  },
+  "htc_f13ea0db41d81b53d8": {
+    "name": "烤鸡翅",
+    "signature": "d3f4743a73b84215d6a14c31b706a5a5c8821f22e802bc9c92fefb6d4955d0cc",
+    "steps": {
+      "2": {"title": "鸡翅拌调料后冷藏", "minutes": 2, "waitAfter": {"title": "等待鸡翅冷藏入味", "minutes": 40}}
+    }
+  },
+  "htc_b43bc0d5b054c4a894": {
+    "name": "猪肉烩酸菜",
+    "signature": "d658aa86559856c57aca27bd06af47080a5899df4063deba10df681eca259f01",
+    "steps": {
+      "9": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"},
+      "11": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_788feaed2146ba642a": {
+    "name": "糖醋里脊",
+    "signature": "dca09806af5a5d451140f8bb3e2e320f5fd3a97ba0146136291c832fd67652b4",
+    "steps": {
+      "1": {"title": "切里脊并拌调料", "minutes": 6, "waitAfter": {"title": "等待里脊入味", "minutes": 20, "parallelPrep": 1}}
+    }
+  },
+  "htc_1157639fe340eb7237": {
+    "name": "荔枝肉",
+    "signature": "d08fe4a1b5513c3af80101d3a7586c7e6366fd58335c5113f8c66b8d97d0737e",
+    "steps": {
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"}
+    }
+  },
+  "htc_280e1f88f772ec3cb9": {
+    "name": "贵州辣子鸡",
+    "signature": "017fbc242710168d85feea7aa11f69eed5f25b2f495e429569722b68fbda6546",
+    "steps": {
+      "6": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"}
+    }
+  },
+  "htc_41754f839cbffa650f": {
+    "name": "辣椒炒肉",
+    "signature": "d4d69c1dbc47e0c921e2960dc957b75554f2d0a0fa6589034789f1f3108d4d42",
+    "steps": {
+      "4": {"title": "拌匀肉片和调料", "minutes": 2, "waitAfter": {"title": "等待肉片入味", "minutes": 10}}
+    }
+  },
+  "htc_249efab791e10293ab": {
+    "name": "醉排骨",
+    "signature": "13c9f9424fa250b085339d1a6a087a11197e2f50ca91133e13fd6dad9576eb4a",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"}
+    }
+  },
+  "htc_f3bcbbe6cbfb35055d": {
+    "name": "青椒酿",
+    "signature": "8870e665d45ad6a0ff002391e4a49b90954dab6016c3c699d48e124ca97b585d",
+    "steps": {
+      "4": {"title": "拌匀肉馅", "minutes": 2, "waitAfter": {"title": "等待肉馅入味", "minutes": 10}}
+    }
+  },
+  "htc_e1297263237b454ae7": {
+    "name": "香干肉丝",
+    "signature": "f025f226575b8848f0be4545ea72d12569d15e766e696232ab05d3c60150670e",
+    "steps": {
+      "1": {"title": "拌匀肉丝", "minutes": 2, "waitAfter": {"title": "等待肉丝入味", "minutes": 10, "parallelPrep": 2}},
+      "4": {"minutes": 4},
+      "5": {"minutes": 3},
+      "6": {"minutes": 2},
+      "7": {"minutes": 2}
+    }
+  },
+  "htc_683225505a87b9d960": {
+    "name": "香煎五花肉",
+    "signature": "bed34d47cef8d66a667e4ce4bce18f35895ae6b7954e32ec38d6e36ebaeee1d7",
+    "steps": {
+      "2": {"title": "给五花肉拌调料", "minutes": 2, "waitAfter": {"title": "等待五花肉入味", "minutes": 10, "parallelPrep": 1}}
+    }
+  },
+  "htc_292d0a9d95d851f899": {
+    "name": "黄瓜炒肉",
+    "signature": "3eaefb3bff09ed1406414336e580c3a5e1980f0a226c01e68a0006f76d9a1c5f",
+    "steps": {
+      "1": {"title": "切肉并拌调料", "minutes": 4, "waitAfter": {"title": "等待肉片入味", "minutes": 10, "parallelPrep": 1}},
+      "3": {"title": "黄瓜拌盐", "minutes": 1, "waitAfter": {"title": "等待黄瓜入味", "minutes": 5, "parallelPrep": 2}}
+    }
+  },
+  "htc_f20a63e1bd7e9c7162": {
+    "name": "黔式腊肠娃娃菜",
+    "signature": "f8e385f845d212497eca38ceb042205599f58e90ebceafe5ea0cd0a6a9cde226",
+    "steps": {
+      "2": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"},
+      "3": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"},
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_4c944fb35c21a8aa03": {
+    "name": "山药南瓜炖鸡汤",
+    "signature": "6857e8eab534e7c4f170262039f9b9572f655ddba6cd0a977903fb35d525372f",
+    "steps": {
+      "6": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_1afcd350dd6d285b7d": {
+    "name": "排骨山药玉米汤",
+    "signature": "68f3fe4cfec29ddfa65f623b44bc3dbfe2978381e8f9094af6f8d88813c5fca5",
+    "steps": {
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "12": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "16": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "19": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "21": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_28a9b2f06a8d98ee19": {
+    "name": "番茄牛肉蛋花汤",
+    "signature": "e20d5c8461e999c3f87c82296bff2acf092757f7bc3220008c95b5041a6399c5",
+    "steps": {
+      "2": {"title": "拌匀牛肉和调料", "minutes": 2, "waitAfter": {"title": "等待牛肉入味", "minutes": 18, "parallelPrep": 1}}
+    }
+  },
+  "htc_a1461f5020660d0197": {
+    "name": "白萝卜丝清汤",
+    "signature": "287a17b80bb9aa32ccd479e852fac5b39c2be10e3d74ed9eaa08e436b669f373",
+    "steps": {
+      "3": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_b435c11c8067498b25": {
+    "name": "紫菜蛋花汤",
+    "signature": "9f73c342471964cdc9f13fe1293be705d5b4ba0cdd56a96d481a3b3c4fc6e3d0",
+    "steps": {
+      "1": {"title": "加水浸泡紫菜", "detail": "把干紫菜放入清水中，开始浸泡。", "minutes": 1},
+      "2": {"detail": "将泡好的紫菜捞起沥干，热锅，倒入 1.5 升清水、5ml 油、2g 盐。待水开后放入紫菜"},
+      "5": {"minutes": 1}
+    },
+    "insertAfter": {"step": 1, "timer": {"title": "等待紫菜泡发", "detail": "浸泡约 15 分钟，可先处理其他菜。", "minutes": 15, "needs": [], "handsFree": true}}
+  },
+  "htc_38acd3af9efb50f4cd": {
+    "name": "银耳莲子粥",
+    "signature": "43ce18d9970323a57836ab9c6f7ce0e3452ad6b5a024f15a8e96b4b978d7394b",
+    "steps": {
+      "6": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"},
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_c5aa148342a3c9c0f7": {
+    "name": "印度烤饼",
+    "signature": "cbc3d5a23a4ac25ec21be7b7902639bb8e407ae634c6ded225335dab085a2706",
+    "steps": {
+      "4": {"title": "抹油并盖好面团", "minutes": 1, "waitAfter": {"title": "等待面团发酵", "minutes": 60}}
+    }
+  },
+  "htc_1d96b8fc5bded0b8ba": {
+    "name": "可乐炒饭",
+    "signature": "4d40e35df726500d7f1c84b1883a8e1cc49bd548f3ccc1b3de619b19164b9967",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2}
+    }
+  },
+  "htc_1a5309d32c90a9a318": {
+    "name": "意式肉酱面",
+    "signature": "93d25f78f571ef8b0490d91c619874c325afe284d4a4e36298afb7937518a9c7",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"},
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_c52f0bf257da0b3c73": {
+    "name": "手工水饺",
+    "signature": "b27e718bef6d2dc8672e00b3cbaabe409120e4119b6109bf91d11a4a820cb8aa",
+    "steps": {
+      "7": {"title": "盖好面团", "minutes": 1, "waitAfter": {"title": "等待醒面", "minutes": 45}}
+    }
+  },
+  "htc_b80fc917b705e95bc5": {
+    "name": "扬州炒饭",
+    "signature": "74eadbae34fca689bd2b353715e915964a61ec606e17ff692788b06527aefc00",
+    "steps": {
+      "9": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "18": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "htc_a994a8dc42ec743fbe": {
+    "name": "炒方便面",
+    "signature": "002b880d64f2b233a461622bf0409556d4565ea91d77c9d1de2bec3cd63c3551",
+    "steps": {
+      "6": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "htc_73a12a8bea38553f0a": {
+    "name": "照烧鸡腿饭",
+    "signature": "8c8008c570d54e79b9e10d0823a19fdb140ac7d17aa31dceebcfc5b12587cf1b",
+    "steps": {
+      "6": {"title": "鸡腿拌调料", "minutes": 2, "waitAfter": {"title": "等待鸡腿入味", "minutes": 5, "parallelPrep": 1}}
+    }
+  },
+  "htc_103a45a254561fc0d0": {
+    "name": "煮泡面加蛋",
+    "signature": "e9a59aff2dc1c30c785b9bd1dabfc2f904620d8831d26c02201adbeb49a24c3a",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"}
+    }
+  },
+  "htc_65d4c06a5b4800be6a": {
+    "name": "煮锅蒸米饭",
+    "signature": "11f889d67dafdf32f0bbe18545bbb877743adde8369eefe9ad67c9bfb3291cd8",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "6": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"}
+    }
+  },
+  "htc_cf3dabc066de2aa054": {
+    "name": "电饭煲蒸米饭",
+    "signature": "804336699ba7905ef4ed211291d290e604c4716042eac0366216e85e8ca990c5",
+    "steps": {
+      "2": {"title": "加水并启动煮饭程序", "detail": "将米和水加入电饭煲，按设备说明启动煮饭程序。", "minutes": 1},
+      "3": {"title": "自动煮饭与焖饭", "detail": "自动煮饭约 30 分钟，实际以设备提示为准。", "needs": ["rice_cooker"], "handsFree": true},
+      "4": {"title": "自动煮饭与焖饭", "detail": "等电饭煲自动进入保温模式，确认程序已完成。", "minutes": 1, "needs": ["rice_cooker"], "handsFree": true},
+      "5": {"title": "自动煮饭与焖饭", "detail": "转入保温后焖 10–15 分钟，到点检查米饭状态。", "minutes": 14, "needs": ["rice_cooker"], "handsFree": true},
+      "6": {"title": "检查并盛饭", "minutes": 2, "needs": ["cook", "rice_cooker"]}
+    }
+  },
+  "htc_d36c1927c74c704861": {
+    "name": "蛋包饭",
+    "signature": "cf14a6396d734e527bb85d111acda1efaa9a9fcf994be3954483e5ec696f22ff",
+    "steps": {
+      "9": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_0e9866e5643e6ccd31": {
+    "name": "蛋炒饭",
+    "signature": "bb757f73c23008795b8d6246933e4fc32fe1eddca5808b3496ee3003a3e6d782",
+    "steps": {
+      "5": {"minutes": 3},
+      "6": {"minutes": 2},
+      "8": {"minutes": 1},
+      "9": {"minutes": 4},
+      "10": {"minutes": 1},
+      "11": {"minutes": 2},
+      "12": {"minutes": 1},
+      "13": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_ff9dea4298f08dcdd4": {
+    "name": "豆角焖面",
+    "signature": "d92482c1ef4dc50ee48226b9e3adff6119f44952b39d28dd90fb8a0ca8763962",
+    "steps": {
+      "12": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "14": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "20": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_9835d25396e1585613": {
+    "name": "陕西油泼面",
+    "signature": "9f23050b277dd37dc5f22dc9f5b362f8911fbfdbd24396c819a93df11150b04d",
+    "steps": {
+      "1": {"title": "和面", "minutes": 6, "waitAfter": {"title": "等待醒面", "minutes": 30}}
+    }
+  },
+  "htc_a05b627440bbbb059f": {
+    "name": "上汤娃娃菜",
+    "signature": "a36f46aa543cabc6720dde76686f34f50d3618751b59f62b5db8271ad662e105",
+    "steps": {
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2}
+    }
+  },
+  "htc_9d5b2964d96ab5324e": {
+    "name": "凉拌木耳",
+    "signature": "7f968d82773deba821d21021c1ff67f47d64c8c7264b718015c3a917bae052a5",
+    "steps": {
+      "1": {"title": "加水泡木耳", "minutes": 1, "waitAfter": {"title": "等待木耳泡发", "minutes": 45}}
+    }
+  },
+  "htc_fc120554b9fc57fbb6": {
+    "name": "凉拌莴笋",
+    "signature": "84cd1bdfed58d8428d6894c9f6b118b9baa55b2528acb8e8fe3b11d769b45e26",
+    "steps": {
+      "1": {"title": "切莴笋和萝卜后拌盐", "minutes": 5, "waitAfter": {"title": "等待莴笋出水", "minutes": 10}}
+    }
+  },
+  "htc_f5e44764c05423961b": {
+    "name": "凉拌黄瓜",
+    "signature": "98dd6bce536d8fd56f15bfe74e14cd80dba921fb6a9ffbbb92f51f7354ff3b70",
+    "steps": {
+      "4": {"title": "拌匀黄瓜和糖", "minutes": 1, "waitAfter": {"title": "等待黄瓜入味", "minutes": 15}}
+    }
+  },
+  "htc_1a65efb5c3b641c0e3": {
+    "name": "包菜炒鸡蛋粉丝",
+    "signature": "fc6a0fe395fe1d94a52571cc93604177ad5081a9519b5a1f43a74c4d085dd041",
+    "steps": {
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "9": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_02e515d6befb2d7920": {
+    "name": "印度土豆花菜",
+    "signature": "54f51deb70490b73f47fe829df8df0aa82877c33877bfafafd8b17c4539904f3",
+    "steps": {
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "11": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "13": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "15": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_5097e0e1af4e209660": {
+    "name": "家常日本豆腐",
+    "signature": "074eb89f4271932502688ed8bb8ebb8cd52981df41b437d3483e5c462b9253c3",
+    "steps": {
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_a5e465c958471c8208": {
+    "name": "小炒藕丁",
+    "signature": "673a2eb082e63a4010388e1ef7c1bf39b438a5606300f456a962e7a4b724a1d7",
+    "steps": {
+      "5": {"minutes": 2},
+      "6": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "7": {"minutes": 2},
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_9a9db7b859276bb5ca": {
+    "name": "干锅花菜",
+    "signature": "6f70343a5091f0959ef0ef1d4a94f92fb5a22eb484ed3a2dc25f35eb6fe2d896",
+    "steps": {
+      "4": {"minutes": 2},
+      "6": {"minutes": 2},
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_11b4b5d7abe0bafa8b": {
+    "name": "洋葱炒鸡蛋",
+    "signature": "f57b25072dee7009559a6b8c548f60e77c7b92291a8ca0ea16b2c0faed610c04",
+    "steps": {
+      "3": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "htc_8b9856cd204710449a": {
+    "name": "炒青菜",
+    "signature": "938a6130876193bd31dc58c901609872c2537f0179439b248dad2d4d55a5962c",
+    "steps": {
+      "5": {"title": "用锅烹调", "minutes": 1, "needs": ["cook", "burner", "wok"]},
+      "8": {"title": "用锅烹调", "minutes": 1, "needs": ["cook", "burner", "wok"]}
+    }
+  },
+  "htc_4feef09f05b2b452eb": {
+    "name": "炸洋葱花",
+    "signature": "59cc6cf668c4ef6c4c72d5ce9aaed58e37f1c70be505bb8546866af99f97178b",
+    "steps": {
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_d051be3bc11e466c62": {
+    "name": "糖拌西红柿",
+    "signature": "ada8e7eaa56d2fdd8a1aeff4bd7aa8dbb0538e26032552c929dbff169c8307e0",
+    "steps": {
+      "7": {"title": "放入冰箱", "minutes": 1, "waitAfter": {"title": "等待西红柿冷藏", "minutes": 10}}
+    }
+  },
+  "htc_9990afe9babe2653b1": {
+    "name": "脆皮豆腐",
+    "signature": "80306fae40e486a0072970cd844cc2299e99d28b3d3ef07e10f264a3c7324622",
+    "steps": {
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_20f6144a04ec886a71": {
+    "name": "菠菜炒鸡蛋",
+    "signature": "c6f477dcdc55d7f5f2e63c34b2a1f1fd2a6c0edb8e38e2b3fbcc06d98a3a4393",
+    "steps": {
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_54b72d4f7cf820fb76": {
+    "name": "葱煎豆腐",
+    "signature": "1c01ba9c5abfe5e873f4a95631d02be616a30bbe8dcfef6ae82971fe63dfa451",
+    "steps": {
+      "6": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_92f286f58f84ff0a18": {
+    "name": "蒜蓉西兰花",
+    "signature": "20f88752d05edd95a4fd84d7bbf3666c4cf17bfbc08f95e12b33e0d6f18d2931",
+    "steps": {
+      "5": {"minutes": 1},
+      "6": {"minutes": 2},
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "8": {"minutes": 2},
+      "9": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_4d2ca8f35f3b92a506": {
+    "name": "西葫芦炒鸡蛋",
+    "signature": "c421df256f22a62caa6cca8f7716c107cc14ec5690edcbdb76c19ef8ac3a89de",
+    "steps": {
+      "9": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_d50d59c1ca77bcd16b": {
+    "name": "话梅煮毛豆",
+    "signature": "ef554e7b4076ea322bc383bdace6c3980062672fca62cacc868f35f200182e23",
+    "steps": {
+      "1": {"title": "毛豆放入盐水", "minutes": 1, "waitAfter": {"title": "等待毛豆浸泡", "minutes": 15}}
+    }
+  },
+  "htc_9190d44233e7274588": {
+    "name": "酸辣土豆丝",
+    "signature": "efb2ce6e9cf07a695ad963afe2894dc7d3779bbc2f19ac0bf6f5e1fea8602fc8",
+    "steps": {
+      "4": {"minutes": 2},
+      "5": {"minutes": 3},
+      "6": {"minutes": 1},
+      "7": {"minutes": 1}
+    }
+  },
+  "htc_cf76d9b00d1d4cfdf9": {
+    "name": "韭菜炒蛋",
+    "signature": "13452918886bf4db5699f5cedcbc363d2cfc0295f849da97daa43ff370d3010b",
+    "steps": {
+      "9": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "wk_72a4a0494d188a10": {
+    "name": "锅包肉",
+    "signature": "bc99692a7a65a36445556ae5515f371878e0480e016ef6c28749038bbd1c163a",
+    "steps": {
+      "1": {"title": "切里脊并拌调料", "minutes": 4, "waitAfter": {"title": "等待里脊入味", "minutes": 10}}
+    }
+  },
+  "wk_62073b8d610d5136": {
+    "name": "拔丝地瓜",
+    "signature": "cd1c696b2b11209f9e4ae98ab516c2ce88e0331c0b5424515754bb3f88ca82f2",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "wk_360dec5e88238c3c": {
+    "name": "炒青虾仁",
+    "signature": "51fb398acdf664ed4e582981cf9ea8c6234adbe4c3ae1b08fe0f839d0a8174f4",
+    "steps": {
+      "1": {"title": "虾仁去虾线并上浆", "minutes": 6, "waitAfter": {"title": "等待虾仁冷藏入味", "minutes": 20}}
+    }
+  },
+  "wk_333f279908458063": {
+    "name": "耳朵眼炸糕",
+    "signature": "d1d444ce6136c3c7682a1f3d8a6fa34efb0119c8d390a97cf4290fb66c6ad5e9",
+    "steps": {
+      "1": {"title": "和面", "minutes": 6, "waitAfter": {"title": "等待面团醒发", "minutes": 30}},
+      "4": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "wk_0f2ae5cdcf9a1fb7": {
+    "name": "门钉肉饼",
+    "signature": "bfeddec314dfd7faf726ea1b430d9eb53b8a44599b32da2807e007572e7ed2bc",
+    "steps": {
+      "2": {"title": "揉好面团", "minutes": 6, "waitAfter": {"title": "等待醒面", "minutes": 30}}
+    }
+  },
+  "wk_fce2285f0fd40635": {
+    "name": "葱爆羊肉",
+    "signature": "528af541689ce99ac6be81c5fb8fb9aaeb5ad88fcf3bd771368ec0b9118daebf",
+    "steps": {
+      "1": {"title": "切羊肉并拌调料", "minutes": 4, "waitAfter": {"title": "等待羊肉入味", "minutes": 15, "parallelPrep": 1}},
+      "5": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "wk_cd8058d6436b7b09": {
+    "name": "干炸丸子",
+    "signature": "769fb47e0e99bb4959f4750a99da81d8f4b7ed4623a2485aa9eed5bf46fb53b1",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "wk_1e060d467ae3bd64": {
+    "name": "老北京酸梅汤",
+    "signature": "95f4d7bae5d094bb31ab050b46aba8588c9d470643e57fb71e99d1d6c807841e",
+    "steps": {
+      "1": {"title": "冲洗原料后加水浸泡", "minutes": 3, "waitAfter": {"title": "等待原料浸泡", "minutes": 30}}
+    }
+  },
+  "wk_be5cd664c090d910": {
+    "name": "剁椒鱼头",
+    "signature": "539567006eb88796f00850c5a8f6d62abb18f4591113dd508edba4c9be197d82",
+    "steps": {
+      "1": {"title": "处理鱼头并抹匀调料", "minutes": 5, "waitAfter": {"title": "等待鱼头入味", "minutes": 15}}
+    }
+  },
+  "wk_e7992f0d3e71972e": {
+    "name": "冬瓜薏米老鸭汤",
+    "signature": "c291b7e601e9d332d0f26f9114d52a92a1d544ae128aaa269438566f08d55278",
+    "steps": {
+      "2": {"title": "加水泡薏米", "minutes": 1, "waitAfter": {"title": "等待薏米泡发", "minutes": 60}}
+    }
+  },
+  "wk_50dc6792214e6cd8": {
+    "name": "辣子鸡",
+    "signature": "dd3f106077ce57a1e7120f4fd403f9522f20659a6a2ea5a5e25d5e8f2e39ae35",
+    "steps": {
+      "1": {"title": "切鸡肉并拌调料", "minutes": 5, "waitAfter": {"title": "等待鸡肉入味", "minutes": 20}},
+      "5": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "wk_77025f8f9bd5b65a": {
+    "name": "南昌炒粉",
+    "signature": "c42d2c27848960f8ee1218d857119dbb9e3f1a2e39ba263aa2fcc23e28c15c45",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "wk_9e55ceeb130128f7": {
+    "name": "山东煎饼",
+    "signature": "1cc942c97d29a047164160cd25ca90fa137897b1d8d52dfef2ac011905692a1d",
+    "steps": {
+      "1": {"title": "调面糊", "minutes": 4, "waitAfter": {"title": "等待面糊静置", "minutes": 30}},
+      "3": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "wk_86268f3d4dbbd965": {
+    "name": "九转大肠",
+    "signature": "6373d6d80f164d5c186abbcf1afbe2c7e3ee2ad5c046c625c2f0699ee8dde8a7",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "wk_8751c6763e36fc6e": {
+    "name": "大煮干丝",
+    "signature": "a4741328905459dc4fe37d200f23b90f04a2b425dbc2c116815645fc2486287f",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "wk_15275825698a3b0f": {
+    "name": "龙井虾仁",
+    "signature": "9fb6c0e95b5f399a963cb0bda97363e1cbc51f4a40130d69732b49878709eb2f",
+    "steps": {
+      "1": {"title": "虾仁上浆后冷藏", "minutes": 4, "waitAfter": {"title": "等待虾仁冷藏入味", "minutes": 15}}
+    }
+  },
+  "wk_a3484be43dcc3d44": {
+    "name": "沙茶面",
+    "signature": "9dfb68a0dd450508912366c465479d342625595b4d718cfb0b4dde5cb0f46aaa",
+    "steps": {
+      "2": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"},
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"}
+    }
+  },
+  "wk_0ce486f19abc43a5": {
+    "name": "海蛎煎",
+    "signature": "466ac5fd39634e2f04153398e0d3b20701fb4f543524f03805cc1b99d9752e18",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "wk_3596741de620fdeb": {
+    "name": "排骨藕汤",
+    "signature": "8c78a34f24360cf6170ac4cf53e21fc5fd43d1b0bd4ebec6d652989f2a19b981",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "wk_f63f4438ef8c810c": {
+    "name": "糊汤米酒",
+    "signature": "8b400bd9482751e929be34591ce230bd24ef2c58a30325e9be80ff70e49a2e65",
+    "steps": {
+      "2": {"needs": ["cook", "burner", "wok"], "minutes": 1},
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "wk_c011855693e5f8f1": {
+    "name": "鸡蛋灌饼",
+    "signature": "dd69a076721c79ee4183fa8e2cccba6f666860936da00166942fc0b78a6ec0d7",
+    "steps": {
+      "1": {"title": "和面", "minutes": 6, "waitAfter": {"title": "等待醒面", "minutes": 30}}
+    }
+  },
+  "wk_11a3958f70256cd4": {
+    "name": "胡辣汤",
+    "signature": "ae1f8981da7c5f51b25624d10cff1f94383dd6d295579664ae3dff03896ff9cc",
+    "steps": {
+      "2": {"needs": ["cook", "burner", "wok"], "minutes": 1},
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "wk_b9da06e17fb56634": {
+    "name": "刀削面",
+    "signature": "153928fc092b3a6b98de701073ec349342db2a434901358ec0a02c3b55c63937",
+    "steps": {
+      "1": {"title": "和面", "minutes": 8, "waitAfter": {"title": "等待醒面", "minutes": 30}}
+    }
+  },
+  "wk_1e54e9f2cecb3da6": {
+    "name": "山西焖面",
+    "signature": "da140e72380d7343966ae3209c0d9501197aaa091d947f891c80ae38a424c3bd",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "wk_5b0c8e552fd78f1c": {
+    "name": "碗仔翅",
+    "signature": "d5e280e883d1e1008547b7855b666a4cf558b4de5df18fd4c25e2d0cdf4a0694",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"}
+    }
+  },
+  "wk_1f512a520be9f3f4": {
+    "name": "蚵仔煎",
+    "signature": "1d2e86c0b0492b1ca3aad80cfea7814c02b3be3c6d125fa1308574600c7b7f65",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "wk_6952daf6a985ddfc": {
+    "name": "盐酥鸡",
+    "signature": "fb7a1635cf0cadb44175954d5c7c35858d6e88c7e11cd90c11c46f9d29426f46",
+    "steps": {
+      "1": {"title": "切鸡肉并拌调料", "minutes": 5, "waitAfter": {"title": "等待鸡肉入味", "minutes": 30}}
+    }
+  },
+  "wk_28dca30d28be6f71": {
+    "name": "台湾冬瓜茶",
+    "signature": "b6f60bde31e4c3e49f5d89a62f5f2b9b2847a8bf3f1575f4ff818ebfbd5f67bc",
+    "steps": {
+      "2": {"title": "加入红糖拌匀", "minutes": 2, "waitAfter": {"title": "等待冬瓜出汁", "minutes": 30}}
+    }
+  },
+  "wk_231df6a6b5c35f03": {
+    "name": "日式照烧鸡腿",
+    "signature": "4659ae17de06e2a78ef6c5e57b559c3731451292b1480f518a7c869ec02597ea",
+    "steps": {
+      "1": {"title": "鸡腿肉扎孔并调味", "minutes": 2, "waitAfter": {"title": "等待鸡腿入味", "minutes": 10}}
+    }
+  },
+  "wk_e01e36c932dec422": {
+    "name": "日式厚蛋烧",
+    "signature": "f955fbab8ee04077e13aec5107af3da5cb291a02562ea3bba1650f15453071d4",
+    "steps": {
+      "3": {"needs": ["cook", "burner", "wok"]},
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调"},
+      "5": {"needs": ["cook", "burner", "wok"]}
+    }
+  },
+  "wk_45da14e521d1c95c": {
+    "name": "玛格丽特披萨",
+    "signature": "ad01251691abcf988441ba3cd87651c38ba71c5d82756da860380c20bef6e2d2",
+    "steps": {
+      "1": {"title": "揉好面团", "minutes": 12, "waitAfter": {"title": "等待面团发酵", "minutes": 60}}
+    }
+  },
+  "wk_54d99f193d191cf9": {
+    "name": "普罗旺斯炖菜",
+    "signature": "2a56cb53b6217cda020698f216e529906049a4310dbae47716bc25ee70bec2b5",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "wk_f5a3b1392cce4f35": {
+    "name": "冬阴功汤",
+    "signature": "87da12013076d50a52809e53008cf7ac195eaf14725be970bdd7ade5c7029dbf",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "wk_645f019ebf341f0a": {
+    "name": "美式松饼",
+    "signature": "05f933cdbad6dafde37bb626533a5604f9bf2ad57883c00507e8c715405fa0f9",
+    "steps": {
+      "2": {"title": "拌面糊", "minutes": 2, "waitAfter": {"title": "等待面糊静置", "minutes": 10}}
+    }
+  },
+  "wk_0f69468c1a64ce3c": {
+    "name": "美式柠檬水",
+    "signature": "03100dd39b378c67e1d2271e9a68c7618ebafc7d2dea571e7570d998aed6e013",
+    "steps": {
+      "3": {"title": "混合后冷藏", "minutes": 2, "waitAfter": {"title": "等待柠檬水冷藏", "minutes": 120}}
+    }
+  },
+  "wk_9899218b969f5b7d": {
+    "name": "鹰嘴豆咖喱",
+    "signature": "96e9a7d2890646602d8b5abd9c852501e285ee8df5e0089455dd35acbc83c24b",
+    "steps": {
+      "4": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "wk_8bb8eb6de4b70c77": {
+    "name": "冰粉",
+    "signature": "d3e52cf2aa85c080b237259e53f4c43ce98dae79cfb8897cf42dad9074736fc6",
+    "steps": {
+      "2": {"title": "倒入澄清石灰水并搅匀", "minutes": 3, "waitAfter": {"title": "等待冰粉凝固", "minutes": 120}}
+    }
+  },
+  "wk_ad19ef128cd3b3ce": {
+    "name": "麻婆豆腐",
+    "signature": "bc8d79862c0f93af6d50ddaa5ae0b88abb505a34548c1b822a13685631f970eb",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "minutes": 1}
+    }
+  },
+  "wk_591e2752bbd8fe30": {
+    "name": "杨枝甘露",
+    "signature": "fd7ed90009fab73e82a208e1773a43fb708f273734ab2a59ccfd4ce334ad137b",
+    "steps": {
+      "4": {"title": "拌入西米后冷藏", "minutes": 2, "waitAfter": {"title": "等待冷藏", "minutes": 60}}
+    }
+  }
+}

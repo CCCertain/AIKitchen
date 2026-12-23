@@ -299,10 +299,12 @@ ServingPlan planForServing(
       lastOnLane[lane] = task.id;
     }
   }
+  final limits = <String, ({int current, int extra})>{};
   final required = _lowerBound(
     pending,
     resources,
     dependencies,
+    limits: limits,
     cookSkills: cookSkills,
   );
   final status = schedule.ready <= target && schedule.freshness.isEmpty
@@ -329,6 +331,7 @@ ServingPlan planForServing(
       openMinutes,
       schedule.ready,
       target,
+      limits: limits,
       currentSpan: schedule.score[3],
       evaluateUpgrade: (kind) {
         final lanes = resources[kind];
@@ -366,6 +369,7 @@ String _bottleneckMessage(
   int openMinutes,
   int readyAt,
   int target, {
+  required Map<String, ({int current, int extra})> limits,
   int currentSpan = 0,
   ({int ready, int span})? Function(String kind)? evaluateUpgrade,
 }) {
@@ -391,8 +395,8 @@ String _bottleneckMessage(
   for (final entry in lowerBound.busy.entries) {
     final lanes = resources[entry.key]?.length ?? 0;
     if (lanes < 1) continue;
-    final minutes = (entry.value / lanes).ceil();
-    final rawWithOneMore = (entry.value / (lanes + 1)).ceil();
+    final minutes = limits[entry.key]!.current;
+    final rawWithOneMore = limits[entry.key]!.extra;
     resourceBounds.add((
       kind: entry.key,
       label: kitchenResourceNames[entry.key] ?? entry.key,
@@ -408,7 +412,7 @@ String _bottleneckMessage(
     return minutes == 0 ? a.kind.compareTo(b.kind) : minutes;
   });
   final top = resourceBounds.firstOrNull;
-  if (top != null && top.minutes >= lowerBound.minutes) {
+  if (top != null && top.minutes > lowerBound.chain) {
     final otherMax = resourceBounds
         .skip(1)
         .fold<int>(0, (best, bound) => math.max(best, bound.minutes));
@@ -512,15 +516,57 @@ DishServing _dishServing(
   );
 }
 
+// With one or two lanes, allow every task to use its fastest cook and
+// ignore other resources. For each possible split across lanes, earliest
+// release order minimises that lane's finish time. This relaxed problem is
+// a lower bound even when the real kitchen has extra constraints.
+int _laneBound(List<({int release, int length})> jobs, int lanes, int total) {
+  final load = (total / lanes).ceil();
+  if (lanes > 2 || jobs.length > 32) return load;
+  jobs.sort((a, b) => a.release.compareTo(b.release));
+  if (lanes == 1) {
+    return jobs.fold(0, (end, job) => math.max(end, job.release) + job.length);
+  }
+  // Store sorted finish pairs. At a given earlier finish, a later second
+  // finish cannot improve the result. Drop dominated pairs after each job.
+  var states = {0: 0};
+  for (final job in jobs) {
+    final next = <int, int>{};
+    void add(int a, int b) {
+      final first = math.min(a, b), second = math.max(a, b);
+      if (!next.containsKey(first) || next[first]! > second) {
+        next[first] = second;
+      }
+    }
+
+    for (final pair in states.entries) {
+      add(math.max(pair.key, job.release) + job.length, pair.value);
+      add(pair.key, math.max(pair.value, job.release) + job.length);
+    }
+    states = {};
+    int? earliest;
+    for (final first in next.keys.toList()..sort()) {
+      final second = next[first]!;
+      if (earliest == null || second < earliest) {
+        states[first] = second;
+        earliest = second;
+      }
+    }
+  }
+  return states.values.reduce(math.min);
+}
+
 ({String name, int minutes, int chain, Map<String, int> busy}) _lowerBound(
   List<DishTask> tasks,
   Map<String, List<String>> resources,
   Map<String, Set<String>> dependencies, {
+  Map<String, ({int current, int extra})>? limits,
   bool includePostServe = false,
   CookSkills cookSkills = const {},
 }) {
   final critical = <String, int>{};
   final busy = <String, int>{};
+  final jobs = <String, List<({int release, int length})>>{};
   var bound = (name: '', minutes: 0);
   var chain = 0;
   final byId = {for (final task in tasks) task.id: task};
@@ -540,7 +586,11 @@ DishServing _dishServing(
     critical[task.id] = end;
     chain = math.max(chain, end);
     if (end > bound.minutes) bound = (name: '${task.dish}的前置步骤', minutes: end);
-    for (final resource in task.recipe.needs) {
+    for (final resource in task.recipe.needs.toSet()) {
+      (jobs[resource] ??= []).add((
+        release: predecessorLength,
+        length: minutes,
+      ));
       busy.update(
         resource,
         (total) => total + minutes,
@@ -553,7 +603,21 @@ DishServing _dishServing(
     if (includePostServe || task.servingWindow != null) visit(task);
   }
   for (final entry in busy.entries) {
-    final minutes = (entry.value / resources[entry.key]!.length).ceil();
+    final minutes = _laneBound(
+      jobs[entry.key]!,
+      resources[entry.key]!.length,
+      entry.value,
+    );
+    if (limits != null) {
+      limits[entry.key] = (
+        current: minutes,
+        extra: _laneBound(
+          jobs[entry.key]!,
+          resources[entry.key]!.length + 1,
+          entry.value,
+        ),
+      );
+    }
     if (minutes > bound.minutes) {
       bound = (
         name: kitchenResourceNames[entry.key] ?? entry.key,
@@ -736,7 +800,42 @@ MealSchedule scheduleForServing(
 
   MealSchedule? best;
   int? earliest;
-  void consider(Map<String, ActualWindow> windows) {
+  final timers = pending.where((task) {
+    final needs = task.recipe.needs;
+    return task.previous != null &&
+        (needs.isEmpty || (needs.length == 1 && needs.single == 'rice_cooker'));
+  }).toList();
+
+  void consider(Map<String, ActualWindow> windows, {bool approved = false}) {
+    // Backward scheduling can leave a gap after the food is put to rest.
+    // Move only pending timers, keeping fixed facts and approved slots intact.
+    if (!approved) {
+      for (final timer in timers) {
+        final slot = windows[timer.id]!;
+        final start = parents[timer.id]!.fold(
+          from,
+          (time, parent) => math.max(time, windows[parent]!.end),
+        );
+        if (start >= slot.start) continue;
+        if (slot.lanes.isNotEmpty) {
+          final device = slot.lanes.single;
+          if (!windows[timer.previous]!.lanes.contains(device) ||
+              windows.values.any(
+                (s) =>
+                    s.start < slot.start &&
+                    s.end > start &&
+                    s.lanes.contains(device),
+              )) {
+            continue;
+          }
+        }
+        windows[timer.id] = (
+          start: start,
+          end: start + (slot.end - slot.start),
+          lanes: slot.lanes,
+        );
+      }
+    }
     final serving = math.max(target, _readyAt(servingTasks, windows, from));
     final warnings = <String>[];
     var penalty = 0;
@@ -829,7 +928,7 @@ MealSchedule scheduleForServing(
   }
 
   if (canReuse()) {
-    consider({...fixed, ...confirmed});
+    consider({...fixed, ...confirmed}, approved: true);
     return best!;
   }
 

@@ -59,11 +59,15 @@ List<Dish> readRecipeData(String payload, {String? localization}) {
     ];
     final steps = <RecipeStep>[];
     final directions = <RecipeDirection>[];
-    for (final step in (row['steps'] as List).cast<Map<String, dynamic>>()) {
+    final waits = <int, int>{};
+    final sourceSteps = (row['steps'] as List).cast<Map<String, dynamic>>();
+    var parallelThrough = -1;
+    for (final (index, step) in sourceSteps.indexed) {
       final title = step['title'] as String;
       final text = step['detail'] as String;
       final minutes = step['minutes'] as int;
       final needs = (step['needs'] as List).cast<String>().toList();
+      final wait = step['waitAfter'];
       if (title.trim().isEmpty ||
           text.trim().isEmpty ||
           minutes < 1 ||
@@ -76,7 +80,18 @@ List<Dish> readRecipeData(String payload, {String? localization}) {
         throw FormatException('Invalid cooking step: $id');
       }
       final previous = steps.lastOrNull;
+      // Each reviewed prep direction and the following join keep separate IDs.
+      if (index <= parallelThrough &&
+          (wait != null ||
+              title == '清洗炒锅' ||
+              !needs.contains('cook') ||
+              needs.any((kind) => kind != 'cook' && kind != 'board'))) {
+        throw FormatException('Invalid parallel preparation: $id');
+      }
       if (row['illustrated'] != true &&
+          wait == null &&
+          index > parallelThrough + 1 &&
+          !waits.containsKey(steps.length - 1) &&
           title != '清洗炒锅' &&
           previous != null &&
           previous.title == title &&
@@ -88,6 +103,35 @@ List<Dish> readRecipeData(String payload, {String? localization}) {
         );
       } else {
         steps.add((title: title, minutes: minutes, needs: needs));
+      }
+      if (wait != null) {
+        if (title == '清洗炒锅' ||
+            needs.length != 1 ||
+            needs.single != 'cook' ||
+            wait is! Map ||
+            wait['title'] is! String ||
+            (wait['title'] as String).trim().isEmpty ||
+            wait['title'] == '清洗炒锅' ||
+            wait['minutes'] is! int ||
+            wait['minutes'] < 1 ||
+            wait['minutes'] > 720) {
+          throw FormatException('Invalid wait after cooking step: $id');
+        }
+        final prep = wait['parallelPrep'] ?? 0;
+        if (prep is! int ||
+            prep < 0 ||
+            (prep > 0 &&
+                (prep >= sourceSteps.length - index - 1 ||
+                    sourceSteps[index + prep + 1]['title'] == '清洗炒锅'))) {
+          throw FormatException('Missing preparation join: $id');
+        }
+        if (prep > 0) parallelThrough = index + prep;
+        waits[steps.length] = prep;
+        steps.add((
+          title: wait['title'] as String,
+          minutes: wait['minutes'] as int,
+          needs: const [],
+        ));
       }
       if (title != '清洗炒锅') {
         directions.add((
@@ -126,6 +170,7 @@ List<Dish> readRecipeData(String payload, {String? localization}) {
           ingredients,
           directions,
           illustrated: row['illustrated'] == true,
+          waitSteps: waits,
           originalName: collection == '国际菜谱' ? name : null,
           origins: (translation?['origins'] as List? ?? const [])
               .cast<String>(),

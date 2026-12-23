@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cooking_attention.dart';
+import 'cook_assignments.dart';
 import 'cooking_step_list.dart';
 import 'kitchen_editing.dart';
 import 'kitchen_equipment.dart';
@@ -439,6 +440,8 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   );
   late bool _kitchenView = widget.initialKitchenView;
   String? _focusedListTask;
+  bool _byTime = false;
+  String? _selectedCook;
   Timer? _tick;
   var _saving = false;
   String? _update;
@@ -542,9 +545,17 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       return;
     }
     try {
+      final assigned = (fact['lanes'] as List)
+          .whereType<String>()
+          .where((s) => s.startsWith('备餐人 '))
+          .firstOrNull;
       final exact = await kitchenDevice.invokeMethod<bool>('setAlarm', {
         'key': _key(task.id),
-        'title': '${task.dish} · ${task.recipe.title}',
+        'title': [
+          if (assigned != null) _displayLane(assigned),
+          task.dish,
+          task.recipe.title,
+        ].join(' · '),
         'when': fact['deadline'],
       });
       if (mounted) setState(() => _exact = exact);
@@ -1516,6 +1527,67 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     };
     final finished = ordered.where((task) => priority(task) == 3).toList();
     final focused = _kitchenView ? null : byId[_focusedListTask];
+    final multi = brief.cooks > 1;
+    final showTeam = multi && !_byTime;
+    final cooks = _resources['cook']!;
+    final hasWaits = queue.any((t) => !t.recipe.needs.contains('cook'));
+    final filter = _selectedCook == ''
+        ? (hasWaits ? '' : null)
+        : cooks.contains(_selectedCook)
+        ? _selectedCook
+        : null;
+    List<String> assignedLanes(DishTask task) =>
+        parallelStarts[task.id] ?? remaining[task.id]!.lanes;
+    final visible =
+        queue.where((t) => matchesCook(assignedLanes(t), filter)).toList()
+          ..sort(
+            (a, b) => remaining[a.id]!.start.compareTo(remaining[b.id]!.start),
+          );
+    void focus(String id) => setState(() => _focusedListTask = id);
+
+    CookJob jobFor(DishTask task) {
+      final fact = _facts[task.id] as Map?;
+      final slot = remaining[task.id]!;
+      final status = fact?['status'];
+      final running = status == 'running';
+      final due = running && (fact!['deadline'] as int) <= now;
+      final ready = parallelStarts.containsKey(task.id);
+      final label = switch (status) {
+        'running' when due => '到点检查',
+        'running' => '进行中',
+        'paused' => '已暂停',
+        _ when ready => task.recipe.needs.contains('cook') ? '现在做' : '开始等待',
+        _ when slot.start > now + minuteMs => '待开工',
+        _ => '等前序或厨具',
+      };
+      return CookJob(
+        id: task.id,
+        dish: task.dish,
+        status: label,
+        action: cookingAction(
+          task.recipe.title,
+          _graph?.instructions[task.id],
+          index: running || status == 'paused'
+              ? viewedAction(context, task.id)
+              : 0,
+        ),
+        window: (
+          start: slot.start,
+          end: running ? fact!['deadline'] as int : slot.end,
+          lanes: assignedLanes(task),
+        ),
+        urgent: due,
+        inProgress: running || status == 'paused',
+        ready: ready,
+      );
+    }
+
+    final otherDue = queue.where((t) {
+      final fact = _facts[t.id] as Map?;
+      return t.id != focused?.id &&
+          fact?['status'] == 'running' &&
+          (fact!['deadline'] as int) <= now;
+    }).toList();
 
     CookingStepSummary summarize(DishTask task, {String? station}) {
       final fact = _facts[task.id] as Map?;
@@ -1543,10 +1615,13 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
           who != null && (parallelLabels[task.id]?.contains(who) ?? false);
       return (
         id: task.id,
-        title: {task.dish, task.recipe.title}.join(' · '),
-        caption: who == null || labelled || status == 'done' || status == 'cancelled'
+        title: {task.dish, jobFor(task).action}.join(' · '),
+        caption:
+            who == null || labelled || status == 'done' || status == 'cancelled'
             ? caption
-            : due ? '$caption · $who' : '$who · $caption',
+            : due
+            ? '$caption · $who'
+            : '$who · $caption',
         station: station,
         urgent: due,
       );
@@ -1557,15 +1632,17 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       return CookingStepRow(
         key: ValueKey('live-step-${task.id}'),
         number: index + 1,
-        label: index == 0
+        label: multi
+            ? (task.id == cue?.id ? currentLabel : parallelLabel)
+            : index == 0
             ? currentLabel
             : parallelLabel ??
                   (index < cookingStepLabels.length
                       ? cookingStepLabels[index]
                       : null),
-        highlight: index == 0 || parallelLabel != null,
+        highlight: task.id == cue?.id || parallelLabel != null,
         step: summarize(task),
-        onTap: () => setState(() => _focusedListTask = task.id),
+        onTap: () => focus(task.id),
       );
     }
 
@@ -1667,6 +1744,22 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         tasks.length - ordered.where((task) => priority(task) < 3).length;
     final kitchenProgress =
         '工序 $completed/${tasks.length} · 预计上桌 ${_time(actualEnd)}';
+    final notice =
+        otherDue.firstOrNull ??
+        (multi && focused != null
+            ? startableNow
+                  .where(
+                    (task) =>
+                        task.id != focused.id &&
+                        parallelStarts.containsKey(task.id),
+                  )
+                  .firstOrNull
+            : null);
+    final noticeJob = notice == null ? null : jobFor(notice);
+    final noticeHeight = math.max(
+      48.0,
+      MediaQuery.textScalerOf(context).scale(14) * 2.7 + 6,
+    );
     return PopScope(
       canPop: focused == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -1677,6 +1770,62 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       child: Scaffold(
         appBar: AppBar(
           title: Text(_kitchenView ? '3D 厨房' : '做菜计时'),
+          bottom: _kitchenView || noticeJob == null
+              ? null
+              : PreferredSize(
+                  preferredSize: Size.fromHeight(noticeHeight),
+                  child: Material(
+                    color: noticeJob.urgent
+                        ? const Color(0xFFFFEBE6)
+                        : const Color(0xFFE6EEE7),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: InkWell(
+                        key: const ValueKey('cooking-team-notice'),
+                        onTap: () => focus(noticeJob.id),
+                        child: SizedBox(
+                          height: noticeHeight,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  noticeJob.urgent
+                                      ? Icons.alarm
+                                      : Icons.play_circle_outline,
+                                  color: noticeJob.urgent
+                                      ? const Color(0xFFAA3022)
+                                      : const Color(0xFF30543F),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    [
+                                      if (noticeJob.urgent) '到点检查' else '现在可开始',
+                                      if (noticeJob.cook != null)
+                                        _displayLane(noticeJob.cook!),
+                                      noticeJob.dish,
+                                      if (otherDue.length > 1)
+                                        '另有 ${otherDue.length - 1} 项',
+                                    ].join(' · '),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                ),
+                                const Icon(Icons.chevron_right),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
           leading: focused == null
               ? null
               : BackButton(
@@ -1727,14 +1876,66 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _cookwareRail(context, queue, remaining, now, cue),
+                    if (!showTeam && focused == null)
+                      _cookwareRail(context, queue, remaining, now, cue),
                     Expanded(
                       child: ListView(
-                        key: ValueKey(focused?.id ?? 'live-queue'),
-                        padding: const EdgeInsets.fromLTRB(10, 12, 12, 20),
+                        key: ValueKey(
+                          focused?.id ??
+                              (showTeam ? 'team-board' : 'live-queue'),
+                        ),
+                        padding: EdgeInsets.fromLTRB(
+                          showTeam ? 16 : 10,
+                          6,
+                          showTeam ? 16 : 12,
+                          20,
+                        ),
                         children: [
-                          for (final (index, task) in queue.take(3).indexed)
-                            queueRow(task, index),
+                          if (multi && focused == null) ...[
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    showTeam ? '按人分工' : '整桌工序',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 20,
+                                    ),
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  onPressed: () => setState(() {
+                                    _byTime = !_byTime;
+                                    _selectedCook = null;
+                                  }),
+                                  icon: Icon(
+                                    showTeam
+                                        ? Icons.schedule
+                                        : Icons.group_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(showTeam ? '按时间看' : '按人看'),
+                                ),
+                              ],
+                            ),
+                            if (showTeam)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Text(
+                                  kitchenProgress,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              )
+                            else
+                              CookFilter(
+                                cooks: cooks,
+                                displayName: _displayLane,
+                                selected: filter,
+                                hasWaits: hasWaits,
+                                onSelected: (v) =>
+                                    setState(() => _selectedCook = v),
+                              ),
+                          ],
                           if (focused != null)
                             _taskCard(
                               focused,
@@ -1744,19 +1945,37 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                             )
                           else ...[
                             if (queue.isEmpty)
-                              const ListTile(title: Text('待做工序已清空')),
-                            if (queue.length > 3)
-                              ExpansionTile(
-                                title: Text('其余 ${queue.length - 3} 步'),
-                                children: [
-                                  for (final (index, task)
-                                      in queue.skip(3).indexed)
-                                    queueRow(task, index + 3),
-                                ],
-                              ),
+                              const ListTile(title: Text('待做工序已清空'))
+                            else if (showTeam)
+                              CookAssignments(
+                                cooks: cooks,
+                                displayName: _displayLane,
+                                jobs: queue.map(jobFor).toList(),
+                                openStep: focus,
+                              )
+                            else if (multi) ...[
+                              if (visible.isEmpty)
+                                const ListTile(title: Text('暂无待做工序')),
+                              for (final (index, task) in visible.indexed)
+                                queueRow(task, index),
+                            ] else ...[
+                              for (final (index, task) in queue.take(3).indexed)
+                                queueRow(task, index),
+                              if (queue.length > 3)
+                                ExpansionTile(
+                                  title: Text('其余 ${queue.length - 3} 步'),
+                                  children: [
+                                    for (final (index, task)
+                                        in queue.skip(3).indexed)
+                                      queueRow(task, index + 3),
+                                  ],
+                                ),
+                            ],
                             ExpansionTile(
-                              title: Text(kitchenProgress),
-                              subtitle: const Text('菜单与本餐设置'),
+                              title: Text(
+                                showTeam ? '菜单与本餐设置' : kitchenProgress,
+                              ),
+                              subtitle: showTeam ? null : const Text('菜单与本餐设置'),
                               children: mealDetails,
                             ),
                             if (finished.isNotEmpty)
@@ -2112,6 +2331,11 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       fact?['timer_total_ms'] as int? ?? selectedSeconds * _second,
     );
     final timerProgress = 1 - ms / math.max(1, timerTotal);
+    final guide = _graph?.instructions[task.id];
+    final grouped =
+        guide != null &&
+        guide.where((s) => s.title != '这道菜的用量' && s.title != '接着开始计时').length >
+            1;
     final temperatureCheck = task.recipe.needs.any(
       const {'burner', 'steamer', 'rice_cooker', 'oven', 'microwave'}.contains,
     );
@@ -2130,11 +2354,25 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             ),
             if (status == null)
               Text(
-                '推荐时长 ${recommendedSeconds ~/ 60} 分钟',
+                '${grouped ? '整段推荐时长' : '推荐时长'} ${recommendedSeconds ~/ 60} 分钟',
                 style: Theme.of(context).textTheme.titleMedium,
               )
             else
-              Text('计划用时 ${recommendedSeconds ~/ 60} 分钟'),
+              Text(
+                '${grouped ? '整段计划用时' : '计划用时'} ${recommendedSeconds ~/ 60} 分钟',
+              ),
+            if (guide != null && guide.isNotEmpty)
+              CookingDirections(
+                key: ValueKey(task.id),
+                id: task.id,
+                guide: guide,
+                elapsedMs:
+                    status == 'running' &&
+                        ms > 0 &&
+                        timerTotal == task.recipe.minutes * minuteMs
+                    ? timerTotal - ms
+                    : null,
+              ),
             if (status == 'running' || status == 'paused') ...[
               Container(
                 margin: const EdgeInsets.symmetric(vertical: 10),
@@ -2170,7 +2408,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                         status == 'paused'
                             ? '已暂停 · 剩余 $clock'
                             : ms > 0
-                            ? '剩余 $clock'
+                            ? '${grouped ? '整段剩余' : '剩余'} $clock'
                             : '计时到，请检查状态，再延长或确认完成。',
                         style: Theme.of(context).textTheme.titleMedium
                             ?.copyWith(
@@ -2278,19 +2516,6 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
               ),
             ] else
               Text(_waitingFor(task)),
-            if (_graph?.instructions[task.id] case final guide?
-                when guide.isNotEmpty)
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: const Text('本步做法与用量'),
-                children: [
-                  for (final step in guide)
-                    ListTile(
-                      title: Text(step.title),
-                      subtitle: Text(step.detail),
-                    ),
-                ],
-              ),
           ],
         ),
       ),

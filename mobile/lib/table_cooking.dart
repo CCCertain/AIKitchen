@@ -108,21 +108,7 @@ class TableCooking {
   };
 }
 
-Map<String, List<String>> tableResources(MealBrief brief) => {
-  ...brief.resources,
-  'board': kitchenSlots('board', brief.toolQuantities['board'] ?? 1),
-  for (final kind in const [
-    'sink',
-    'prep_bowl',
-    'frying_pan',
-    'stockpot',
-    'air_fryer',
-    'pressure_cooker',
-    'blender',
-    'kettle',
-  ])
-    kind: kitchenSlots(kind, brief.toolQuantities[kind] ?? 0),
-};
+Map<String, List<String>> tableResources(MealBrief brief) => brief.resources;
 
 ServingPlan planTableForServing(
   MealBrief brief,
@@ -269,6 +255,15 @@ TableCooking buildTableCooking(
     var previous = batchForDish[dish.id];
     for (final (index, task) in source.indexed) {
       if (index == 0 && previous != null) continue;
+      final parallelPrep = dish.profile?.waitSteps[index - 1] ?? 0;
+      if (!legacy && parallelPrep > 0) {
+        // The timer and the prep chain both start after the hands-on action.
+        // Rejoin at the first step requiring the rested ingredient.
+        final timer = source[index - 1];
+        previous = timer.previous;
+        final join = source[index + parallelPrep];
+        result.dependencies.putIfAbsent(join.id, () => {}).add(timer.id);
+      }
       final next = source.elementAtOrNull(index + 1);
       // Finish the changeover before releasing the wok for the next dish.
       final includesWash =
@@ -765,9 +760,16 @@ List<List<CookingInstruction>> _stepsForDish(
   if (profile != null) {
     var offset = 0;
     return [
-      for (final task in tasks)
+      for (final (taskIndex, task) in tasks.indexed)
         if (isToolCleanup(task))
           [(title: '清洗炒锅', detail: '关火后按锅具说明清理，清理完再交给下一道菜。')]
+        else if (profile.waitSteps.containsKey(taskIndex))
+          [
+            (
+              title: task.recipe.title,
+              detail: '开始计时后可以处理其他菜，约 ${task.recipe.minutes} 分钟后检查并确认完成。',
+            ),
+          ]
         else
           () {
             final steps = <CookingInstruction>[];
@@ -785,6 +787,13 @@ List<List<CookingInstruction>> _stepsForDish(
                 ),
               ));
               minutes += step.minutes;
+            }
+            if (profile.waitSteps.containsKey(taskIndex + 1)) {
+              steps.add((
+                title: '接着开始计时',
+                detail:
+                    '动手操作结束就点完成，然后开始「${tasks[taskIndex + 1].recipe.title}」计时。等待时间另计。',
+              ));
             }
             return steps;
           }(),

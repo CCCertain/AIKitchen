@@ -158,7 +158,7 @@ String _signature(MealSchedule schedule) {
   });
 }
 
-List<String> _validateSchedule({
+List<String> validateSchedule({
   required List<DishTask> tasks,
   required Map<String, List<String>> resources,
   required int from,
@@ -485,7 +485,7 @@ void main() {
         );
         final deterministic = signature == _signature(second);
         if (!deterministic) deterministicFailures++;
-        final errors = _validateSchedule(
+        final errors = validateSchedule(
           tasks: graph.tasks,
           resources: resources,
           from: from,
@@ -537,7 +537,7 @@ void main() {
         final dynamicDeterministic =
             _signature(dynamicFirst) == _signature(dynamicSecond);
         if (!dynamicDeterministic) dynamicDeterministicFailures++;
-        final dynamicErrors = _validateSchedule(
+        final dynamicErrors = validateSchedule(
           tasks: graph.tasks,
           resources: resources,
           from: moment,

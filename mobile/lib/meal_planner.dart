@@ -49,6 +49,7 @@ class RecipeProfile {
     this.originalName,
     this.origins = const [],
     this.translatedSteps = const [],
+    this.waitSteps = const {},
   });
   final String collection;
   final Uri source;
@@ -60,6 +61,10 @@ class RecipeProfile {
   final String? originalName;
   final List<String> origins;
   final List<String?> translatedSteps;
+
+  /// Timer index in Dish.steps -> number of independent prep steps following
+  /// it. These timers do not consume an extra picture or recipe direction.
+  final Map<int, int> waitSteps;
 
   String? get originLabel => origins.isNotEmpty
       ? origins.join('、')
@@ -1179,6 +1184,19 @@ class MealBrief {
       microwave: hasMicrowave,
       quantities: toolQuantities,
     ),
+    // Candidate filtering and table scheduling must see the same tools.
+    'board': kitchenSlots('board', toolQuantities['board'] ?? 1),
+    for (final kind in const [
+      'sink',
+      'prep_bowl',
+      'frying_pan',
+      'stockpot',
+      'air_fryer',
+      'pressure_cooker',
+      'blender',
+      'kettle',
+    ])
+      kind: kitchenSlots(kind, toolQuantities[kind] ?? 0),
   };
 
   late final excluded = <String>{
