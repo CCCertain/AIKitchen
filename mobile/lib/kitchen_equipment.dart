@@ -22,6 +22,44 @@ enum KitchenTableware {
   final String label;
 }
 
+// Only explicit kitchen counts override the saved defaults. Diners, servings
+// and dish counts never imply a number of cooks.
+({int? cooks, int? burners, int? woks}) kitchenCounts(String text) {
+  final input = text.replaceAll(RegExp(r'\s+'), '').replaceAll('两', '二');
+  const digit = r'(?<![\d零一二三四五六七八九十])([0-9零一二三四五六七八])';
+  int? count(String prefix, String suffix, int min, int max) {
+    final pattern = RegExp('$prefix$digit$suffix');
+    final match = pattern.allMatches(input).lastOrNull;
+    if (match == null) return null;
+    final value = int.tryParse(match[1]!) ?? '零一二三四五六七八'.indexOf(match[1]!);
+    return value >= min && value <= max ? value : null;
+  }
+
+  const action = r'(?:下厨|做饭|掌勺|做菜|备餐)';
+  return (
+    cooks:
+        count('', r'(?:个?人|位)(?:可以|能够|可|能|一起|同时|来|负责){0,3}' + action, 1, 8) ??
+        count(
+          action + r'(?:人数|人手)?(?:为|有|共|是|[:：])?',
+          r'(?:个?人|位)(?!份|吃|用餐)',
+          1,
+          8,
+        ) ??
+        count('', r'(?:名|个|位)?(?:厨师|备餐人)', 1, 8),
+    burners:
+        count('', r'(?:个|台|口)?(?:灶台|灶口|炉灶|灶眼|灶)', 0, 4) ??
+        count(
+          r'(?:灶台|灶口|炉灶|灶眼)(?:数量)?(?:为|有|共|是|[:：])?',
+          r'(?:个|台|口|(?=$|[，,、。]))',
+          0,
+          4,
+        ),
+    woks:
+        count('', r'(?:个|把|口|只)?炒锅', 0, 4) ??
+        count(r'炒锅(?:数量)?(?:为|有|共|是|[:：])?', r'(?:个|把|口|只|(?=$|[，,、。]))', 0, 4),
+  );
+}
+
 class KitchenEquipment {
   const KitchenEquipment({
     this.cooks = 1,
@@ -41,8 +79,10 @@ class KitchenEquipment {
     this.cookTiers = const {},
   });
 
-  factory KitchenEquipment.saved() {
-    final data = kitchen.object('equipment');
+  factory KitchenEquipment.saved() =>
+      KitchenEquipment.fromJson(kitchen.object('equipment'));
+
+  factory KitchenEquipment.fromJson(Map<String, dynamic> data) {
     int count(String key) => ((data[key] as int?) ?? 1).clamp(1, 4);
     return KitchenEquipment(
       cooks: data['cooks'] as int? ?? 1,
@@ -218,12 +258,14 @@ class KitchenEquipmentFields extends StatelessWidget {
           _Count(
             label: '下厨人数',
             value: value.cooks,
+            max: 8,
             min: 1,
             onChange: (cooks) => onChange(value.copyWith(cooks: cooks)),
           ),
           _Count(
             label: '灶口数量',
             value: value.burners,
+            max: 4,
             min: 0,
             onChange: (burners) => onChange(value.copyWith(burners: burners)),
           ),

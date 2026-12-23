@@ -24,17 +24,13 @@ List<String>? freeTaskLanes(
   Set<String> occupied,
   List<String> preferred,
 ) {
-  if (!preferred.any(occupied.contains) &&
-      task.recipe.needs.every(
-        (kind) => resources[kind]?.any(preferred.contains) == true,
-      )) {
-    return preferred;
-  }
   final lanes = <String>[];
   for (final kind in task.recipe.needs.toSet()) {
-    final lane = resources[kind]
-        ?.where((id) => !occupied.contains(id))
-        .firstOrNull;
+    // A busy wok need not change the cook or burner. Fall back separately
+    // for each kind, keeping all the other planned assignments.
+    final free = resources[kind]?.where((id) => !occupied.contains(id));
+    final lane =
+        free?.where(preferred.contains).firstOrNull ?? free?.firstOrNull;
     if (lane == null) return null;
     lanes.add(lane);
   }
@@ -582,7 +578,8 @@ DishServing _dishServing(
 /// right question for "can dinner start on time". Pass
 /// [includePostServe] to also count post-serve cleanup, which is the tighter
 /// bound for the total span, because the span runs until cleanup ends.
-({String name, int minutes, int chain, Map<String, int> busy}) servingLowerBound(
+({String name, int minutes, int chain, Map<String, int> busy})
+servingLowerBound(
   List<DishTask> tasks,
   Map<String, List<String>> resources, {
   Map<String, Set<String>> dependencies = const {},
@@ -608,6 +605,7 @@ MealSchedule scheduleForServing(
   Map<String, Set<String>> dependencies = const {},
   CookSkills cookSkills = const {},
   Set<String> unscaled = const {},
+  Map<String, ActualWindow> confirmed = const {},
 }) {
   final stopwatch = Stopwatch()..start();
   final budget = thorough ? 700 : 200;
@@ -787,6 +785,52 @@ MealSchedule scheduleForServing(
     if (best == null || compareScheduleScore(trial.score, best!.score) < 0) {
       best = trial;
     }
+  }
+
+  // Starting a timer should not silently replace the schedule the user
+  // reviewed. Reject stale or partial snapshots before considering reuse.
+  bool canReuse() {
+    if (confirmed.isEmpty ||
+        confirmed.length != pending.length ||
+        active.isNotEmpty ||
+        cancelled.isNotEmpty ||
+        unscaled.isNotEmpty) {
+      return false;
+    }
+    final busy = <String, List<ActualWindow>>{};
+    for (final task in pending) {
+      final slot = confirmed[task.id];
+      if (slot == null ||
+          slot.start < from ||
+          slot.end - slot.start !=
+              taskMinutesFor(task, slot.lanes, cookSkills) * minuteMs ||
+          !laneOptions[task.id]!.any(
+            (option) =>
+                option.length == slot.lanes.length &&
+                option.every(slot.lanes.contains),
+          )) {
+        return false;
+      }
+      for (final parent in parents[task.id]!) {
+        final prior = fixed[parent] ?? confirmed[parent];
+        if (prior == null || prior.end > slot.start) return false;
+      }
+      for (final lane in slot.lanes) {
+        final intervals = busy.putIfAbsent(lane, () => []);
+        if (intervals.any(
+          (other) => slot.start < other.end && other.start < slot.end,
+        )) {
+          return false;
+        }
+        intervals.add(slot);
+      }
+    }
+    return true;
+  }
+
+  if (canReuse()) {
+    consider({...fixed, ...confirmed});
+    return best!;
   }
 
   final attempts = thorough ? 12 : 2;
@@ -1112,7 +1156,11 @@ Map<String, ActualWindow>? _trial(
               boundary,
               backwards,
               laneLoad,
-              preferredCook,
+              // Try both continuity and load-first schedules. The final
+              // score still puts deadlines and freshness ahead of balance.
+              preference == 1 || preference == 3 || preference == 8
+                  ? null
+                  : preferredCook,
             );
       cached[task.id] = (
         revision: version,
@@ -1179,11 +1227,7 @@ Map<String, ActualWindow>? _trial(
     for (final lane in bestSlot.lanes) {
       if (lane.startsWith('备餐人 ')) {
         final worked = (bestSlot.end - bestSlot.start) ~/ minuteMs;
-        laneLoad.update(
-          lane,
-          (load) => load + worked,
-          ifAbsent: () => worked,
-        );
+        laneLoad.update(lane, (load) => load + worked, ifAbsent: () => worked);
       }
     }
     ready.remove(placedTask);

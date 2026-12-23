@@ -229,14 +229,15 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(const MyApp());
+      await _enterApp(tester);
       await tester.pumpAndSettle();
-      for (final name in ['搜索菜谱', '开始安排这顿饭', '三餐搭配', '膳食计划', '厨房动态']) {
+      for (final name in ['搜索菜谱、食材或菜名', '开始安排这顿饭', '三餐搭配', '膳食计划', '厨房动态']) {
         expect(find.text(name), findsOneWidget);
       }
       expect(find.byKey(const Key('meal-description')), findsNothing);
       expect(find.text('定制厨具'), findsNothing);
-      expect(find.text(appDisplayName), findsNWidgets(2));
+      expect(find.text(appDisplayName), findsOneWidget);
+      expect(find.text('wechef'), findsOneWidget);
       final shortcuts = ['三餐搭配', '膳食计划', '厨房动态'];
       final positions = shortcuts.map(
         (label) => tester.getCenter(find.text(label)),
@@ -260,7 +261,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('搜索菜谱'));
+      await tester.tap(find.text('搜索菜谱、食材或菜名'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '西红柿');
       await tester.pumpAndSettle();
@@ -277,7 +278,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),
-          matching: find.text('我的厨房'),
+          matching: find.text('我的'),
         ),
       );
       await tester.pumpAndSettle();
@@ -350,10 +351,10 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await tester.pumpWidget(const MyApp());
+      await _enterApp(tester);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('搜索菜谱'));
-      await tester.tap(find.text('搜索菜谱'));
+      await tester.ensureVisible(find.text('搜索菜谱、食材或菜名'));
+      await tester.tap(find.text('搜索菜谱、食材或菜名'));
       await tester.pumpAndSettle();
       Finder chip(String label) => find.widgetWithText(ChoiceChip, label);
       Color? labelColor(String label) {
@@ -365,13 +366,13 @@ void main() {
       }
 
       await tester.ensureVisible(chip('全部'));
-      expect(labelColor('全部'), const Color(0xFFFFFDF9));
-      expect(labelColor('主食'), const Color(0xFF2A1C14));
+      expect(labelColor('全部'), const Color(0xFFFFFFFF));
+      expect(labelColor('主食'), const Color(0xFF1C1A18));
       await tester.ensureVisible(chip('主食'));
       await tester.tap(chip('主食'));
       await tester.pumpAndSettle();
-      expect(labelColor('主食'), const Color(0xFFFFFDF9));
-      expect(labelColor('全部'), const Color(0xFF2A1C14));
+      expect(labelColor('主食'), const Color(0xFFFFFFFF));
+      expect(labelColor('全部'), const Color(0xFF1C1A18));
       await tester.pageBack();
       await tester.pumpAndSettle();
 
@@ -392,10 +393,19 @@ void main() {
 }
 
 Future<void> _openMealForm(WidgetTester tester) async {
-  await tester.pumpWidget(const MyApp());
+  await _enterApp(tester);
   await tester.pumpAndSettle();
   await tester.tap(find.text('搭配'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('定制晚餐'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _enterApp(WidgetTester tester) async {
+  await tester.pumpWidget(const MyApp());
+  await tester.pumpAndSettle();
+  final guest = find.text('先逛逛，稍后再登录');
+  await tester.ensureVisible(guest);
+  await tester.tap(guest);
   await tester.pumpAndSettle();
 }

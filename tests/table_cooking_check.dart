@@ -116,6 +116,9 @@ void main() {
     resources,
     from,
     deadline,
+    done: {
+      'rice-0': (start: from - 4 * minuteMs, end: from, lanes: ['备餐人 1', '电饭锅']),
+    },
     active: {
       'rice-1': (start: from, end: from + 28 * minuteMs, lanes: ['电饭锅']),
     },

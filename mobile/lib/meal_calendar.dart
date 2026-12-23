@@ -24,19 +24,30 @@ String _entryId(DateTime day, MealSlot slot) =>
     '${dayLabel(day.toIso8601String())}-${slot.name}';
 
 List<String> _mealIds(DateTime day, MealSlot slot) =>
-    (kitchen
-                    .rows('meal_calendar')
-                    .where((row) => row['id'] == _entryId(day, slot))
-                    .firstOrNull?['dish_ids']
-                as List? ??
-            const [])
+    (calendarMeal(day, slot)['dish_ids'] as List? ?? const [])
         .whereType<String>()
         .toList();
 
-Future<void> _saveMeal(DateTime day, MealSlot slot, List<String> ids) {
+Map<String, dynamic> calendarMeal(DateTime day, MealSlot slot) =>
+    kitchen
+        .rows('meal_calendar')
+        .where((row) => row['id'] == _entryId(day, slot))
+        .firstOrNull ??
+    {};
+
+Future<void> _saveMeal(
+  DateTime day,
+  MealSlot slot,
+  List<String> ids, {
+  int? people,
+  Map<String, Object>? equipment,
+}) {
   final id = _entryId(day, slot);
   if (ids.isEmpty) return kitchen.remove('meal_calendar', id);
   return kitchen.upsert('meal_calendar', {
+    ...calendarMeal(day, slot),
+    'people': ?people,
+    'equipment': ?equipment,
     'id': id,
     'date': dayLabel(day.toIso8601String()),
     'meal': slot.name,
@@ -59,6 +70,8 @@ Future<void> addToMealCalendar(
   BuildContext context,
   List<String> ids, {
   MealSlot? slot,
+  int? people,
+  Map<String, Object>? equipment,
 }) async {
   await kitchen.load();
   if (!context.mounted) return;
@@ -88,7 +101,13 @@ Future<void> addToMealCalendar(
     ).showSnackBar(const SnackBar(content: Text('这餐最多可安排 8 道菜，请先在膳食计划中调整。')));
     return;
   }
-  await _saveMeal(day, chosen, merged.toList());
+  await _saveMeal(
+    day,
+    chosen,
+    merged.toList(),
+    people: people,
+    equipment: equipment,
+  );
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('已加入 ${day.month}月${day.day}日 ${chosen.label}')),

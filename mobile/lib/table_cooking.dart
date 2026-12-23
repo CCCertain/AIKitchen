@@ -132,7 +132,7 @@ ServingPlan planTableForServing(
   Map<String, int> portionBases = const {},
   Map<String, double>? portionFactors,
   bool thorough = true,
-  CookSkills cookSkills = const {},
+  CookSkills? cookSkills,
 }) {
   final graph = buildTableCooking(
     brief,
@@ -151,7 +151,7 @@ ServingPlan planTableForServing(
     kitchenResources: tableResources(brief),
     dependencies: graph.dependencies,
     taskDishes: graph.dishes,
-    cookSkills: cookSkills,
+    cookSkills: cookSkills ?? brief.cookSkills,
   );
 }
 
@@ -335,7 +335,44 @@ TableCooking buildTableCooking(
             detail: '关火、盛入干净的盘子。按锅具说明清理，清理并确认锅已经可以交给下一道菜后，再点完成。',
           ),
       ];
-      previous = task.id;
+      // A continuous stir-fry cannot release a loaded wok between two
+      // instructions. Retain every guide and the plating/cleanup boundary.
+      final last = result.tasks.last;
+      final prior = result.tasks.length > 1
+          ? result.tasks[result.tasks.length - 2]
+          : null;
+      bool onHeat(DishTask item) =>
+          item.recipe.needs.contains('wok') &&
+          item.recipe.needs.contains('burner') &&
+          item.recipe.needs.contains('cook');
+      if (!legacy &&
+          dish.profile != null &&
+          prior != null &&
+          last.previous == prior.id &&
+          prior.servingWindow == null &&
+          onHeat(prior) &&
+          onHeat(last) &&
+          prior.recipe.minutes + last.recipe.minutes <= 720) {
+        result.tasks.removeLast();
+        result.tasks.last = (
+          id: prior.id,
+          dish: prior.dish,
+          previous: prior.previous,
+          recipe: (
+            title: includesWash
+                ? '${prior.recipe.title}、出锅后清锅'
+                : prior.recipe.title,
+            minutes: prior.recipe.minutes + last.recipe.minutes,
+            needs: {...prior.recipe.needs, ...last.recipe.needs}.toList(),
+          ),
+          servingWindow: last.servingWindow,
+          advancePrep: prior.advancePrep,
+        );
+        result.instructions[prior.id]!.addAll(
+          result.instructions.remove(last.id)!,
+        );
+      }
+      previous = result.tasks.last.id;
     }
   }
   if (!legacy) {

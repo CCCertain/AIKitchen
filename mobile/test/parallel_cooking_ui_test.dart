@@ -44,7 +44,8 @@ void main() {
       MaterialApp(home: CookingPage(data: data, clock: () => now)),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('现在做 · 备餐人'), findsOneWidget);
+    expect(find.textContaining('现在做 · 备餐人 1'), findsOneWidget);
+    expect(find.textContaining('现在做 · 备餐人 2'), findsOneWidget);
     expect(find.byKey(const ValueKey('live-step-noodle-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('live-step-pan_fish-0')), findsOneWidget);
 

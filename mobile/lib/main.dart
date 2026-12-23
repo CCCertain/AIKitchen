@@ -192,7 +192,9 @@ class MyApp extends StatelessWidget {
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -202,7 +204,9 @@ class MyApp extends StatelessWidget {
           minimumSize: const Size(0, 46),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           textStyle: const TextStyle(fontWeight: FontWeight.w700),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
@@ -238,19 +242,19 @@ class MyApp extends StatelessWidget {
     ),
     home: WechefAuthGate(
       child: KitchenHub(
-      onDesign: (page, slot) => Navigator.of(page).push<void>(
-        MaterialPageRoute(builder: (_) => MealRequestPage(slot: slot)),
-      ),
-      onArrange: (page, ids, slot, {day}) => Navigator.of(page).push<void>(
-        MaterialPageRoute(
-          builder: (_) => MealRequestPage(
-            forArrangement: true,
-            initialDishes: ids,
-            slot: slot,
-            day: day,
+        onDesign: (page, slot) => Navigator.of(page).push<void>(
+          MaterialPageRoute(builder: (_) => MealRequestPage(slot: slot)),
+        ),
+        onArrange: (page, ids, slot, {day}) => Navigator.of(page).push<void>(
+          MaterialPageRoute(
+            builder: (_) => MealRequestPage(
+              forArrangement: true,
+              initialDishes: ids,
+              slot: slot,
+              day: day,
+            ),
           ),
         ),
-      ),
       ),
     ),
   );
@@ -283,7 +287,35 @@ class _MealRequestPageState extends State<MealRequestPage> {
   final _people = TextEditingController();
   final _errorAnchor = GlobalKey();
   late DateTime _serveAt = _defaultServeAt();
-  var _equipment = const KitchenEquipment();
+  var _defaults = const KitchenEquipment();
+  bool _manualCooks = false, _manualBurners = false, _manualWok = false;
+
+  KitchenEquipment get _equipment {
+    final parsed = kitchenCounts(_request.text);
+    final pans = _manualWok ? null : parsed.woks;
+    return _defaults.copyWith(
+      cooks: _manualCooks ? null : parsed.cooks,
+      burners: _manualBurners ? null : parsed.burners,
+      wok: pans == null ? null : pans > 0,
+      wokCount: pans == null ? null : math.max(1, pans),
+    );
+  }
+
+  void _editEquipment(KitchenEquipment next) {
+    final before = _equipment;
+    setState(() {
+      _manualCooks |= before.cooks != next.cooks;
+      _manualBurners |= before.burners != next.burners;
+      _manualWok |= before.wok != next.wok || before.wokCount != next.wokCount;
+      _defaults = next.copyWith(
+        cooks: _manualCooks ? next.cooks : _defaults.cooks,
+        burners: _manualBurners ? next.burners : _defaults.burners,
+        wok: _manualWok ? next.wok : _defaults.wok,
+        wokCount: _manualWok ? next.wokCount : _defaults.wokCount,
+      );
+    });
+  }
+
   var _loading = false;
   var _hasChosenTime = false;
   String? _error;
@@ -293,7 +325,18 @@ class _MealRequestPageState extends State<MealRequestPage> {
     super.initState();
     kitchen.load().then((_) {
       if (!mounted) return;
-      setState(() => _equipment = KitchenEquipment.saved());
+      final saved = widget.day != null && widget.slot != null
+          ? calendarMeal(widget.day!, widget.slot!)
+          : const <String, dynamic>{};
+      setState(() {
+        if (saved['people'] case final int people when _people.text.isEmpty) {
+          _people.text = people.toString();
+        }
+        final value = saved['equipment'];
+        _defaults = value is Map
+            ? KitchenEquipment.fromJson(Map<String, dynamic>.from(value))
+            : KitchenEquipment.saved();
+      });
     });
   }
 
@@ -409,6 +452,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
       return;
     }
     final description = _request.text.trim();
+    final equipment = _equipment;
     final hasExtraInput = [
       _people,
       _budget,
@@ -547,14 +591,15 @@ class _MealRequestPageState extends State<MealRequestPage> {
           '${prefs['自定义口味'] ?? ''}',
         ].join(' '),
         avoid: explicitAvoid,
-        cooks: _equipment.cooks,
-        burners: _equipment.burners,
-        hasWok: _equipment.wok,
-        hasSteamer: _equipment.steamer,
-        hasRiceCooker: _equipment.riceCooker,
-        hasOven: _equipment.oven,
-        hasMicrowave: _equipment.microwave,
-        toolQuantities: _equipment.toolQuantities,
+        cooks: equipment.cooks,
+        burners: equipment.burners,
+        hasWok: equipment.wok,
+        hasSteamer: equipment.steamer,
+        hasRiceCooker: equipment.riceCooker,
+        hasOven: equipment.oven,
+        hasMicrowave: equipment.microwave,
+        toolQuantities: equipment.toolQuantities,
+        cookSkills: equipment.cookSkills,
         inventory: ingredientNames(_inventory.text),
         locked: namedIds,
         favorites: kitchen.favorites,
@@ -671,7 +716,6 @@ class _MealRequestPageState extends State<MealRequestPage> {
             selection,
             availableFrom: checkedAt,
             portionBases: kitchen.recipePortionBases,
-            cookSkills: _equipment.cookSkills,
           );
       var preview = previewMenu(menu, brief);
       final mix = menuMixPenalty(brief, menu);
@@ -753,6 +797,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
             summary: summary,
             preview: preview,
             mealSlot: widget.slot,
+            equipment: equipment,
             onPlan: (page) => Navigator.of(page).push(
               MaterialPageRoute<void>(
                 builder: (_) => _MenuPage(
@@ -819,6 +864,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
 
   @override
   Widget build(BuildContext context) {
+    final equipment = _equipment;
     final inferredTime = _suggestedServeAt(_request.text);
     final describedPeople = _mealContext(_request.text).people;
     return Scaffold(
@@ -948,12 +994,12 @@ class _MealRequestPageState extends State<MealRequestPage> {
                 tilePadding: EdgeInsets.zero,
                 title: const Text('本餐厨具和人手'),
                 subtitle: Text(
-                  '${_equipment.cooks} 人下厨 · ${_equipment.burners} 个灶口',
+                  '${equipment.cooks} 人下厨 · ${equipment.burners} 个灶口 · ${equipment.wok ? equipment.wokCount : 0} 口炒锅',
                 ),
                 children: [
                   KitchenEquipmentFields(
-                    value: _equipment,
-                    onChange: (value) => setState(() => _equipment = value),
+                    value: equipment,
+                    onChange: _editEquipment,
                   ),
                 ],
               ),
@@ -1018,9 +1064,14 @@ class _MealRequestPageState extends State<MealRequestPage> {
       ? '朋友小聚'
       : '家常';
   const diners = r'(?<!\d)([0-9]{1,2}|十[一二三四五六]?|[一二两三四五六七八九])';
-  final match = RegExp(
-    '(?:一家|全家)\\s*$diners\\s*(?:口|个人|人)|$diners\\s*口之家|$diners\\s*(?:个大人|个人|人份|人|位)',
-  ).firstMatch(description);
+  final match =
+      RegExp(
+        '(?:一家|全家)\\s*$diners\\s*(?:口|个人|人)|$diners\\s*口之家|$diners\\s*(?:个大人|个人|人份|人|位)',
+      ).allMatches(description).where((m) {
+        final tail = description.substring(m.end).trimLeft();
+        return !RegExp(r'^(?:可以|能够|可|能|一起|同时|来|负责){0,3}(?:下厨|做饭|掌勺|做菜|备餐|厨师)')
+            .hasMatch(tail);
+      }).firstOrNull;
   final term = match?[1] ?? match?[2] ?? match?[3] ?? '';
   const chinese = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
   final int? number =
@@ -1206,6 +1257,7 @@ class _MealRecipesPage extends StatelessWidget {
     required this.menu,
     required this.summary,
     required this.preview,
+    required this.equipment,
     this.mealSlot,
     required this.onPlan,
   });
@@ -1213,6 +1265,7 @@ class _MealRecipesPage extends StatelessWidget {
   final List<Dish> menu;
   final String summary;
   final ServingPlan preview;
+  final KitchenEquipment equipment;
   final MealSlot? mealSlot;
   final void Function(BuildContext) onPlan;
 
@@ -1272,6 +1325,8 @@ class _MealRecipesPage extends StatelessWidget {
                 context,
                 menu.map((dish) => dish.id).toList(),
                 slot: mealSlot,
+                people: brief.people,
+                equipment: equipment.toJson(),
               ),
               icon: const Icon(Icons.calendar_month_outlined),
               label: const Text('加入膳食计划'),
@@ -1424,7 +1479,6 @@ class _MenuPageState extends State<_MenuPage> {
             prepared: _prepared,
             portionBases: kitchen.recipePortionBases,
             portionFactors: _portionFactors,
-            cookSkills: savedCookSkills(),
           );
     _adjustments = _serving.status == ServingStatus.feasible
         ? null
@@ -1692,7 +1746,7 @@ class _MenuPageState extends State<_MenuPage> {
               step: _scheduledSummary(step, _serving.begin, (
                 start: step.start,
                 end: step.end,
-              )),
+              ), cookNames: _cookNames),
               onTap: () => _openPlan(step.id),
             ),
           _Panel(
@@ -1721,6 +1775,25 @@ class _MenuPageState extends State<_MenuPage> {
                 Text(
                   '厨师：${[for (var cook = 1; cook <= _brief.cooks; cook++) _cookLabel(cook)].join('、')}',
                 ),
+                Text(
+                  '${_brief.burners} 个灶口 · ${_brief.resources['wok']!.length} 口炒锅',
+                ),
+                if (_brief.cooks > 1)
+                  for (var cook = 1; cook <= _brief.cooks; cook++)
+                    Builder(
+                      builder: (_) {
+                        final work = _serving.steps.where(
+                          (step) => step.resources.contains('备餐人 $cook'),
+                        );
+                        final minutes = work.fold<int>(
+                          0,
+                          (total, step) => total + step.minutes,
+                        );
+                        return Text(
+                          '${_cookLabel(cook)} · ${work.length} 步 · 预计动手 $minutes 分钟',
+                        );
+                      },
+                    ),
                 const SizedBox(height: 4),
                 OutlinedButton.icon(
                   key: const Key('meal-assistant-button'),
@@ -1975,6 +2048,7 @@ class _PlanPageState extends State<_PlanPage> {
         step,
         widget.begin,
         windows[step.id]!,
+        cookNames: widget.cookNames,
         status: !_running
             ? null
             : switch (phase(step)) {
@@ -2082,7 +2156,9 @@ class _PlanPageState extends State<_PlanPage> {
                           portionFactors: widget.portionFactors,
                           prepared: widget.prepared,
                           preparedAt: widget.preparedAt,
-                          cookSkills: savedCookSkills(),
+                          cookSkills: widget.brief.cookSkills,
+                          preview: widget.steps,
+                          previewBegin: widget.begin,
                           cookNames: widget.cookNames,
                         ),
                         child: const Text('开始实际计时'),
@@ -2190,14 +2266,23 @@ CookingStepSummary _scheduledSummary(
   DateTime begin,
   ({int start, int end}) window, {
   String? status,
-}) => (
-  id: step.id,
-  title: {step.dish, step.title}.join(' · '),
-  caption:
-      '${status ?? '${_clock(begin.add(Duration(minutes: window.start)))} 开始'} · ${window.end - window.start} 分钟',
-  station: null,
-  urgent: false,
-);
+  Map<int, String> cookNames = const {},
+}) {
+  final cook = step.resources
+      .where((lane) => lane.startsWith('备餐人 '))
+      .firstOrNull;
+  final who = cook == null
+      ? '等待 · 可腾手'
+      : cookNames[int.tryParse(cook.substring(4))] ?? cook;
+  return (
+    id: step.id,
+    title: {step.dish, step.title}.join(' · '),
+    caption:
+        '$who · ${status ?? '${_clock(begin.add(Duration(minutes: window.start)))} 开始'} · ${window.end - window.start} 分钟',
+    station: null,
+    urgent: false,
+  );
+}
 
 class _Heading extends StatelessWidget {
   const _Heading(this.title);

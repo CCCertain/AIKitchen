@@ -44,3 +44,5 @@ flutter run
 - [Python 和 SQLite 课堂演示](python_demo/README.md)及[可编辑的 Word 指南](python_demo/知味厨房%20Python%20和%20SQLite%20课堂演示指南.docx)
 
 API 密钥、本机数据库、用户照片和构建产物保存在本地或服务端运行环境中。环境变量参照 `.env.example`。
+
+安卓多人排程修复及接手验证见 [v8 交接说明](docs/安卓v8排程修复交接.md)。

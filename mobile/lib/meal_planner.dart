@@ -1054,6 +1054,7 @@ class MealBrief {
     this.hasOven = false,
     this.hasMicrowave = false,
     this.toolQuantities = const {},
+    this.cookSkills = const {},
     this.inventory = const {},
     this.locked = const {},
     this.favorites = const {},
@@ -1083,6 +1084,7 @@ class MealBrief {
   final bool hasOven;
   final bool hasMicrowave;
   final Map<String, int> toolQuantities;
+  final Map<String, Map<String, double>> cookSkills;
   final Set<String> inventory;
   final Set<String> locked;
   final Set<String> favorites;
@@ -1140,6 +1142,7 @@ class MealBrief {
     hasOven: hasOven ?? this.hasOven,
     hasMicrowave: hasMicrowave ?? this.hasMicrowave,
     toolQuantities: toolQuantities ?? this.toolQuantities,
+    cookSkills: cookSkills,
     inventory: inventory ?? this.inventory,
     locked: locked ?? this.locked,
     favorites: favorites ?? this.favorites,

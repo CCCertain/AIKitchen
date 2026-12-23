@@ -69,7 +69,9 @@ List<Dish> readRecipeData(String payload, {String? localization}) {
           minutes < 1 ||
           minutes > 720 ||
           needs.toSet().length != needs.length ||
-          !needs.contains('cook') ||
+          (step['handsFree'] == true
+              ? needs.any((need) => need != 'rice_cooker')
+              : !needs.contains('cook')) ||
           !needs.every(kitchenResourceNames.containsKey)) {
         throw FormatException('Invalid cooking step: $id');
       }

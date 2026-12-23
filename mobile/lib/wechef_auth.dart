@@ -241,7 +241,7 @@ class _WechefAuthPageState extends State<WechefAuthPage> {
                           child: Image.asset(wechefLogoAsset, width: 40, height: 40),
                         ),
                         const SizedBox(width: 10),
-                        const Text(
+                        const Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(
                           'wechef',
                           style: TextStyle(
                             fontSize: 28,
@@ -250,7 +250,7 @@ class _WechefAuthPageState extends State<WechefAuthPage> {
                             color: Colors.white,
                             height: 1,
                           ),
-                        ),
+                        ))),
                         const Padding(
                           padding: EdgeInsets.only(top: 13, left: 4),
                           child: Icon(Icons.circle, size: 6, color: Color(0xFFD6A37F)),

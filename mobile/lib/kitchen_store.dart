@@ -63,6 +63,40 @@ class KitchenStore extends ChangeNotifier {
     }
   });
 
+  // Swap the entire meal in one write. A late dialog or write must never
+  // replace progress saved while the user was choosing between meals.
+  Future<void> switchMeal(
+    Map<String, dynamic> expected,
+    Map<String, dynamic> nextMeal, {
+    bool restoring = false,
+  }) => _mutate((data) {
+    final current = data['active_meal'] ?? <String, dynamic>{};
+    if (jsonEncode(current) != jsonEncode(expected)) {
+      throw StateError('本餐进度已更新，请重新选择。');
+    }
+    final saved = rows('saved_meals');
+    if (restoring &&
+        !saved.any(
+          (entry) =>
+              entry['id'] == nextMeal['id'] &&
+              jsonEncode(entry) == jsonEncode(nextMeal),
+        )) {
+      throw StateError('该记录已更新，请重新选择。');
+    }
+    if ((expected['facts'] as Map?)?.values.any(
+          (fact) => fact is Map && fact['status'] == 'running',
+        ) ==
+        true) {
+      throw StateError('上一餐仍在计时，请先处理正在进行的步骤。');
+    }
+    data['saved_meals'] = [
+      if (expected.isNotEmpty) expected,
+      for (final item in saved)
+        if (item['id'] != nextMeal['id'] && item['id'] != expected['id']) item,
+    ];
+    data['active_meal'] = nextMeal;
+  });
+
   Future<void> upsert(String key, Map<String, dynamic> row) => _mutate((data) {
     final updated = rows(key)..removeWhere((item) => item['id'] == row['id']);
     data[key] = [row, ...updated];

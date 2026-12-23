@@ -77,35 +77,40 @@ class _KitchenHubState extends State<KitchenHub> {
             )
           : null,
       title: _tab == 0
-          ? const Row(
-              children: [
-                Text(
-                  'wechef',
-                  style: TextStyle(
-                    fontSize: 25,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -.8,
-                    height: 1,
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.only(top: 14),
-                  child: Icon(Icons.circle, size: 6, color: Wc.accent),
-                ),
-                SizedBox(width: 10),
-                Padding(
-                  padding: EdgeInsets.only(top: 3),
-                  child: Text(
-                    '微厨 · 智能配餐',
+          ? const FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'wechef',
                     style: TextStyle(
-                      fontSize: 11,
-                      letterSpacing: 1,
-                      color: Wc.muted,
-                      fontWeight: FontWeight.w500,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.8,
+                      height: 1,
                     ),
                   ),
-                ),
-              ],
+                  Padding(
+                    padding: EdgeInsets.only(top: 14),
+                    child: Icon(Icons.circle, size: 6, color: Wc.accent),
+                  ),
+                  SizedBox(width: 10),
+                  Padding(
+                    padding: EdgeInsets.only(top: 3),
+                    child: Text(
+                      '微厨 · 智能配餐',
+                      style: TextStyle(
+                        fontSize: 11,
+                        letterSpacing: 1,
+                        color: Wc.muted,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             )
           : Text(
               [appDisplayName, '三餐搭配', '厨房动态', '我的', '个性化厨房'][_tab],
@@ -219,11 +224,18 @@ class _Home extends StatelessWidget {
                 onTap: openCatalog,
                 borderRadius: BorderRadius.circular(12),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 10,
+                  ),
                   child: Row(
                     spacing: 10,
                     children: [
-                      const Icon(Icons.search_rounded, color: Wc.muted, size: 20),
+                      const Icon(
+                        Icons.search_rounded,
+                        color: Wc.muted,
+                        size: 20,
+                      ),
                       Expanded(
                         child: Text(
                           '搜索菜谱、食材或菜名',
@@ -285,6 +297,7 @@ class _Home extends StatelessWidget {
                     ),
                   ),
           ),
+          const SavedMeals(),
           const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, constraints) {
