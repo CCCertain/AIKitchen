@@ -234,6 +234,7 @@ void main() {
     expect(messages.where((call) => call.method == 'setAlarm'), isEmpty);
     await tap(action(fish, '开始计时'));
     expect(action(fish, '剩余 00:10'), findsOneWidget);
+    expect(action(fish, '本次计时 00:10'), findsOneWidget);
 
     await backToQueue();
     await open('rice-1');
@@ -266,6 +267,7 @@ void main() {
 
     await tap(action(fish, '延长 5 分钟'));
     expect(action(fish, '剩余 05:00'), findsOneWidget);
+    expect(action(fish, '本次计时 05:10'), findsOneWidget);
     final extended = messages.lastWhere((call) => call.method == 'setAlarm');
     expect(extended.arguments['key'], 'meal-timer-demo:fish-2');
     expect(extended.arguments['when'], startedAt + 311000);
@@ -285,6 +287,7 @@ void main() {
     await backToQueue();
     await open('fish-2');
     expect(action(fish, '已暂停 · 剩余 01:15'), findsOneWidget);
+    expect(action(fish, '本次计时 01:25'), findsOneWidget);
     await tap(action(fish, '继续'));
     expect(action(fish, '剩余 01:15'), findsOneWidget);
     await tap(action(fish, '确认完成'));

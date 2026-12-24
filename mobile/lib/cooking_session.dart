@@ -2357,9 +2357,9 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                 '${grouped ? '整段推荐时长' : '推荐时长'} ${recommendedSeconds ~/ 60} 分钟',
                 style: Theme.of(context).textTheme.titleMedium,
               )
-            else
+            else if (status == 'running' || status == 'paused')
               Text(
-                '${grouped ? '整段计划用时' : '计划用时'} ${recommendedSeconds ~/ 60} 分钟',
+                '${grouped ? '整段计时' : '本次计时'} ${recipeTimerClock((timerTotal / _second).ceil())}',
               ),
             if (guide != null && guide.isNotEmpty)
               CookingDirections(
@@ -2423,6 +2423,8 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                   ],
                 ),
               ),
+              if (status == 'running' && ms > 0 && _exact == false)
+                const Text('系统提醒可能延迟。可在「菜单与本餐设置」检查通知权限和准时提醒。'),
               if (temperatureCheck)
                 Text(
                   task.recipe.needs.contains('cook')

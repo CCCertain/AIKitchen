@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'meal_planner.dart';
 
+part 'serving_search.dart';
+
 const minuteMs = 60000;
 
 typedef DishTask = ({
@@ -379,7 +381,7 @@ String _bottleneckMessage(
   final lateMinutes = readyAt > target
       ? (readyAt - target + minuteMs - 1) ~/ minuteMs
       : 0;
-  final lateNote = lateMinutes > 0 ? '按目前计划最早会晚 $lateMinutes 分钟开饭。' : '';
+  final lateNote = lateMinutes > 0 ? '按目前计划预计晚 $lateMinutes 分钟开饭。' : '';
   final resourceBounds =
       <
         ({
@@ -1001,6 +1003,52 @@ MealSchedule scheduleForServing(
         expired: () => stopwatch.elapsedMilliseconds >= budget,
       );
       if (backward != null) consider(backward);
+    }
+  }
+  if (thorough &&
+      fixed.isEmpty &&
+      cancelled.isEmpty &&
+      unscaled.isEmpty &&
+      tasks.length >= 3 &&
+      tasks.length <= 48 &&
+      servingTasks.isNotEmpty &&
+      (best!.ready > target || best!.freshness.isNotEmpty) &&
+      stopwatch.elapsedMilliseconds < budget) {
+    final initial = best!;
+    final openMinutes = (target - from) ~/ minuteMs;
+    final urgent =
+        initial.ready > target &&
+        _lowerBound(
+              tasks,
+              resources,
+              dependencies,
+              cookSkills: cookSkills,
+            ).minutes <=
+            openMinutes;
+    _refineServing(
+      tasks: tasks,
+      parents: parents,
+      resources: resources,
+      skills: cookSkills,
+      from: from,
+      target: target,
+      seed: initial,
+      urgent: urgent,
+      expired: () => stopwatch.elapsedMilliseconds >= budget,
+      submit: consider,
+    );
+    final cooks = resources['cook'] ?? const <String>[];
+    if (cooks.length > 1 && best != initial) {
+      final balanced = _balanceCooks(tasks, best!.windows, cooks, cookSkills);
+      int workers(Map<String, ActualWindow> windows) => windows.values
+          .expand((s) => s.lanes)
+          .where(cooks.contains)
+          .toSet()
+          .length;
+      // A shorter wait must not reduce the number of participating cooks.
+      final minimum = workers(initial.windows);
+      if (workers(best!.windows) < minimum) best = initial;
+      if (workers(balanced) >= minimum) consider(balanced);
     }
   }
   return best!;

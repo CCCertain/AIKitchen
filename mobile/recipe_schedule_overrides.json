@@ -606,6 +606,8 @@
     "name": "菠菜炒鸡蛋",
     "signature": "c6f477dcdc55d7f5f2e63c34b2a1f1fd2a6c0edb8e38e2b3fbcc06d98a3a4393",
     "steps": {
+      "3": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2},
+      "5": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
       "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
     }
   },
@@ -938,6 +940,191 @@
     "signature": "fd7ed90009fab73e82a208e1773a43fb708f273734ab2a59ccfd4ce334ad137b",
     "steps": {
       "4": {"title": "拌入西米后冷藏", "minutes": 2, "waitAfter": {"title": "等待冷藏", "minutes": 60}}
+    }
+  },
+  "htc_8deffad10bd66074b8": {
+    "name": "鲜肉烧卖",
+    "signature": "79dd87988009b241a07f99c76cf97f2009a806cee959b3a02b8fcda15c464700",
+    "steps": {
+      "7": {"title": "拌匀馅料后冷藏", "minutes": 3, "waitAfter": {"title": "等待烧卖馅冷藏入味", "minutes": 30}}
+    }
+  },
+  "wk_e5518231592b6640": {
+    "name": "印度黄油鸡咖喱",
+    "signature": "34aa6170fea30e6b0a7dfdf6b1855a9e78c974b8d8dea04516a71e01f07e1b37",
+    "steps": {
+      "1": {"title": "切鸡腿肉并拌入腌料", "minutes": 6, "waitAfter": {"title": "等待鸡肉入味", "minutes": 60, "parallelPrep": 1}}
+    }
+  },
+  "wk_49cdcb165d8e59dc": {
+    "name": "赣南小炒鱼",
+    "signature": "de3779955be94a007fd028c9ebf455d14f287ae0901083d9b9e2e301a865b05f",
+    "steps": {
+      "1": {"title": "去骨切鱼并拌匀", "minutes": 8, "waitAfter": {"title": "等待鱼块入味", "minutes": 15}}
+    }
+  },
+  "wk_c213437d1ca24827": {
+    "name": "糖醋鲤鱼",
+    "signature": "4719da6e2b7462250708a08ce5d625755d03a093684f13d23a3d349109837c7e",
+    "steps": {
+      "1": {"title": "给鱼改刀并抹匀调料", "minutes": 5, "waitAfter": {"title": "等待鲤鱼入味", "minutes": 15}}
+    }
+  },
+  "wk_ad089f8030226cc0": {
+    "name": "蜜汁叉烧",
+    "signature": "4aa27e13a708b02d07f8ea6047cc64e1d0cf7c2a028fbc4ade938962711d29f5",
+    "steps": {
+      "1": {"title": "切肉拌酱后冷藏", "minutes": 6, "waitAfter": {"title": "等待叉烧冷藏入味", "minutes": 240}}
+    }
+  },
+  "wk_ca7f70b0debdfd58": {
+    "name": "南京盐水鸭",
+    "signature": "36ba5cc26876dba20f74bfbd8d694fa0c3bc4a50feef54b9cd7d46507b3bd421",
+    "steps": {
+      "2": {"title": "揉匀花椒盐后冷藏", "minutes": 6, "waitAfter": {"title": "等待鸭肉冷藏入味", "minutes": 240}}
+    }
+  },
+  "wk_c800534ca0c2cf83": {
+    "name": "定襄蒸肉",
+    "signature": "3c13ac71fadfedb7fed47c51f45c43ace166ef6cb528883856cd58b884d3eb72",
+    "steps": {
+      "1": {"title": "切肉并拌匀调料", "minutes": 5, "waitAfter": {"title": "等待五花肉入味", "minutes": 30}}
+    }
+  },
+  "wk_d9e2d3ec6d9e2078": {
+    "name": "糍粑鱼",
+    "signature": "25019281ba57e77a71ff21ff6a6b5f683930ac70ad933f87e70f619a4cd66220",
+    "steps": {
+      "1": {"title": "切鱼并拌匀调料", "minutes": 5, "waitAfter": {"title": "等待鱼块入味", "minutes": 60}}
+    }
+  },
+  "wk_0199b3b6c7197804": {
+    "name": "盐焗鸡",
+    "signature": "634a2cd2519ac4a07d69ec97950c7217126d62b28f4664dcd61fa0665a9fd8f6",
+    "steps": {
+      "1": {"title": "抹匀调料并塞入姜葱", "minutes": 6, "waitAfter": {"title": "等待整鸡入味", "minutes": 60}}
+    }
+  },
+  "wk_814e170ff8425819": {
+    "name": "葫芦鸡",
+    "signature": "1c32e9b1f1643acda7f2544bf2a01609f530b8e9eae7d536cdc9e46f658cc641",
+    "steps": {
+      "1": {"title": "处理鸡并抹匀调料", "minutes": 5, "waitAfter": {"title": "等待整鸡入味", "minutes": 20}}
+    }
+  },
+  "wk_0c0301f129ee2276": {
+    "name": "沾益辣子鸡",
+    "signature": "f7f54f19d189d828c16b3e063385b00ca382dc4de6d9241ac54eb1bb43cc8ba1",
+    "steps": {
+      "1": {"title": "斩鸡块并拌匀", "minutes": 6, "waitAfter": {"title": "等待鸡块入味", "minutes": 15}}
+    }
+  },
+  "wk_4b8f7baabccc2203": {
+    "name": "单县羊肉汤",
+    "signature": "c1be4524f24221ff4bc03b3137f78099653de9f144f488e3fc6c6367c8b828c2",
+    "steps": {
+      "1": {"title": "敲骨切肉后加冷水", "minutes": 8, "waitAfter": {"title": "等待羊肉羊骨浸泡", "minutes": 120}}
+    }
+  },
+  "wk_5eefa6acd5cff8dc": {
+    "name": "平遥牛肉",
+    "signature": "cfacbb791608df25cd872b9fc13df9a47d50cbeae82b9e8066b999e11f763557",
+    "steps": {
+      "1": {"title": "切牛腱并揉匀花椒盐", "minutes": 6, "waitAfter": {"title": "等待牛腱入味", "minutes": 720}}
+    }
+  },
+  "wk_8fb20ffb79c8cee7": {
+    "name": "傣味香茅草烤鱼",
+    "signature": "aa2550cdd80984b8cce7752bd46973ca7d984fa86fc55048074ac44eeb671c2c",
+    "steps": {
+      "3": {"title": "填入腌料并抹匀鱼身", "minutes": 3, "waitAfter": {"title": "等待鱼肉入味", "minutes": 30}}
+    }
+  },
+  "wk_68a3293ec5c09a67": {
+    "name": "白糖糕",
+    "signature": "8f3fbd9e94a07afdbf0e388be91ff3d20e47a2aebd8d37c9288599047a558a2e",
+    "steps": {
+      "2": {"title": "将米浆放到温暖处", "minutes": 1, "waitAfter": {"title": "等待米浆发酵", "minutes": 120}}
+    }
+  },
+  "wk_9ddf0a7daddfaa9f": {
+    "name": "肉夹馍",
+    "signature": "5f2841c2ebee0a7c254a17e84f13e6c456375bfe594ea48d52ef679d01879e0f",
+    "steps": {
+      "2": {"title": "和成稍硬的面团", "minutes": 8, "waitAfter": {"title": "等待面团醒发", "minutes": 40}}
+    }
+  },
+  "wk_3bfb113165e44f7f": {
+    "name": "港式菠萝包",
+    "signature": "68ea2be56078e8edafcf0fa36aeb68005664976ec74e0f64321fe2fad38e430d",
+    "steps": {
+      "1": {"title": "揉面至扩展阶段", "minutes": 15, "waitAfter": {"title": "等待面团发酵", "minutes": 60}},
+      "2": {"title": "搓好酥皮后冷藏", "minutes": 5, "waitAfter": {"title": "等待酥皮冷藏", "minutes": 15}}
+    }
+  },
+  "wk_4e2fe4cbdb7f72b7": {
+    "name": "蟹黄小笼包",
+    "signature": "4d0950be0f9cb685935f1439584c7aa79c24d5e4152ae37e657fa286fec805f8",
+    "steps": {
+      "1": {"title": "拌好馅料后冷藏", "minutes": 8, "waitAfter": {"title": "等待馅料冷藏", "minutes": 30}},
+      "2": {"title": "揉成软面团", "minutes": 8, "waitAfter": {"title": "等待醒面", "minutes": 30}}
+    }
+  },
+  "wk_11b625c620ef6a9e": {
+    "name": "开封灌汤包",
+    "signature": "ad20ede659a1ffe1870a0000fa838d98af8efa4685559819fe70889fc35e9bb8",
+    "steps": {
+      "1": {"title": "拌好馅料后冷藏", "minutes": 8, "waitAfter": {"title": "等待馅料冷藏", "minutes": 30}},
+      "2": {"title": "揉成软面团", "minutes": 8, "waitAfter": {"title": "等待醒面", "minutes": 30}}
+    }
+  },
+  "htc_f43c7cdf6c27f06607": {
+    "name": "椒盐排条",
+    "signature": "630fd005a22c94bb7b723ff9797e8c877a8394c49cdbe6bad967a1e9c41cc69e",
+    "steps": {
+      "2": {"title": "拌入椒盐和葱姜水后冷藏", "minutes": 4, "waitAfter": {"title": "等待排条冷藏入味", "minutes": 20, "parallelPrep": 2}},
+      "3": {"title": "称取炸糊干料", "needs": ["cook"], "minutes": 3},
+      "4": {"title": "加蛋调匀炸糊", "needs": ["cook"], "minutes": 3},
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_bcbc233bc07cafa492": {
+    "name": "青椒土豆炒肉",
+    "signature": "820c796b2a645fbb846c4f2cb64858d9ded63d6fe18047b87efcd6ed6fafe985",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "htc_0250e6ee464f70c844": {
+    "name": "地三鲜",
+    "signature": "3efc83e9bb5f6262978c8653f4dbd0e00408af2a7b5384fc3e185b88f4360641",
+    "steps": {
+      "6": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2},
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2},
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2},
+      "9": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2}
+    }
+  },
+  "htc_51a4793a1e08410d5b": {
+    "name": "炒茄子",
+    "signature": "f67fe087a56617c226c310d8ef7f3471766ab8c961b3bebdd1b6d664bbf8e5c4",
+    "steps": {
+      "5": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2},
+      "6": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "7": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "8": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "9": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2},
+      "12": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1},
+      "13": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 2},
+      "14": {"needs": ["cook", "burner", "wok"], "title": "用锅烹调", "minutes": 1}
+    }
+  },
+  "wk_7d64a7c6241d0ff5": {
+    "name": "法式热巧克力",
+    "signature": "148fc4bcc239405a1a5c9f3ac84eecb7486ee26e5b233277e7207665d0dfc4a7",
+    "steps": {
+      "2": {"needs": ["cook", "burner", "wok"], "title": "离火搅化巧克力", "minutes": 2},
+      "4": {"needs": ["cook", "burner", "wok"], "title": "离火倒杯并撒粉", "minutes": 1}
     }
   }
 }

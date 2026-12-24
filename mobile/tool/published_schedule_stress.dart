@@ -1,4 +1,4 @@
-// Run from mobile with dart tool/published_schedule_stress.dart [cases per profile].
+// Run from mobile with dart tool/published_schedule_stress.dart [cases per profile] [--details] [--audit] [--holdout=seed] [--rows].
 // Uses only the catalog shipped on Android. No API calls or real cooking.
 import 'dart:convert';
 import 'dart:io';
@@ -21,7 +21,17 @@ String _latency(List<int> times) {
 }
 
 void main(List<String> args) {
-  final rounds = args.isEmpty ? 200 : int.parse(args.single);
+  final details = args.contains('--details');
+  final audit = args.contains('--audit');
+  final rows = args.contains('--rows');
+  final holdout = args
+      .where((arg) => arg.startsWith('--holdout='))
+      .singleOrNull;
+  final seed = holdout == null ? _seed : int.parse(holdout.split('=').last);
+  final counts = args.where(
+    (arg) => !{'--details', '--audit', '--rows', holdout}.contains(arg),
+  );
+  final rounds = counts.isEmpty ? 200 : int.parse(counts.single);
   if (rounds < 1) throw ArgumentError('Provide a positive case count');
   String asset(String key) =>
       File('assets/desktop/recipe_$key.json').readAsStringSync();
@@ -36,19 +46,30 @@ void main(List<String> args) {
   final start = when.millisecondsSinceEpoch;
   final seen = <String>{};
   var errors = 0, total = 0, activeCases = 0, tasks = 0, timers = 0;
-  final random = math.Random(_seed);
-  stdout.writeln('seed=$_seed catalog=${dishes.length} p50/p95/max in ms');
-  for (final (cooks, burners, woks, count, horizon, skills, full) in [
-    (3, 2, 2, 5, 120, false, false),
-    (3, 2, 2, 5, 60, true, false),
-    (3, 2, 2, 8, 120, false, false),
-    (1, 1, 1, 5, 35, false, false),
-    (2, 1, 1, 8, 90, true, false),
-    (4, 3, 3, 8, 180, true, true),
-  ]) {
+  final random = math.Random(seed);
+  stdout.writeln('seed=$seed catalog=${dishes.length} p50/p95/max in ms');
+  for (final (cooks, burners, woks, count, horizon, skills, full)
+      in holdout != null
+          ? [
+              // Disjoint menu sizes prevent overlap with the 5/8-dish development set.
+              (1, 1, 1, 4, 75, false, false),
+              (2, 2, 1, 4, 65, true, false),
+              (2, 2, 2, 6, 105, false, true),
+              (3, 1, 2, 6, 95, true, false),
+              (3, 2, 2, 7, 135, false, false),
+              (4, 2, 3, 7, 100, true, true),
+            ]
+          : [
+              (3, 2, 2, 5, 120, false, false),
+              (3, 2, 2, 5, 60, true, false),
+              (3, 2, 2, 8, 120, false, false),
+              (1, 1, 1, 5, 35, false, false),
+              (2, 1, 1, 8, 90, true, false),
+              (4, 3, 3, 8, 180, true, true),
+            ]) {
     final brief = MealBrief(
       scene: '家常',
-      people: 5,
+      people: holdout == null ? 5 : count - 1,
       count: count,
       budgetCents: 100000,
       serveAt: when.add(Duration(minutes: horizon)),
@@ -71,11 +92,17 @@ void main(List<String> args) {
         },
       },
       cookSkills: skills
-          ? cookSkillsFromTiers({
-              '备餐人 1': {'stir': '擅长', 'prep': '生疏'},
-              '备餐人 2': {'prep': '擅长', 'stir': '生疏'},
-              if (cooks > 2) '备餐人 3': {'steam': '擅长', 'wash': '擅长'},
-            })
+          ? holdout != null
+                ? cookSkillsFromTiers({
+                    '备餐人 1': {'steam': '擅长', 'prep': '擅长'},
+                    '备餐人 2': {'stir': '擅长', 'prep': '生疏'},
+                    if (cooks > 2) '备餐人 3': {'wash': '擅长', 'steam': '生疏'},
+                  })
+                : cookSkillsFromTiers({
+                    '备餐人 1': {'stir': '擅长', 'prep': '生疏'},
+                    '备餐人 2': {'prep': '擅长', 'stir': '生疏'},
+                    if (cooks > 2) '备餐人 3': {'steam': '擅长', 'wash': '擅长'},
+                  })
           : const {},
     );
     final label =
@@ -85,6 +112,7 @@ void main(List<String> args) {
     final resources = tableResources(brief);
     final initial = <int>[], live = <int>[];
     var late = 0, freshness = 0, underused = 0, solo = 0, maxTasks = 0;
+    var excessMinutes = 0, lateMinutes = 0;
     var chain = 0, capacity = 0, shortMenus = 0, lateShort = 0;
     for (var round = 0; round < rounds; round++) {
       final menu = [
@@ -141,6 +169,8 @@ void main(List<String> args) {
         }
 
         verify(plan, start, {});
+        excessMinutes += plan.score[2] ~/ minuteMs;
+        lateMinutes += plan.score[1] ~/ minuteMs;
         final short = menu.every((dish) => dish.estimatedMinutes <= 60);
         if (short) shortMenus++;
         if (plan.ready > target) {
@@ -156,11 +186,39 @@ void main(List<String> args) {
             chain++;
           } else if (bound.minutes > horizon) {
             capacity++;
-          } else if (cooks == 3 && count == 5 && horizon == 120) {
-            stdout.writeln(
-              'review #$round ${menu.map((d) => d.name).join("、")} '
-              'bound=${bound.minutes} late=${(plan.ready - target) ~/ minuteMs}',
-            );
+          } else {
+            if (audit) {
+              // Standalone CP-SAT input. Keep the model independent of
+              // the heuristic schedule and export every cook's actual cost.
+              final input = {
+                'profile': label,
+                'round': round,
+                'horizon': horizon,
+                'capacity': resources.map((k, v) => MapEntry(k, v.length)),
+                'jobs': [
+                  for (final task in graph.tasks)
+                    {
+                      'id': task.id,
+                      'parents': taskParents(task, graph.dependencies).toList(),
+                      'needs': task.recipe.needs.toSet().toList(),
+                      'durations': task.recipe.needs.contains('cook')
+                          ? [
+                              for (final c in resources['cook']!)
+                                taskMinutesFor(task, [c], brief.cookSkills),
+                            ]
+                          : [task.recipe.minutes],
+                      'serve': task.servingWindow != null,
+                    },
+                ],
+              };
+              stdout.writeln('audit ${jsonEncode(input)}');
+            }
+            if (details) {
+              stdout.writeln(
+                'review $label #$round ${menu.map((d) => d.name).join("、")} '
+                'bound=${bound.minutes} late=${(plan.ready - target) ~/ minuteMs}',
+              );
+            }
           }
         }
         if (plan.freshness.isNotEmpty) freshness++;
@@ -168,6 +226,11 @@ void main(List<String> args) {
             .expand((s) => s.lanes)
             .where(resources['cook']!.contains)
             .toSet();
+        if (rows) {
+          stdout.writeln(
+            'row ${jsonEncode({'seed': seed, 'profile': label, 'round': round, 'menu': menu.map((d) => d.id).toList(), 'workers': workers.length, 'score': plan.score, 'warnings': plan.freshness.length, 'us': initial.last})}',
+          );
+        }
         if (workers.length < cooks) underused++;
         if (cooks > 1 && workers.length == 1) solo++;
         final snapshot = TableCooking.restore(
@@ -233,6 +296,7 @@ void main(List<String> args) {
       stdout.writeln(
         '$label n=$rounds maxTasks=$maxTasks late=$late freshness=$freshness '
         'chain=$chain capacity=$capacity unresolved=${late - chain - capacity} lateShort=$lateShort/$shortMenus '
+        'lateMinutes=$lateMinutes excessMinutes=$excessMinutes '
         'underused=$underused solo=$solo initial=${_latency(initial)} live=${_latency(live)}',
       );
     }

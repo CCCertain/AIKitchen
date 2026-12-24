@@ -1,0 +1,143 @@
+--- search-only
+seed=20261223 catalog=501 p50/p95/max in ms
+3c/2b/2w 5d 120min skills=false n=200 maxTasks=25 late=99 freshness=71 chain=95 capacity=4 unresolved=0 lateShort=0/31 lateMinutes=18257 excessMinutes=1607 underused=0 solo=0 initial=6.6/14.3/62.8 live=0.3/1.4/4.7
+review 3c/2b/2w 5d 60min skills=true #1 蒜香黄油虾、青椒土豆炒肉、姜母鸭、炸洋葱花、南昌炒粉 bound=57 late=4
+review 3c/2b/2w 5d 60min skills=true #11 沙县拌面、蒜蓉空心菜、卤菜、湘西酸辣鸡杂、青椒酿 bound=59 late=1
+review 3c/2b/2w 5d 60min skills=true #43 沙茶面、荔枝肉、口水鸡、莜面栲栳栳、煮锅蒸米饭 bound=51 late=4
+review 3c/2b/2w 5d 60min skills=true #51 蒸卤面、蟹黄小笼包、杀猪菜、糊汤米酒、东北大拉皮 bound=58 late=1
+review 3c/2b/2w 5d 60min skills=true #94 淄博烧烤、椒盐排条、莴笋叶煎饼、炒意大利面、香辣鸡爪煲 bound=60 late=7
+review 3c/2b/2w 5d 60min skills=true #133 木须肉、米粥、金线油塔、糖醋里脊、家常日本豆腐 bound=55 late=4
+review 3c/2b/2w 5d 60min skills=true #158 菠菜炒鸡蛋、小鸡炖蘑菇、清蒸武昌鱼、余干辣椒炒肉、黄瓜炒肉 bound=59 late=10
+review 3c/2b/2w 5d 60min skills=true #162 土匪猪肝、清炒花菜、乾隆白菜、蒜泥茄子、鳊鱼炖豆腐 bound=56 late=2
+review 3c/2b/2w 5d 60min skills=true #170 糍粑鱼、辣子鸡、鹰嘴豆炸饼、凉拌金针菇、咖喱肥牛 bound=60 late=7
+review 3c/2b/2w 5d 60min skills=true #180 莲花血鸭、肉蛋盖饭、金针菇日本豆腐煲、山西过油肉、大煮干丝 bound=55 late=1
+review 3c/2b/2w 5d 60min skills=true #193 电饭煲蒸米饭、苏州绿豆汤、新疆手抓饭、白菜猪肉炖粉条、蒜蓉空心菜 bound=59 late=9
+3c/2b/2w 5d 60min skills=true n=200 maxTasks=27 late=156 freshness=80 chain=124 capacity=21 unresolved=11 lateShort=1/32 lateMinutes=16272 excessMinutes=1985 underused=0 solo=0 initial=8.1/35.0/55.8 live=0.4/1.4/2.1
+3c/2b/2w 8d 120min skills=false n=200 maxTasks=39 late=157 freshness=179 chain=139 capacity=18 unresolved=0 lateShort=0/10 lateMinutes=28596 excessMinutes=13677 underused=0 solo=0 initial=15.6/26.2/126.2 live=0.9/3.0/6.1
+1c/1b/1w 5d 35min skills=false n=200 maxTasks=28 late=200 freshness=179 chain=198 capacity=2 unresolved=0 lateShort=32/32 lateMinutes=58950 excessMinutes=10817 underused=0 solo=0 initial=6.6/11.1/18.9 live=0.4/1.2/1.9
+2c/1b/1w 8d 90min skills=true n=200 maxTasks=36 late=200 freshness=197 chain=131 capacity=69 unresolved=0 lateShort=11/11 lateMinutes=39437 excessMinutes=30694 underused=0 solo=0 initial=14.8/21.5/28.8 live=0.7/2.6/5.6
+4c/3b/3w 8d 180min skills=true n=200 maxTasks=44 late=78 freshness=126 chain=78 capacity=0 unresolved=0 lateShort=0/9 lateMinutes=13434 excessMinutes=4485 underused=0 solo=0 initial=34.8/53.8/73.2 live=2.1/7.2/18.7
+cases=1200 dishes=501 steps=25836 handsFree=826 delayed=1200 errors=0
+--- final-stress
+seed=20261223 catalog=501 p50/p95/max in ms
+3c/2b/2w 5d 120min skills=false n=200 maxTasks=26 late=99 freshness=72 chain=95 capacity=4 unresolved=0 lateShort=0/31 lateMinutes=18290 excessMinutes=1629 underused=0 solo=0 initial=7.9/15.2/60.2 live=0.4/1.4/13.0
+review 3c/2b/2w 5d 60min skills=true #1 蒜香黄油虾、青椒土豆炒肉、姜母鸭、炸洋葱花、南昌炒粉 bound=60 late=4
+review 3c/2b/2w 5d 60min skills=true #11 沙县拌面、蒜蓉空心菜、卤菜、湘西酸辣鸡杂、青椒酿 bound=59 late=1
+review 3c/2b/2w 5d 60min skills=true #43 沙茶面、荔枝肉、口水鸡、莜面栲栳栳、煮锅蒸米饭 bound=51 late=4
+review 3c/2b/2w 5d 60min skills=true #133 木须肉、米粥、金线油塔、糖醋里脊、家常日本豆腐 bound=55 late=4
+review 3c/2b/2w 5d 60min skills=true #158 菠菜炒鸡蛋、小鸡炖蘑菇、清蒸武昌鱼、余干辣椒炒肉、黄瓜炒肉 bound=58 late=5
+review 3c/2b/2w 5d 60min skills=true #162 土匪猪肝、清炒花菜、乾隆白菜、蒜泥茄子、鳊鱼炖豆腐 bound=56 late=2
+review 3c/2b/2w 5d 60min skills=true #180 莲花血鸭、肉蛋盖饭、金针菇日本豆腐煲、山西过油肉、大煮干丝 bound=55 late=1
+review 3c/2b/2w 5d 60min skills=true #193 电饭煲蒸米饭、苏州绿豆汤、新疆手抓饭、白菜猪肉炖粉条、蒜蓉空心菜 bound=59 late=9
+3c/2b/2w 5d 60min skills=true n=200 maxTasks=27 late=155 freshness=77 chain=126 capacity=21 unresolved=8 lateShort=1/34 lateMinutes=16888 excessMinutes=1914 underused=0 solo=0 initial=10.0/41.9/70.4 live=0.5/1.6/2.4
+3c/2b/2w 8d 120min skills=false n=200 maxTasks=39 late=156 freshness=177 chain=139 capacity=17 unresolved=0 lateShort=0/11 lateMinutes=28559 excessMinutes=13245 underused=0 solo=0 initial=21.5/30.5/133.8 live=1.4/3.7/27.2
+1c/1b/1w 5d 35min skills=false n=200 maxTasks=29 late=200 freshness=183 chain=198 capacity=2 unresolved=0 lateShort=33/33 lateMinutes=56024 excessMinutes=12526 underused=0 solo=0 initial=10.0/15.8/21.6 live=0.6/1.9/8.0
+2c/1b/1w 8d 90min skills=true n=200 maxTasks=36 late=200 freshness=196 chain=135 capacity=65 unresolved=0 lateShort=11/11 lateMinutes=39912 excessMinutes=30618 underused=0 solo=0 initial=24.3/87.3/312.0 live=1.2/5.2/19.3
+4c/3b/3w 8d 180min skills=true n=200 maxTasks=44 late=79 freshness=123 chain=79 capacity=0 unresolved=0 lateShort=0/10 lateMinutes=14371 excessMinutes=5225 underused=0 solo=0 initial=54.0/79.4/95.7 live=3.4/9.1/23.4
+cases=1200 dishes=501 steps=25999 handsFree=1135 delayed=1200 errors=0
+--- before-847261
+seed=847261 catalog=501 p50/p95/max in ms
+1c/1b/1w 4d 75min skills=false n=200 maxTasks=23 late=200 freshness=192 chain=123 capacity=77 unresolved=0 lateShort=45/45 lateMinutes=37045 excessMinutes=12794 underused=0 solo=0 initial=5.2/12.4/47.5 live=0.4/1.4/23.8
+2c/2b/1w 4d 65min skills=true n=200 maxTasks=23 late=177 freshness=138 chain=119 capacity=57 unresolved=1 lateShort=17/36 lateMinutes=18836 excessMinutes=5949 underused=0 solo=0 initial=5.4/10.9/15.9 live=0.3/1.1/3.0
+2c/2b/2w 6d 105min skills=false n=200 maxTasks=33 late=177 freshness=191 chain=122 capacity=55 unresolved=0 lateShort=2/13 lateMinutes=28527 excessMinutes=15581 underused=0 solo=0 initial=12.0/18.7/27.6 live=0.7/2.4/5.1
+3c/1b/2w 6d 95min skills=true n=200 maxTasks=31 late=179 freshness=185 chain=96 capacity=80 unresolved=3 lateShort=9/23 lateMinutes=23664 excessMinutes=24642 underused=0 solo=0 initial=10.8/18.5/23.3 live=0.7/2.4/5.4
+3c/2b/2w 7d 135min skills=false n=200 maxTasks=34 late=120 freshness=176 chain=101 capacity=12 unresolved=7 lateShort=0/14 lateMinutes=21980 excessMinutes=14449 underused=0 solo=0 initial=13.1/19.1/29.3 live=1.0/2.8/4.2
+4c/2b/3w 7d 100min skills=true n=200 maxTasks=35 late=156 freshness=172 chain=126 capacity=15 unresolved=15 lateShort=0/7 lateMinutes=22042 excessMinutes=19689 underused=0 solo=0 initial=32.9/49.0/75.3 live=1.8/6.2/13.4
+cases=1200 dishes=501 steps=22767 handsFree=1006 delayed=1200 errors=0
+--- final-847261
+seed=847261 catalog=501 p50/p95/max in ms
+1c/1b/1w 4d 75min skills=false n=200 maxTasks=23 late=200 freshness=155 chain=123 capacity=77 unresolved=0 lateShort=45/45 lateMinutes=36989 excessMinutes=6770 underused=0 solo=0 initial=6.6/14.1/76.4 live=0.4/1.4/6.7
+2c/2b/1w 4d 65min skills=true n=200 maxTasks=23 late=177 freshness=115 chain=119 capacity=57 unresolved=1 lateShort=17/36 lateMinutes=18460 excessMinutes=4412 underused=0 solo=0 initial=6.1/12.0/38.7 live=0.3/1.0/1.4
+2c/2b/2w 6d 105min skills=false n=200 maxTasks=33 late=177 freshness=146 chain=122 capacity=55 unresolved=0 lateShort=2/13 lateMinutes=28389 excessMinutes=5423 underused=0 solo=0 initial=15.0/20.8/27.5 live=0.9/2.8/6.5
+3c/1b/2w 6d 95min skills=true n=200 maxTasks=31 late=176 freshness=162 chain=96 capacity=80 unresolved=0 lateShort=9/23 lateMinutes=23460 excessMinutes=13090 underused=0 solo=0 initial=12.9/20.8/75.6 live=0.8/2.3/3.4
+3c/2b/2w 7d 135min skills=false n=200 maxTasks=34 late=116 freshness=137 chain=101 capacity=12 unresolved=3 lateShort=0/14 lateMinutes=21831 excessMinutes=6871 underused=0 solo=0 initial=15.8/24.7/117.5 live=1.1/2.8/4.8
+4c/2b/3w 7d 100min skills=true n=200 maxTasks=35 late=150 freshness=115 chain=126 capacity=15 unresolved=9 lateShort=0/7 lateMinutes=21883 excessMinutes=5697 underused=0 solo=0 initial=37.0/118.2/244.3 live=1.7/8.9/25.3
+cases=1200 dishes=501 steps=22767 handsFree=1006 delayed=1200 errors=0
+--- before-593017
+seed=593017 catalog=501 p50/p95/max in ms
+1c/1b/1w 4d 75min skills=false n=200 maxTasks=22 late=200 freshness=185 chain=122 capacity=78 unresolved=0 lateShort=49/49 lateMinutes=34712 excessMinutes=11227 underused=0 solo=0 initial=4.7/9.5/46.5 live=0.3/1.4/3.7
+2c/2b/1w 4d 65min skills=true n=200 maxTasks=22 late=167 freshness=131 chain=112 capacity=51 unresolved=4 lateShort=20/49 lateMinutes=17303 excessMinutes=5749 underused=0 solo=0 initial=4.5/8.3/11.8 live=0.3/0.9/2.7
+2c/2b/2w 6d 105min skills=false n=200 maxTasks=34 late=176 freshness=190 chain=124 capacity=52 unresolved=0 lateShort=5/17 lateMinutes=26335 excessMinutes=17066 underused=0 solo=0 initial=9.9/15.6/20.5 live=0.6/2.0/3.2
+3c/1b/2w 6d 95min skills=true n=200 maxTasks=30 late=185 freshness=192 chain=102 capacity=80 unresolved=3 lateShort=15/23 lateMinutes=24472 excessMinutes=22705 underused=0 solo=0 initial=8.2/12.4/18.1 live=0.5/1.7/2.6
+3c/2b/2w 7d 135min skills=false n=200 maxTasks=33 late=117 freshness=178 chain=94 capacity=16 unresolved=7 lateShort=0/15 lateMinutes=21837 excessMinutes=15374 underused=0 solo=0 initial=10.6/15.0/26.3 live=0.7/2.1/3.9
+4c/2b/3w 7d 100min skills=true n=200 maxTasks=37 late=137 freshness=166 chain=107 capacity=16 unresolved=14 lateShort=0/14 lateMinutes=19765 excessMinutes=17300 underused=0 solo=0 initial=27.7/45.6/70.2 live=1.5/5.3/14.7
+cases=1200 dishes=501 steps=22760 handsFree=989 delayed=1200 errors=0
+--- final-593017
+seed=593017 catalog=501 p50/p95/max in ms
+1c/1b/1w 4d 75min skills=false n=200 maxTasks=22 late=200 freshness=158 chain=122 capacity=78 unresolved=0 lateShort=49/49 lateMinutes=34651 excessMinutes=5774 underused=0 solo=0 initial=6.5/14.3/71.0 live=0.5/1.4/4.0
+2c/2b/1w 4d 65min skills=true n=200 maxTasks=22 late=166 freshness=104 chain=112 capacity=51 unresolved=3 lateShort=19/49 lateMinutes=16902 excessMinutes=4353 underused=0 solo=0 initial=5.7/10.6/70.3 live=0.3/1.1/1.4
+2c/2b/2w 6d 105min skills=false n=200 maxTasks=34 late=176 freshness=146 chain=124 capacity=52 unresolved=0 lateShort=5/17 lateMinutes=26131 excessMinutes=6556 underused=0 solo=0 initial=15.0/25.3/36.7 live=0.9/2.7/4.2
+3c/1b/2w 6d 95min skills=true n=200 maxTasks=30 late=183 freshness=166 chain=102 capacity=80 unresolved=1 lateShort=14/23 lateMinutes=24144 excessMinutes=14000 underused=0 solo=0 initial=16.5/31.3/106.0 live=0.9/2.8/15.4
+3c/2b/2w 7d 135min skills=false n=200 maxTasks=33 late=112 freshness=133 chain=94 capacity=16 unresolved=2 lateShort=0/15 lateMinutes=21640 excessMinutes=7213 underused=0 solo=0 initial=17.9/27.8/109.4 live=1.0/3.2/6.0
+4c/2b/3w 7d 100min skills=true n=200 maxTasks=37 late=133 freshness=111 chain=107 capacity=16 unresolved=10 lateShort=0/14 lateMinutes=19588 excessMinutes=5398 underused=0 solo=0 initial=33.6/102.7/141.6 live=2.1/5.7/9.3
+cases=1200 dishes=501 steps=22760 handsFree=989 delayed=1200 errors=0
+--- CP-SAT stress
+3c/2b/2w 5d 60min skills=true #1 INFEASIBLE
+3c/2b/2w 5d 60min skills=true #11 INFEASIBLE
+3c/2b/2w 5d 60min skills=true #43 INFEASIBLE
+3c/2b/2w 5d 60min skills=true #133 INFEASIBLE
+3c/2b/2w 5d 60min skills=true #158 INFEASIBLE
+3c/2b/2w 5d 60min skills=true #162 INFEASIBLE
+3c/2b/2w 5d 60min skills=true #180 INFEASIBLE
+3c/2b/2w 5d 60min skills=true #193 INFEASIBLE
+
+--- CP-SAT 847261
+2c/2b/1w 4d 65min skills=true #92 INFEASIBLE
+3c/2b/2w 7d 135min skills=false #1 INFEASIBLE
+3c/2b/2w 7d 135min skills=false #109 INFEASIBLE
+3c/2b/2w 7d 135min skills=false #173 FEASIBLE
+4c/2b/3w 7d 100min skills=true #33 FEASIBLE
+4c/2b/3w 7d 100min skills=true #80 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #94 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #97 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #99 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #122 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #136 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #164 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #194 INFEASIBLE
+
+--- CP-SAT 593017
+2c/2b/1w 4d 65min skills=true #7 INFEASIBLE
+2c/2b/1w 4d 65min skills=true #31 INFEASIBLE
+2c/2b/1w 4d 65min skills=true #121 INFEASIBLE
+3c/1b/2w 6d 95min skills=true #44 INFEASIBLE
+3c/2b/2w 7d 135min skills=false #90 INFEASIBLE
+3c/2b/2w 7d 135min skills=false #175 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #14 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #17 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #39 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #45 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #52 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #86 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #92 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #103 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #126 INFEASIBLE
+4c/2b/3w 7d 100min skills=true #178 INFEASIBLE
+
+--- paired (847261 + 593017)
+unique menu 2400
+late 1991 1966 decreased 25 increased 0
+lateMin 296518 294068 decreased 533 increased 0
+stale 2096 1648 decreased 455 increased 7
+staleDishes 4358 2772 decreased 1176 increased 57
+excessMin 182525 85557 decreased 1805 increased 62
+spread 193740 184825 decreased 792 increased 514
+workers 6000 6000 decreased 0 increased 0
+span 524260 522820 decreased 753 increased 326
+complete 132 256 decreased 0 increased 124
+lex worse 0
+p50 p95 max ms 9.62 34.805 75.26
+p50 p95 max ms 13.975 43.074 244.349
+overlap 0
+1c/1b/1w 4d 75min skills=false before 400 400 377 0 0
+1c/1b/1w 4d 75min skills=false final 400 400 313 0 0
+2c/2b/1w 4d 65min skills=true before 400 344 269 41 29519
+2c/2b/1w 4d 65min skills=true final 400 343 219 45 28791
+2c/2b/2w 6d 105min skills=false before 400 353 381 5 19804
+2c/2b/2w 6d 105min skills=false final 400 353 292 24 18438
+3c/1b/2w 6d 95min skills=true before 400 364 377 10 60269
+3c/1b/2w 6d 95min skills=true final 400 359 328 17 58544
+3c/2b/2w 7d 135min skills=false before 400 237 354 36 39081
+3c/2b/2w 7d 135min skills=false final 400 228 270 91 35407
+4c/2b/3w 7d 100min skills=true before 400 293 338 40 45067
+4c/2b/3w 7d 100min skills=true final 400 283 226 79 43645
