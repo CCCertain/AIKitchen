@@ -1257,16 +1257,21 @@ class MealBrief {
     ' ',
   );
 
+  late final _discoveryKeywords = <String>{
+    for (final word in intent?.keywords ?? const <String>[])
+      _cuisineAliases[word.trim()] ?? word,
+  };
+
   late final _queryTopics = <String>{
     for (final entry in _mealTopics.entries)
       if (entry.value.hasMatch(_positiveRequest) ||
-          (intent?.keywords.any(entry.value.hasMatch) ?? false))
+          _discoveryKeywords.any(entry.value.hasMatch))
         entry.key,
   };
 
   int discoveryFit(Dish dish) {
     final entry = _searchRecipe(dish);
-    final keywords = intent?.keywords ?? const <String>[];
+    final keywords = _discoveryKeywords;
     final includes = intent?.includeIngredients ?? const <String>[];
     final named =
         _positiveRequest.contains(entry.name) ||
@@ -1596,7 +1601,110 @@ bool _matchesDishTerm(Dish dish, String term) {
   return translated?.hasMatch(text) ?? false;
 }
 
+// Resolve exact cuisine keywords once. Keep aliases out of dish.tags so they
+// do not inflate the model payload or multiply preference scores.
+const _cuisineAliases = <String, String>{
+  '湖南': '湘菜',
+  '湖南菜': '湘菜',
+  '湘味': '湘菜',
+  '湘式': '湘菜',
+  '湖南家常菜': '湘菜',
+  '湖南风味': '湘菜',
+  '湘菜家常菜': '湘菜',
+  '四川': '川菜',
+  '四川菜': '川菜',
+  '川味': '川菜',
+  '四川家常菜': '川菜',
+  '广东': '粤菜',
+  '广东菜': '粤菜',
+  '粤式': '粤菜',
+  '广式': '粤菜',
+  '广东家常菜': '粤菜',
+  '山东': '鲁菜',
+  '山东菜': '鲁菜',
+  '鲁味': '鲁菜',
+  '江苏': '苏菜',
+  '江苏菜': '苏菜',
+  '浙江': '浙菜',
+  '浙江菜': '浙菜',
+  '安徽': '徽菜',
+  '安徽菜': '徽菜',
+  '徽派': '徽菜',
+  '福建': '闽菜',
+  '福建菜': '闽菜',
+  '闽味': '闽菜',
+  '江西': '赣菜',
+  '江西菜': '赣菜',
+  '赣味': '赣菜',
+  '广西': '桂菜',
+  '广西菜': '桂菜',
+  '陕西': '陕菜',
+  '陕西菜': '陕菜',
+  '秦菜': '陕菜',
+  '河南': '豫菜',
+  '河南菜': '豫菜',
+  '山西': '晋菜',
+  '山西菜': '晋菜',
+  '湖北': '鄂菜',
+  '湖北菜': '鄂菜',
+  '云南': '滇菜',
+  '云南菜': '滇菜',
+  '贵州': '黔菜',
+  '贵州菜': '黔菜',
+  '黔味': '黔菜',
+  '东北': '东北菜',
+  '东北家常菜': '东北菜',
+  '北京': '北京菜',
+  '京菜': '北京菜',
+  '京味': '北京菜',
+  '天津': '天津菜',
+  '津菜': '天津菜',
+  '上海': '本帮菜',
+  '上海菜': '本帮菜',
+  '沪菜': '本帮菜',
+  '新疆': '新疆菜',
+  '新疆风味': '新疆菜',
+  '台湾': '台式',
+  '台湾菜': '台式',
+  '台菜': '台式',
+  '香港': '港式',
+  '香港菜': '港式',
+  '澳门': '澳门风味',
+  '澳门菜': '澳门风味',
+  '日本': '日本料理',
+  '日式': '日本料理',
+  '日料': '日本料理',
+  '日本菜': '日本料理',
+  '韩国': '韩国料理',
+  '韩式': '韩国料理',
+  '韩餐': '韩国料理',
+  '韩国菜': '韩国料理',
+  '法国': '法国菜',
+  '法式': '法国菜',
+  '法餐': '法国菜',
+  '意大利': '意大利菜',
+  '意式': '意大利菜',
+  '意餐': '意大利菜',
+  '印度': '印度菜',
+  '印式': '印度菜',
+  '泰国': '泰国菜',
+  '泰式': '泰国菜',
+  '泰餐': '泰国菜',
+  '越南': '越南菜',
+  '越式': '越南菜',
+  '美国': '美国菜',
+  '美式': '美国菜',
+  '英国': '英国菜',
+  '英式': '英国菜',
+  '西班牙': '西班牙菜',
+  '西班牙风味': '西班牙菜',
+  '墨西哥': '墨西哥菜',
+  '墨西哥风味': '墨西哥菜',
+  '巴基斯坦': '巴基斯坦菜',
+};
+
 final _mealTopics = <String, RegExp>{
+  '湘菜': RegExp(r'湘菜|湘味|湘式|湖南'),
   '早餐': RegExp(r'早餐|早饭|粥|燕麦|oatmeal'),
   '汤': RegExp(r'汤|羹|soup'),
   '川味': RegExp(r'川菜|川味|四川|麻辣|回锅|宫保'),

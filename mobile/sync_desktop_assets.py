@@ -37,6 +37,31 @@ def apply_schedule_changes(payload, changes):
     return json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode()
 
 
+def apply_cuisine_tags(payload):
+    """Use stable IDs, and fail if the published list changes under review."""
+    groups = json.loads((ROOT / "mobile" / "recipe_cuisines.json").read_text(encoding="utf-8"))
+    reviewed = {}
+    for cuisine, dishes in groups.items():
+        for recipe_id, name in dishes.items():
+            if recipe_id in reviewed:
+                raise ValueError(f"Duplicate cuisine assignment: {recipe_id}")
+            reviewed[recipe_id] = (name, cuisine)
+
+    document = json.loads(payload)
+    for recipe in document["recipes"]:
+        recipe_id = recipe["id"]
+        name, cuisine = reviewed.pop(recipe_id, (None, None))
+        if name != recipe["name"]:
+            raise ValueError(f"Review cuisine for new or renamed recipe: {recipe_id}")
+        tags = recipe["tags"]
+        # Keep taste, collection and occasion tags in their original order.
+        if [tag for tag in tags if tag in groups] != [cuisine]:
+            recipe["tags"] = [tag for tag in tags if tag not in groups] + [cuisine]
+    if reviewed:
+        raise ValueError(f"Unpublished recipe IDs in cuisine review: {sorted(reviewed)}")
+    return json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode()
+
+
 def android_catalog():
     assets = ROOT / "mobile" / "assets"
     manifest = ROOT / "web" / "recipe_art" / "manifest.json"
@@ -46,6 +71,7 @@ def android_catalog():
     path = ROOT / "mobile" / "recipe_schedule_overrides.json"
     changes = json.loads(path.read_text(encoding="utf-8"))
     published[library] = apply_schedule_changes(published[library], changes)
+    published[library] = apply_cuisine_tags(published[library])
     return published
 
 
