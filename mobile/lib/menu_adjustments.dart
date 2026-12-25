@@ -187,3 +187,115 @@ List<int> _quality(ServingPlan plan) => [
   plan.freshnessPenalty,
   plan.minutes,
 ];
+
+// Include quick alternatives for scarce roles, without widening the model request.
+List<Dish> timedCandidates(MealBrief brief, List<Dish> eligible) {
+  final quick = List.of(eligible)
+    ..sort((a, b) {
+      final diff = a.estimatedMinutes.compareTo(b.estimatedMinutes);
+      return diff != 0 ? diff : a.id.compareTo(b.id);
+    });
+  return {
+    ...shortlistRecipes(brief, eligible, 26),
+    for (final role in TableRole.values)
+      if (role != TableRole.other)
+        ...quick.where((d) => d.tableRole == role).take(2),
+  }.toList();
+}
+
+// Only for an initial offline recommendation. Keep the input pool prefiltered
+// (notably for strict budgets) and send IDs back across the isolate boundary.
+List<String>? findTimedPair(
+  ({
+    MealBrief brief,
+    List<Dish> menu,
+    List<Dish> candidates,
+    DateTime availableFrom,
+    Map<String, int> portionBases,
+  })
+  input,
+) {
+  final (:brief, :menu, :candidates, :availableFrom, :portionBases) = input;
+  final slots =
+      [
+        for (final (index, dish) in menu.indexed)
+          if (!brief.locked.contains(dish.id)) index,
+      ]..sort(
+        (a, b) => menu[b].estimatedMinutes.compareTo(menu[a].estimatedMinutes),
+      );
+  if (slots.length < 2 || !brief.serveAt.isAfter(availableFrom)) return null;
+  final ids = menu.map((d) => d.id).toSet();
+  if (!ids.containsAll(brief.locked)) return null;
+  final options = candidates
+      .where((d) => !ids.contains(d.id) && brief.allowsIngredients(d))
+      .toList();
+  final mix = menuMixPenalty(brief, menu);
+  final coverage = menu
+      .map((d) => d.mealCourse)
+      .toSet()
+      .intersection(mealCoreCourses);
+  final fit = {
+    for (final d in [...menu, ...options])
+      d.id: brief.discoveryFit(d) + brief.tasteFit(d),
+  };
+  int points(Dish a, Dish b) => fit[a.id]! + fit[b.id]!;
+  final pairs = <({int i, int j, Dish a, Dish b, int gain, int duration})>[];
+  for (final (pos, i) in slots.indexed) {
+    for (final j in slots.skip(pos + 1)) {
+      final previous = points(menu[i], menu[j]);
+      for (final (k, a) in options.indexed) {
+        for (final b in options.skip(k + 1)) {
+          final gain = points(a, b) - previous;
+          if (gain < 0 || a.id == b.id) continue;
+          final trial = List.of(menu)
+            ..[i] = a
+            ..[j] = b;
+          if (trial.map((d) => d.family).toSet().length != menu.length ||
+              menuMixPenalty(brief, trial) > mix ||
+              !trial.map((d) => d.mealCourse).toSet().containsAll(coverage) ||
+              trial.fold<int>(0, (sum, d) => sum + d.costCents(brief.people)) >
+                  brief.budgetCents) {
+            continue;
+          }
+          pairs.add((
+            i: i,
+            j: j,
+            a: a,
+            b: b,
+            gain: gain,
+            duration:
+                a.estimatedMinutes +
+                b.estimatedMinutes -
+                menu[i].estimatedMinutes -
+                menu[j].estimatedMinutes,
+          ));
+        }
+      }
+    }
+  }
+  pairs.sort(
+    (a, b) => a.gain != b.gain
+        ? b.gain.compareTo(a.gain)
+        : a.duration.compareTo(b.duration),
+  );
+  // Bound the number of full schedule evaluations even on eight-course menus.
+  for (final pair in pairs.take(20)) {
+    final trial = List.of(menu)
+      ..[pair.i] = pair.a
+      ..[pair.j] = pair.b;
+    try {
+      final plan = planTableForServing(
+        brief,
+        trial,
+        availableFrom: availableFrom,
+        portionBases: portionBases,
+      );
+      if (plan.status == ServingStatus.feasible) {
+        return trial.map((d) => d.id).toList();
+      }
+    } on MealProblem {
+      continue;
+    }
+  }
+  return null;
+}

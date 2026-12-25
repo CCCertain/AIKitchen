@@ -445,6 +445,32 @@ class _MealRequestPageState extends State<MealRequestPage> {
     );
   }
 
+  Future<bool?> _choosePricePolicy(int priced, int total, int cents) =>
+      showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('部分菜品没有价格'),
+          content: Text(
+            '预算 ${_money(cents)}。符合当前条件的 $total 道菜中，只有 $priced 道有参考价。'
+            '若包含缺价菜，只能核对已知小计，整桌可能超出预算。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('返回修改'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('允许缺价菜'),
+            ),
+            FilledButton(
+              onPressed: priced == 0 ? null : () => Navigator.pop(dialog, true),
+              child: const Text('只用有价菜'),
+            ),
+          ],
+        ),
+      );
+
   Future<void> _arrange({required bool withModel}) async {
     if (_loading) return;
     FocusScope.of(context).unfocus();
@@ -553,10 +579,10 @@ class _MealRequestPageState extends State<MealRequestPage> {
           intent?.people ??
           (parsed == null ? inferred.people : null) ??
           (widget.forArrangement && description.isEmpty ? 2 : 4);
-      final inferredBudget = formBudgetCents ?? intent?.budgetCents;
+      final inferredBudget =
+          formBudgetCents ?? intent?.budgetCents ?? inferred.budgetCents;
       final cents =
           inferredBudget ??
-          (parsed == null ? inferred.budgetCents : null) ??
           math.max(
             people * 4000,
             exact.fold(0, (sum, dish) => sum + dish.costCents(people)),
@@ -578,6 +604,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
         people: people,
         count: count,
         budgetCents: cents,
+        usesDefaultBudget: inferredBudget == null,
         serveAt: target,
         request: [
           if (widget.slot != null) widget.slot!.label,
@@ -615,9 +642,33 @@ class _MealRequestPageState extends State<MealRequestPage> {
       if (!mounted) return;
       final fixedCount = single ? 1 : requestedCount;
       final constraints = briefFor(fixedCount ?? 1);
-      final candidates = constraints.candidates(
-        requirePrices: exact.isEmpty && inferredBudget != null,
-      );
+      var candidates = constraints.candidates();
+      var requirePrices = inferredBudget != null;
+      if (requirePrices) {
+        if (exact.fold<int>(0, (sum, dish) => sum + dish.costCents(people)) > cents) {
+          throw const MealProblem('指定菜的已知价格超过本餐预算，请调整人数或预算。');
+        }
+        final relevant = exact.isEmpty ? candidates : exact;
+        final priced = relevant.where((dish) => dish.hasPrice).length;
+        if (priced < relevant.length) {
+          final strict = await _choosePricePolicy(priced, relevant.length, cents);
+          if (!mounted || strict == null) return;
+          requirePrices = strict;
+        }
+        if (requirePrices) {
+          candidates = candidates.where((dish) => dish.hasPrice).toList();
+          if (namedIds.any((id) => recipeById(id)?.hasPrice == false)) {
+            throw const MealProblem('指定菜缺少参考价，请调整选菜或允许缺价菜。');
+          }
+          if (exact.isEmpty &&
+              fixedCount != null &&
+              candidates.length < fixedCount) {
+            throw MealProblem(
+              '预算内只有 ${candidates.length} 道有价菜，无法搭配 $fixedCount 道。请减少菜数或允许缺价菜。',
+            );
+          }
+        }
+      }
       if (single && exact.length == 1) {
         final dish = exact.single;
         if (!constraints.allowsIngredients(dish)) {
@@ -627,6 +678,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
           dish,
           constraints,
           candidates,
+          requirePrices: requirePrices,
           analyze: widget.forArrangement && withModel,
         );
         return;
@@ -679,7 +731,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
           menu = balanced;
           model = (
             ids: menu.map((dish) => dish.id).toList(),
-            reason: '已按这餐的饮食要求、预算和厨具调整菜品搭配。',
+            reason: '已按这餐的饮食要求和厨具调整菜品搭配。',
           );
         }
       }
@@ -706,6 +758,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
           menu.first,
           brief,
           candidates,
+          requirePrices: requirePrices,
           analyze: widget.forArrangement && withModel,
         );
         return;
@@ -780,11 +833,40 @@ class _MealRequestPageState extends State<MealRequestPage> {
           }
         }
       }
+      if (exact.isEmpty &&
+          model == null &&
+          preview.status != ServingStatus.feasible &&
+          menu.length >= 3 &&
+          menu.length - brief.locked.length >= 2) {
+        final ids = await compute(findTimedPair, (
+          brief: brief,
+          menu: menu,
+          candidates: timedCandidates(brief, candidates),
+          availableFrom: checkedAt,
+          portionBases: kitchen.recipePortionBases,
+        ));
+        if (!mounted) return;
+        if (ids != null) {
+          final revised = _checkProposal(
+            brief,
+            candidates,
+            ids,
+            fixedCount: menu.length,
+          );
+          final verified = previewMenu(revised, brief);
+          if (verified.status == ServingStatus.feasible) {
+            menu = revised;
+            preview = verified;
+          }
+        }
+      }
       rememberSuggestion();
       final summary = exact.isNotEmpty
           ? '按你指定的菜品整理'
           : model != null
-          ? '${requirementProblem == null ? '推荐理由' : '本机理解需求后的推荐'} · ${model.reason}'
+          ? menu.any((dish) => !dish.hasPrice)
+              ? '模型推荐 · 含缺价菜，请自行核对采购费用。'
+              : '${requirementProblem == null ? '推荐理由' : '本机理解需求后的推荐'} · ${model.reason}'
           : modelProblem != null
           ? '已用本机菜谱搭配。$modelProblem'
           : requirementProblem != null
@@ -829,6 +911,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
     MealBrief brief,
     List<Dish> candidates, {
     required bool analyze,
+    required bool requirePrices,
   }) => openRecipe(
     context,
     dish,
@@ -842,7 +925,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
                   .showSnackBar(const SnackBar(content: Text('开饭时间已过，请返回调整。')));
               return;
             }
-            final options = adjusted.candidates();
+            final options = adjusted.candidates(requirePrices: requirePrices);
             if (!options.contains(dish)) {
               ScaffoldMessenger.of(page).showSnackBar(
                 const SnackBar(content: Text('该份量超过当前预算，或厨具条件不匹配。')),
@@ -1283,10 +1366,6 @@ class _MealRecipesPage extends StatelessWidget {
       portionBases: kitchen.recipePortionBases,
     );
     final courses = menu.map((dish) => dish.mealCourse).toSet();
-    final cost = menu.fold(
-      0,
-      (sum, dish) => sum + dish.costCents(brief.people),
-    );
     return Scaffold(
       appBar: AppBar(title: const Text('这桌菜单')),
       body: ListView(
@@ -1297,9 +1376,7 @@ class _MealRecipesPage extends StatelessWidget {
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 6),
-          Text(
-            '${menu.any((dish) => !dish.hasPrice) ? '已标价食材估算' : '常规份量估算'} ${_money(cost)} / 预算 ${_money(brief.budgetCents)}',
-          ),
+          Text(menuPriceSummary(menu, brief)),
           const SizedBox(height: 8),
           Text(summary),
           const SizedBox(height: 8),
@@ -1713,7 +1790,7 @@ class _MenuPageState extends State<_MenuPage> {
                 subtitle: Text(
                   item.family == current.family ? '同食材 · 换做法' : item.kind,
                 ),
-                trailing: Text(_money(item.costCents(_brief.people))),
+                trailing: Text(_dishPrice(item, _brief.people)),
                 onTap: () => Navigator.pop(context, item),
               ),
           ],
@@ -1791,9 +1868,7 @@ class _MenuPageState extends State<_MenuPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '${_menu.any((dish) => !dish.hasPrice) ? '已标价食材估算' : '常规份量估算'} ${_money(_cost)} / 预算 ${_money(_brief.budgetCents)}',
-                ),
+                Text(menuPriceSummary(_menu, _brief)),
                 const SizedBox(height: 6),
                 Text(
                   planOutcome(_serving),
@@ -1893,7 +1968,7 @@ class _MenuPageState extends State<_MenuPage> {
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               subtitle: Text(
-                '${dish.kind} · ${_money(dish.costCents(_brief.people))}',
+                '${dish.kind} · ${_dishPrice(dish, _brief.people)}',
               ),
               trailing: _prepared.contains('${dish.id}-0')
                   ? const Text('已备菜')
@@ -2371,6 +2446,24 @@ class _Panel extends StatelessWidget {
     ),
     child: Padding(padding: const EdgeInsets.all(16), child: child),
   );
+}
+
+String _dishPrice(Dish dish, int people) =>
+    dish.hasPrice ? _money(dish.costCents(people)) : '暂无价格';
+
+String menuPriceSummary(List<Dish> menu, MealBrief brief) {
+  final priced = menu.where((dish) => dish.hasPrice).toList();
+  final missing = menu.length - priced.length;
+  final budget = brief.usesDefaultBudget ? '' : ' / 预算 ${_money(brief.budgetCents)}';
+  if (priced.isEmpty) return '全桌暂无价格，无法核对总价$budget';
+  final cost = priced.fold<int>(
+    0,
+    (sum, dish) => sum + dish.costCents(brief.people),
+  );
+  if (missing > 0) {
+    return '已知小计 ${_money(cost)}$budget · $missing 道缺价，无法核对总价';
+  }
+  return '常规份量估算 ${_money(cost)}$budget';
 }
 
 String _money(int cents) =>

@@ -4,6 +4,8 @@ import 'package:zhiwei_kitchen/main.dart';
 import 'package:zhiwei_kitchen/cooking_step_list.dart';
 import 'package:zhiwei_kitchen/kitchen_store.dart';
 
+import 'wait_for_menu.dart';
+
 void main() {
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -28,7 +30,7 @@ void main() {
         '五人正式招待，预算200元，不放葱',
       );
       await tester.tap(find.text('离线搭配'));
-      await tester.pumpAndSettle();
+      await waitForMenu(tester);
       final title = find.textContaining('正式招待 · 5 人 ·');
       expect(title, findsOneWidget);
       final count = RegExp(r'([1-8]) 道')

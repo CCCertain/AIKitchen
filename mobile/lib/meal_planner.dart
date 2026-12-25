@@ -1048,6 +1048,7 @@ class MealBrief {
     required this.people,
     required this.count,
     required this.budgetCents,
+    this.usesDefaultBudget = false,
     required this.serveAt,
     required this.request,
     required this.avoid,
@@ -1078,6 +1079,7 @@ class MealBrief {
   final int people;
   final int count;
   final int budgetCents;
+  final bool usesDefaultBudget;
   final DateTime serveAt;
   final String request;
   final String avoid;
@@ -1136,6 +1138,7 @@ class MealBrief {
     people: people ?? this.people,
     count: count ?? this.count,
     budgetCents: budgetCents ?? this.budgetCents,
+    usesDefaultBudget: budgetCents == null && usesDefaultBudget,
     serveAt: serveAt ?? this.serveAt,
     request: request ?? this.request,
     avoid: avoid ?? this.avoid,
