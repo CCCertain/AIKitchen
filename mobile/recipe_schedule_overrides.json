@@ -1,4 +1,14 @@
 {
+  "wk_932ec6a26ef8e70e": {
+    "name": "蒜泥茄子",
+    "signature": "9edc1674495753c94b36b91c4bea4a551639d3b557bb60558e716199efa6e382",
+    "steps": {
+      "1": {"id": "load", "minutes": 2, "waitAfter": {"id": "steam", "title": "持续蒸茄子", "minutes": 15, "needs": ["burner","steamer"], "handsFree": true}},
+      "2": {"id": "cool", "dependsOn": ["steam"]},
+      "3": {"id": "sauce", "dependsOn": ["load"]},
+      "4": {"dependsOn": ["cool","sauce"]}
+    }
+  },
   "htc_6417780c575ca5ed05": {
     "name": "干煎阿根廷红虾",
     "signature": "5d1726eca87c7316c6e21229f630c188029523739b5cf1be9db8bd210db1bd7b",
@@ -451,7 +461,7 @@
     "steps": {
       "2": {"title": "加水并启动煮饭程序", "detail": "将米和水加入电饭煲，按设备说明启动煮饭程序。", "minutes": 1},
       "3": {"title": "自动煮饭与焖饭", "detail": "自动煮饭约 30 分钟，实际以设备提示为准。", "needs": ["rice_cooker"], "handsFree": true},
-      "4": {"title": "自动煮饭与焖饭", "detail": "等电饭煲自动进入保温模式，确认程序已完成。", "minutes": 1, "needs": ["rice_cooker"], "handsFree": true},
+      "4": {"title": "检查保温状态", "detail": "等电饭煲自动进入保温模式，确认程序已完成。", "minutes": 1, "needs": ["cook", "rice_cooker"]},
       "5": {"title": "自动煮饭与焖饭", "detail": "转入保温后焖 10–15 分钟，到点检查米饭状态。", "minutes": 14, "needs": ["rice_cooker"], "handsFree": true},
       "6": {"title": "检查并盛饭", "minutes": 2, "needs": ["cook", "rice_cooker"]}
     }

@@ -39,6 +39,38 @@ List<String>? freeTaskLanes(
   return lanes;
 }
 
+/// Return a short prep window only while a solo cook has released both
+/// hands. Overdue or paused timers need attention before suggesting more work.
+int? soloPrepUntil(int cooks, Map facts, List<DishTask> tasks, int now) {
+  if (cooks != 1) return null;
+  int? until;
+  for (final task in tasks) {
+    final fact = facts[task.id] as Map?;
+    if (fact?['status'] == 'paused') return null;
+    if (fact?['status'] != 'running') continue;
+    final deadline = fact!['deadline'] as int;
+    if (needsCook(task.recipe) || deadline <= now) return null;
+    until = until == null ? deadline : math.min(until, deadline);
+  }
+  return until;
+}
+
+/// The planned window itself stays untouched. Never pull hot finishing steps
+/// forward just because the cook is free. Dependencies and lanes are checked
+/// by the caller, and checked again on the actual start.
+bool canSuggestNow(DishTask task, ActualWindow slot, int now, int? until,
+    int serving) {
+  if (slot.start <= now + minuteMs) return true;
+  if (until == null || !needsCook(task.recipe)) return false;
+  final end = now + slot.end - slot.start;
+  if (end > until || task.recipe.needs.any(
+      (n) => !const {'cook','board','sink','prep_bowl'}.contains(n))) {
+    return false;
+  }
+  return task.servingWindow == null ||
+      end + task.servingWindow! * minuteMs >= serving;
+}
+
 /// Greedily reserves lanes for as many ready tasks as can start together.
 /// Earlier tasks in [tasks] keep their planned lanes when possible, and later
 /// tasks only start if a free cook/device combination still exists.
@@ -808,9 +840,8 @@ MealSchedule scheduleForServing(
   MealSchedule? best;
   int? earliest;
   final timers = pending.where((task) {
-    final needs = task.recipe.needs;
-    return task.previous != null &&
-        (needs.isEmpty || (needs.length == 1 && needs.single == 'rice_cooker'));
+    return task.previous != null && !needsCook(task.recipe) &&
+        parents[task.id]!.length == 1;
   }).toList();
 
   void consider(Map<String, ActualWindow> windows, {bool approved = false}) {
@@ -823,24 +854,21 @@ MealSchedule scheduleForServing(
           from,
           (time, parent) => math.max(time, windows[parent]!.end),
         );
-        if (start >= slot.start) continue;
-        if (slot.lanes.isNotEmpty) {
-          final device = slot.lanes.single;
-          if (!windows[timer.previous]!.lanes.contains(device) ||
-              windows.values.any(
-                (s) =>
-                    s.start < slot.start &&
-                    s.end > start &&
-                    s.lanes.contains(device),
-              )) {
-            continue;
-          }
+        if (start > slot.start) continue;
+        final prior = windows[timer.previous]!;
+        final retained = [
+          for (final kind in timer.recipe.needs)
+            ?resources[kind]?.where(prior.lanes.contains).firstOrNull,
+        ];
+        final end = start + (slot.end - slot.start);
+        if (retained.length != slot.lanes.length ||
+            (retained.isNotEmpty && windows.entries.any((entry) =>
+                entry.key != timer.id && entry.value.start < end &&
+                entry.value.end > start &&
+                entry.value.lanes.any(retained.contains)))) {
+          continue;
         }
-        windows[timer.id] = (
-          start: start,
-          end: start + (slot.end - slot.start),
-          lanes: slot.lanes,
-        );
+        windows[timer.id] = (start: start, end: end, lanes: retained);
       }
     }
     final serving = math.max(target, _readyAt(servingTasks, windows, from));
@@ -1257,6 +1285,7 @@ Map<String, ActualWindow>? _trial(
   final cached =
       <String, ({int revision, String? preferred, ActualWindow slot})>{};
   var remaining = pending.length;
+  String? lastPrep;
   while (ready.isNotEmpty) {
     if (expired?.call() ?? false) return null;
     DishTask? chosen;
@@ -1365,7 +1394,15 @@ Map<String, ActualWindow>? _trial(
               : [edge, -nominal, tie[task.id]!],
         _ => [edge, priority, -nominal],
       };
-      if (preference < 8) score.add(order[task.id]!);
+      if (preference < 8) {
+        if (lastPrep != null && taskSkillKind(task) == 'prep' &&
+            needsCook(task.recipe)) {
+          score.add(task.dish == lastPrep ? 0 : 1);
+        } else {
+          score.add(1);
+        }
+        score.add(order[task.id]!);
+      }
       if (bestScore == null || compareScheduleScore(score, bestScore) < 0) {
         bestSlot = slot;
         bestScore = score;
@@ -1374,6 +1411,11 @@ Map<String, ActualWindow>? _trial(
     }
     if (chosen == null || bestSlot == null) return null;
     final placedTask = chosen;
+    if (needsCook(placedTask.recipe) &&
+        laneOptions[placedTask.id]!.length == 1 &&
+        placedTask.recipe.needs.contains('cook')) {
+      lastPrep = taskSkillKind(placedTask) == 'prep' ? placedTask.dish : null;
+    }
     placed[placedTask.id] = bestSlot;
     reserve(bestSlot);
     for (final lane in bestSlot.lanes) {

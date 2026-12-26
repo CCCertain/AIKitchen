@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -9,6 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from backend.recipe_art import merged_asset, step_signature
+from data.recipe_timing import annotate
 
 
 def apply_schedule_changes(payload, changes):
@@ -24,7 +26,7 @@ def apply_schedule_changes(payload, changes):
         for number, fields in change["steps"].items():
             if (not 1 <= int(number) <= len(steps)
                     or not fields.keys() <= {"title", "detail", "needs", "minutes",
-                                             "handsFree", "waitAfter"}):
+                                             "handsFree", "waitAfter", "attendance", "id", "dependsOn"}):
                 raise ValueError(f"Invalid schedule change: {recipe_id} step {number}")
             steps[int(number) - 1].update(fields)
         # v8 split the first direction for the seaweed soup. Preserve its
@@ -70,7 +72,12 @@ def android_catalog():
     published = {name: merged_asset(assets / name, manifest) for name in names}
     path = ROOT / "mobile" / "recipe_schedule_overrides.json"
     changes = json.loads(path.read_text(encoding="utf-8"))
-    published[library] = apply_schedule_changes(published[library], changes)
+    original = published[library]
+    document = json.loads(apply_schedule_changes(original, changes))
+    document['timingSource'] = hashlib.sha256(original).hexdigest()
+    for recipe in document['recipes']:
+        annotate(recipe)
+    published[library] = json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode()
     published[library] = apply_cuisine_tags(published[library])
     return published
 

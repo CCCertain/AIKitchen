@@ -122,9 +122,11 @@ class _SharedCookingState extends State<SharedCooking> {
         : running
         ? (paused
               ? '继续计时'
+              : widget.graph.handoff(task, widget.facts, widget.resources) != null
+              ? '确认并开始计时'
               : remaining(task) == 0
               ? '检查并确认完成'
-              : needs.contains('wok')
+              : needs.contains('wok') && needsCook(task.recipe)
               ? '出锅并交锅'
               : '确认完成')
         : ready

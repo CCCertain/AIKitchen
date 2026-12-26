@@ -832,8 +832,22 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       default:
         return '不支持的操作。';
     }
+    final transfer = action == 'done'
+        ? _graph?.handoff(task, _facts, _resources) : null;
     setState(() {
       _facts[task.id] = updated;
+      if (transfer != null) {
+        final next = transfer.task;
+        final timer = (_timerOverrides[next.id] ?? next.recipe.minutes * 60) * _second;
+        _facts[next.id] = <String, dynamic>{
+          'status': 'running',
+          'start': now,
+          'deadline': now + timer,
+          'timer_total_ms': timer,
+          'lanes': transfer.lanes,
+        };
+        reason = '已接着计时「${next.recipe.title}」，可处理其他工序';
+      }
       _invalidatePlan();
       if (_focusedListTask == task.id &&
           (action == 'done' || action == 'cancel')) {
@@ -884,6 +898,11 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     try {
       await _save(_update!, taskId: task.id);
       await _updateAlarm(task);
+      final timerId = _graph?.timerAfter[task.id];
+      if (_facts[task.id]?['status'] == 'done' && timerId != null &&
+          _facts[timerId]?['status'] == 'running') {
+        await _updateAlarm(_tasks.firstWhere((t) => t.id == timerId));
+      }
     } on PlatformException {
       if (mounted) setState(() => _update = '本次操作未能写入手机，请检查存储。');
     } finally {
@@ -1602,11 +1621,16 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         exit:()=>setState(()=>_shared=false),
       );
     }
+    final prepUntil = soloPrepUntil(brief.cooks, _facts, tasks, now);
+    bool suggested(DishTask task) => canSuggestNow(
+        task, remaining[task.id]!, now, prepUntil, brief.serveAt.millisecondsSinceEpoch);
     final attentionTasks = [
       for (final task in ordered)
         (
           id: task.id,
-          start: remaining[task.id]!.start,
+          start: prepUntil != null && suggested(task)
+              ? math.min(now, remaining[task.id]!.start)
+              : remaining[task.id]!.start,
           parents: taskParents(task, _dependencies).toList(),
           ready: priority(task) == 1,
           watchedHeat:
@@ -1619,6 +1643,8 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       CookingAction.check => '现在检查',
       CookingAction.watch => '现在看计时',
       CookingAction.resume => '现在继续',
+      CookingAction.start when prepUntil != null && suggested(
+          ordered.firstWhere((t) => t.id == cue!.id)) => '现在可并行',
       CookingAction.start when remaining[cue!.id]!.start > now + minuteMs =>
         '待开工',
       CookingAction.start => cookingStepLabels.first,
@@ -1633,7 +1659,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     ).map((task) => byId[task.id]!).toList();
     final startableNow = [
       for (final task in queue)
-        if (priority(task) == 1 && remaining[task.id]!.start <= now + minuteMs)
+        if (priority(task) == 1 && suggested(task))
           task,
     ];
     final parallelStarts = parallelStartLanes(
@@ -2005,7 +2031,9 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     final kitchenProgress =
         '工序 $completed/${tasks.length} · 预计上桌 ${_time(actualEnd)}';
     final teamNotice = !multi
-        ? null
+        ? (prepUntil == null ? null :
+            startableNow.where((t) => parallelStarts.containsKey(t.id) &&
+                t.id != focused?.id).firstOrNull)
         : (otherDue.firstOrNull ??
               (focused != null
                   ? startableNow
@@ -2090,7 +2118,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                                         if (teamNoticeJob.urgent)
                                           '到点检查'
                                         else
-                                          '现在可开始',
+                                          multi ? '现在可开始' : '现在可并行',
                                         if (teamNoticeJob.cook != null)
                                           _displayLane(teamNoticeJob.cook!),
                                         teamNoticeJob.dish,
@@ -2847,7 +2875,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
           : flowState == DishFlowState.watchedHeat
           ? '需看火'
           : flowState == DishFlowState.handsFree
-          ? '人可离开'
+          ? _passiveLabel(task)
           : '进行中';
       phaseColor = soonBurnerCheck
           ? p.warm
@@ -3103,9 +3131,10 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                         onPressed: _saving
                             ? null
                             : () => _act(task, slot, 'done'),
-                        child: const FittedBox(
+                        child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Text('确认完成', maxLines: 1),
+                          child: Text(_graph?.handoff(task, _facts, _resources) != null
+                              ? '确认并开始计时' : '确认完成', maxLines: 1),
                         ),
                       ),
                     ),
@@ -3421,7 +3450,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       subtitleColor = p.brass;
     } else if (isRunning) {
       final mode = flowState == DishFlowState.handsFree
-          ? '人可离开'
+          ? _passiveLabel(task)
           : flowState == DishFlowState.watchedHeat
           ? '需看火'
           : '进行中';
@@ -3878,6 +3907,11 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     return cooks.isEmpty ? '' : cooks.first;
   }
 
+  String _passiveLabel(DishTask task) =>
+      _graph?.mode(task) == Attendance.light || task.recipe.needs.contains('burner')
+          ? '后台计时 · 留意火候'
+          : '后台计时 · 可备菜';
+
   String _shortWaitingCue(DishTask task) {
     final parents = taskParents(task, _dependencies);
     final missing = _tasks
@@ -3910,7 +3944,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         return '等 $shared（${other.dish}）';
       }
     }
-    return '等灶口空出';
+    return '等人手空出';
   }
 
   /// 屏幕底端「我的厨具」图标化状态坞（参考网页端呈现：厨具 Logo + 名称 + 状态，步骤结束亮红感叹号 !）
@@ -4765,9 +4799,10 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                         onPressed: _saving
                             ? null
                             : () => _act(task, slot, 'done'),
-                        child: const FittedBox(
+                        child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Text('确认完成', maxLines: 1),
+                          child: Text(_graph?.handoff(task, _facts, _resources) != null
+                              ? '确认并开始计时' : '确认完成', maxLines: 1),
                         ),
                       ),
                     ),

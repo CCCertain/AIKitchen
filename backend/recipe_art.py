@@ -4,6 +4,8 @@ import hashlib
 import json
 import re
 
+from data.recipe_timing import source_step
+
 
 def step_signature(steps):
     data = json.dumps(steps, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -66,6 +68,9 @@ def _merged_bytes(base, base_modified, manifest, manifest_modified, additions_mo
         known = {recipe["id"] for recipe in document["recipes"]}
         document["recipes"] = [recipe for recipe in document["recipes"] if recipe["id"] in illustrated]
         document["recipes"].extend(recipe for recipe in additions if recipe["id"] not in known)
+        # Art and reviewed edits are signed over unsplit source directions.
+        for recipe in document["recipes"]:
+            recipe["steps"] = [source_step(s) for s in recipe["steps"]]
         document = apply_recipe_art(document, entries)
     elif base.name == "recipe_covers.json":
         document = {
@@ -102,7 +107,7 @@ def check_updated_menu(payload, manifest):
             raise ServiceError(422, "网页版排程只使用已更新的菜谱。")
 
 
-def refresh_index(index, library, manifest):
+def refresh_index(index, library, manifest, catalog=None):
     if not manifest.is_file():
         return
     entries = json.loads(manifest.read_text(encoding="utf-8"))
@@ -110,8 +115,10 @@ def refresh_index(index, library, manifest):
     steps_by_id = {}
     for recipe in source["recipes"]:
         entry = entries.get(recipe["id"], {})
-        if "steps" in entry and entry["signature"] == step_signature(recipe["steps"]):
+        if "steps" in entry and entry["signature"] == step_signature([source_step(s) for s in recipe["steps"]]):
             steps_by_id[recipe["id"]] = entry["steps"]
+    if catalog:
+        steps_by_id.update({r['id']: r['steps'] for r in json.loads(catalog)['recipes']})
     published = updated_ids(entries, additional_recipes(manifest))
     rows = [row for row in json.loads(index.read_text(encoding="utf-8")) if row["id"] in published]
     for row in rows:
@@ -121,5 +128,9 @@ def refresh_index(index, library, manifest):
                 step["title"] for step in steps if step["title"] != "清洗炒锅"
             ))[:4]
             row["resources"] = sorted({need for step in steps for need in step["needs"]})
-            row["minutes"] = sum(step["minutes"] for step in steps)
+            row["minutes"] = sum(
+                step['minutes'] + step.get('waitAfter', {}).get('minutes', 0)
+                + step.get('waitAfter', {}).get('finish', {}).get('minutes', 0)
+                for step in steps
+            )
     index.write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

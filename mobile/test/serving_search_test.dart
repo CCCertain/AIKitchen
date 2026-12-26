@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zhiwei_kitchen/meal_planner.dart';
@@ -32,10 +33,21 @@ void main() {
     cookSkills: skills,
   );
   setUpAll(() {
+    // These solver regression thresholds were measured on v11 durations.
+    // Pin those inputs instead of shortening a 60-minute simmer by cook skill.
+    final original = jsonDecode(File('assets/desktop/recipe_library.json').readAsStringSync());
+    for (final row in original['recipes']) {
+      for (final step in row['steps']) {
+        final source = step['waitAfter']?['sourceMinutes'];
+        if (source == null) continue;
+        step['minutes'] = source;
+        step.remove('waitAfter');
+      }
+    }
     installRecipeData(
       [],
       published: readRecipeData(
-        File('assets/desktop/recipe_library.json').readAsStringSync(),
+        jsonEncode(original),
         localization: File('assets/desktop/recipe_localizations.json')
             .readAsStringSync(),
       ),

@@ -223,7 +223,7 @@ Object _call(String method, Map<String, dynamic> input) {
       (input['prepared'] as List? ?? []).cast<String>().toSet(),
       input['suggest'] != false,
       input['tableGuide'] == true,
-      input['graphVersion'] == tableGraphVersion,
+      const {2, tableGraphVersion}.contains(input['graphVersion']),
       input['graph'] as Map?,
     ),
     'live' => _live(
@@ -234,7 +234,7 @@ Object _call(String method, Map<String, dynamic> input) {
       (input['prepared'] as List? ?? []).cast<String>().toSet(),
       input['tableGuide'] == true,
       (input['durations'] as Map? ?? const {}),
-      input['graphVersion'] == tableGraphVersion,
+      const {2, tableGraphVersion}.contains(input['graphVersion']),
       input['graph'] as Map?,
     ),
     'recipe' => _detail(
@@ -689,10 +689,13 @@ Map<String, Object?> _live(
           schedule.windows[task.id]!.lanes,
         ),
   };
+  final prepUntil = soloPrepUntil(brief.cooks, facts, tasks, now);
+  bool suggested(DishTask t) => canSuggestNow(
+      t, schedule.windows[t.id]!, now, prepUntil, schedule.ready);
   final readyNow = [
     for (final task in ordered)
       if (startable[task.id] != null &&
-          schedule.windows[task.id]!.start <= now + minuteMs)
+          suggested(task))
         task,
   ];
   final parallelStarts = parallelStartLanes(
@@ -725,6 +728,8 @@ Map<String, Object?> _live(
           'previous': task.previous ?? '',
           'serving': task.servingWindow != null,
           if (cooking != null) ...cooking.explain(task),
+          if (cooking?.handoff(task, facts, resources) case final transfer?)
+            'handoff': {'id': transfer.task.id, 'lanes': transfer.lanes},
           'canStart': startable[task.id] != null,
           'parallelStart': parallelStarts.containsKey(task.id),
           if (parallelStarts[task.id] case final lanes?) 'parallelLanes': lanes,

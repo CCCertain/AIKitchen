@@ -13,14 +13,55 @@ typedef PrepPortion = ({
   String unit,
 });
 
-const tableGraphVersion = 2;
+const tableGraphVersion = 3;
 
 class TableCooking {
   final tasks = <DishTask>[];
+  final attendance = <String, Attendance>{};
+  final timerAfter = <String, String>{};
+
+  Attendance mode(DishTask task) =>
+      attendance[task.id] ?? defaultAttendance(task.recipe);
+
   final instructions = <String, List<CookingInstruction>>{};
   final dishes = <String, List<String>>{};
   final dependencies = <String, Set<String>>{};
   final batches = <String, List<PrepPortion>>{};
+
+  /// Called immediately before confirming the startup. No mutation here:
+  /// Android and the web bridge commit both facts in a single user action.
+  ({DishTask task, List<String> lanes})? handoff(
+    DishTask startup,
+    Map facts,
+    Map<String, List<String>> resources,
+  ) {
+    final id = timerAfter[startup.id];
+    final fact = facts[startup.id] as Map?;
+    if (id == null || facts.containsKey(id) || !needsCook(startup.recipe) ||
+        fact == null || !const {'running', 'paused'}.contains(fact['status'])) {
+      return null;
+    }
+    final next = tasks.where((t) => t.id == id).firstOrNull;
+    if (next == null || needsCook(next.recipe) ||
+        taskDishId(id) != taskDishId(startup.id) ||
+        next.previous != startup.id ||
+        taskParents(next, dependencies).length != 1) return null;
+    final current = (fact['lanes'] as List).cast<String>();
+    final used = <String>{
+      for (final entry in facts.entries)
+        if (entry.key != startup.id &&
+            const {'running', 'paused'}.contains(entry.value['status']))
+          ...(entry.value['lanes'] as List).cast<String>(),
+    };
+    final lanes = <String>[];
+    for (final kind in next.recipe.needs) {
+      if (!startup.recipe.needs.contains(kind)) return null;
+      final retained = resources[kind]?.where(current.contains).firstOrNull;
+      if (retained == null || used.contains(retained)) return null;
+      lanes.add(retained);
+    }
+    return (task: next, lanes: lanes);
+  }
 
   Iterable<String> dishIds(DishTask task) =>
       dishes[task.id] ?? [taskDishId(task.id)];
@@ -44,7 +85,7 @@ class TableCooking {
   };
 
   static TableCooking restore(Map snapshot) {
-    if (snapshot['version'] != tableGraphVersion) {
+    if (snapshot['version'] != tableGraphVersion && snapshot['version'] != 2) {
       throw const MealProblem('此做饭计划的工序版本无法读取。');
     }
     final result = TableCooking();
@@ -63,6 +104,12 @@ class TableCooking {
         servingWindow: row['serving'] as int?,
         advancePrep: row['advance'] == true,
       ));
+      if (row['attendance'] == 'light' && !needsCook(result.tasks.last.recipe)) {
+        result.attendance[id] = Attendance.light;
+      }
+      if (snapshot['version'] == tableGraphVersion && row['timerAfter'] is String) {
+        result.timerAfter[id] = row['timerAfter'] as String;
+      }
       result.dishes[id] = (row['dishIds'] as List).cast<String>();
       result.dependencies[id] = (row['dependencies'] as List)
           .cast<String>()
@@ -104,7 +151,9 @@ class TableCooking {
             'unit': part.unit,
           },
       ],
-    'handsFree': !task.recipe.needs.any((n)=>n=='cook'||n.startsWith('owner_')),
+    'handsFree': !needsCook(task.recipe),
+    'attendance': mode(task).name,
+    if (timerAfter[task.id] case final id?) 'timerAfter': id,
   };
 }
 
@@ -256,8 +305,16 @@ TableCooking buildTableCooking(
     final source = byDish[dish.id]!;
     final instructions = byInstructions[dish.id]!;
     var previous = batchForDish[dish.id];
+    final explicit = dish.profile?.parents.isNotEmpty ?? false;
     for (final (index, task) in source.indexed) {
       if (index == 0 && previous != null) continue;
+      if (dish.profile?.parents[index] case final parents?) {
+        previous = parents.isEmpty ? null : source[parents.first].id;
+        result.dependencies[task.id] = {for (final p in parents.skip(1)) source[p].id};
+      }
+      if (dish.profile?.attendance[index] case final mode?) {
+        result.attendance[task.id] = mode;
+      }
       final parallelPrep = dish.profile?.waitSteps[index - 1] ?? 0;
       if (!legacy && parallelPrep > 0) {
         // The timer and the prep chain both start after the hands-on action.
@@ -270,11 +327,12 @@ TableCooking buildTableCooking(
       final next = source.elementAtOrNull(index + 1);
       // Finish the changeover before releasing the wok for the next dish.
       final includesWash =
+          !explicit && needsCook(task.recipe) &&
           task.recipe.needs.contains('wok') &&
           next != null &&
           isToolCleanup(next);
-      if (isToolCleanup(task) &&
-          index > 0 &&
+      if (!explicit && isToolCleanup(task) &&
+          index > 0 && needsCook(source[index-1].recipe) &&
           source[index - 1].recipe.needs.contains('wok')) {
         continue;
       }
@@ -288,13 +346,13 @@ TableCooking buildTableCooking(
             ? const ['cook']
             : task.recipe.needs),
         if (prepOnBoard) 'board',
-        if (usesSink &&
+        if (needsCook(task.recipe) && usesSink && !task.recipe.needs.contains('sink') &&
             (includesWash ||
                 guide.any(
                   (step) => RegExp(r'清洗|洗净|淘米|洗切').hasMatch(step.title),
                 )))
           'sink',
-        if (usesBowls &&
+        if (needsCook(task.recipe) && usesBowls && !task.recipe.needs.contains('prep_bowl') &&
             guide.any(
               (step) => RegExp(r'调酱|调汁|碗汁|打蛋|打散|腌制').hasMatch(step.title),
             ))
@@ -344,7 +402,10 @@ TableCooking buildTableCooking(
           item.recipe.needs.contains('burner') &&
           item.recipe.needs.contains('cook');
       if (!legacy &&
+          !explicit &&
           dish.profile != null &&
+          !result.dependencies.containsKey(last.id) &&
+          !dish.profile!.waitSteps.containsKey(index+1) &&
           prior != null &&
           last.previous == prior.id &&
           prior.servingWindow == null &&
@@ -384,6 +445,31 @@ TableCooking buildTableCooking(
     }
   } else if (!legacy) {
     _mergePreparation(result, menu, prepared, brief, factors, portionBases);
+  }
+  // Only a single, unambiguous timer can inherit the actual equipment.
+  // A reviewed waitAfter may also fork to an independent prep branch.
+  final children = <String, List<DishTask>>{};
+  for (final t in result.tasks) {
+    for (final p in taskParents(t, result.dependencies)) {
+      (children[p] ??= []).add(t);
+    }
+  }
+  for (final task in result.tasks) {
+    if (!needsCook(task.recipe)) continue;
+    final next = children[task.id] ?? const <DishTask>[];
+    final timers = next.where((t) => !needsCook(t.recipe)).toList();
+    if (timers.length != 1) continue;
+    final timer = timers.single;
+    final dishId = taskDishId(timer.id);
+    final nested = byId[dishId]?.profile?.waitSteps.containsKey(
+      int.tryParse(timer.id.split('-').last),
+    ) ?? false;
+    if ((next.length == 1 || nested) &&
+        taskParents(timer, result.dependencies).length == 1 &&
+        taskDishId(task.id) == dishId &&
+        timer.recipe.needs.every(task.recipe.needs.contains)) {
+      result.timerAfter[task.id] = timer.id;
+    }
   }
   return result;
 }
@@ -612,7 +698,7 @@ void _mergePreparation(
   final dishes = {for (final dish in menu) dish.id: dish};
   final groups = <String, List<_PrepOperation>>{};
   for (final task in table.tasks) {
-    if (task.previous != null ||
+    if (taskParents(task, table.dependencies).isNotEmpty ||
         task.servingWindow != null ||
         prepared.contains(task.id) ||
         !task.recipe.needs.contains('cook') ||
@@ -762,6 +848,15 @@ String _portionLine(
       .join('、');
 }
 
+String timerAdvice(DishTask task, Attendance? level) {
+  final note = level == Attendance.light
+      ? '留在厨房，间歇检查水量，防止烧干或溢锅。'
+      : task.recipe.needs.contains('burner')
+      ? '留在厨房，留意火候和水量，勿让锅烧干。'
+      : '计时中可处理其他工序。';
+  return '${note}约 ${task.recipe.minutes} 分钟后检查，按实际情况延时或确认完成。';
+}
+
 List<List<CookingInstruction>> _stepsForDish(
   Dish dish,
   List<DishTask> tasks,
@@ -775,11 +870,13 @@ List<List<CookingInstruction>> _stepsForDish(
       for (final (taskIndex, task) in tasks.indexed)
         if (isToolCleanup(task))
           [(title: '清洗炒锅', detail: '关火后按锅具说明清理，清理完再交给下一道菜。')]
+        else if (profile.finishDetails[taskIndex] case final detail?)
+          [(title: task.recipe.title, detail: detail)]
         else if (profile.waitSteps.containsKey(taskIndex))
           [
             (
               title: task.recipe.title,
-              detail: '开始计时后可以处理其他菜，约 ${task.recipe.minutes} 分钟后检查并确认完成。',
+              detail: timerAdvice(task, profile.attendance[taskIndex]),
             ),
           ]
         else
@@ -804,7 +901,7 @@ List<List<CookingInstruction>> _stepsForDish(
               steps.add((
                 title: '接着开始计时',
                 detail:
-                    '动手操作结束就点完成，然后开始「${tasks[taskIndex + 1].recipe.title}」计时。等待时间另计。',
+                    '完成启动操作就点确认，接着计时「${tasks[taskIndex + 1].recipe.title}」。到点还需检查。',
               ));
             }
             return steps;

@@ -53,9 +53,14 @@ void main() {
 
   test('Published menu: do not reserve a cook for automatic rice or soaking; keep hot wok sequences together', () {
     final graph = buildTableCooking(brief, menu, {});
-    final rice = graph.tasks.singleWhere((t) => t.recipe.title == '自动煮饭与焖饭');
-    expect(rice.recipe.needs, ['rice_cooker']);
-    expect(rice.recipe.minutes, 45);
+    final rice = graph.tasks.where((t) => t.recipe.title == '自动煮饭与焖饭');
+    expect(rice.map((t) => t.recipe.minutes), [30, 14]);
+    for (final timer in rice) {
+      expect(timer.recipe.needs, ['rice_cooker']);
+    }
+    final check = graph.tasks.singleWhere((t) => t.recipe.title == '检查保温状态');
+    expect(check.recipe.needs, ['cook', 'rice_cooker']);
+    expect(check.recipe.minutes, 1);
     expect(
       graph.tasks.singleWhere((t) => t.recipe.title == '等待紫菜泡发').recipe.needs,
       isEmpty,

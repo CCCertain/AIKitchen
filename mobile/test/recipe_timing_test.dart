@@ -57,17 +57,21 @@ void main() {
         final guide = graph.instructions[task.id]!;
         expect(guide, isNotEmpty, reason: dish.name);
         if (timers.contains(task.id)) {
-          expect(task.recipe.needs, isEmpty, reason: dish.name);
+          final original = raw.singleWhere((t) => t.id == task.id);
+          expect(task.recipe.needs, original.recipe.needs, reason: dish.name);
+          expect(needsCook(task.recipe), isFalse, reason: dish.name);
+          expect(graph.timerAfter[task.previous], task.id, reason: dish.name);
           expect(guide.single.title, task.recipe.title);
           continue;
         }
         if (isToolCleanup(task)) continue;
+        final finishTitles = {for (final i in profile.finishDetails.keys) raw[i].recipe.title};
         instructions.addAll(
           guide
               .map((s) => s.title)
               .where(
                 (title) =>
-                    !const {'这道菜的用量', '盛出并腾出炒锅', '接着开始计时'}.contains(title),
+                    !finishTitles.contains(title) && !const {'这道菜的用量', '盛出并腾出炒锅', '接着开始计时'}.contains(title),
               ),
         );
       }
@@ -246,6 +250,50 @@ void main() {
       );
     },
   );
+
+  test('Solo steam overlaps prep, retains equipment and joins after restore', () {
+    final solo = brief.copyWith(cooks: 1, burners: 1);
+    final menu = [catalog['蒜泥茄子']!, catalog['凉拌黄瓜']!];
+    final graph = TableCooking.restore(jsonDecode(jsonEncode(
+        buildTableCooking(solo, menu, {}).toJson())));
+    final start = from.millisecondsSinceEpoch;
+    final plan = scheduleForServing(graph.tasks,solo.resources,start,
+        start + 50*minuteMs, dependencies:graph.dependencies);
+    final timer = graph.tasks.singleWhere((t)=>t.recipe.title=='持续蒸茄子');
+    final sauce = graph.tasks.singleWhere((t)=>t.recipe.title=='调匀料汁');
+    final join = graph.tasks.singleWhere((t)=>t.recipe.title=='混合拌匀');
+    final w=plan.windows[timer.id]!;
+    expect(plan.freshness,isEmpty);
+    expect(plan.windows[sauce.id]!.start,greaterThanOrEqualTo(w.start));
+    expect(plan.windows[sauce.id]!.end,lessThanOrEqualTo(w.end));
+    expect(taskParents(join,graph.dependencies),contains(sauce.id));
+    expect(graph.tasks.any((t)=>t.dish=='凉拌黄瓜' &&
+        plan.windows[t.id]!.start>=w.start && plan.windows[t.id]!.end<=w.end),isTrue);
+    for(final t in graph.tasks){
+      final a=plan.windows[t.id]!;
+      for(final p in taskParents(t,graph.dependencies)){
+        expect(plan.windows[p]!.end,lessThanOrEqualTo(a.start));
+      }
+      for(final other in graph.tasks.where((o)=>o.id!=t.id)){
+        final b=plan.windows[other.id]!;
+        if(a.start<b.end && b.start<a.end) expect(a.lanes.any(b.lanes.contains),isFalse);
+      }
+    }
+    final setup=graph.tasks.firstWhere((t)=>t.id==timer.previous);
+    final transfer=graph.handoff(setup,{setup.id:{'status':'running','lanes':plan.windows[setup.id]!.lanes}},solo.resources);
+    expect(transfer!.lanes, w.lanes);
+    expect(transfer.task.id,timer.id);
+    expect(transfer.lanes, isNot(contains('备餐人 1')));
+    final facts=<String,dynamic>{
+      setup.id:{'status':'done','lanes':plan.windows[setup.id]!.lanes,'start':w.start-2*minuteMs,'end':w.start},
+      timer.id:{'status':'running','lanes':w.lanes,'start':w.start,'deadline':w.end},
+      sauce.id:{'status':'running','lanes':['备餐人 1'],'start':w.start,'deadline':w.start+4*minuteMs},
+    };
+    final live=remainingMeal(graph.tasks,solo.resources,facts,w.start+minuteMs,start+50*minuteMs,dependencies:graph.dependencies);
+    expect(live.windows[timer.id]!.start,w.start);
+    expect(live.windows[sauce.id]!.start,w.start);
+    expect(live.windows[join.id]!.start,greaterThanOrEqualTo(w.end));
+  });
 
   test('Reject unreviewed resource releases and malformed prep branches', () {
     final row = (jsonDecode(source)['recipes'] as List).singleWhere(

@@ -10,6 +10,20 @@ export 'requirement_intent.dart' show RequirementIntent;
 typedef Ingredient = ({String name, int grams});
 typedef RecipeStep = ({String title, int minutes, List<String> needs});
 
+enum Attendance { active, handsFree, light }
+
+bool needsCook(RecipeStep step) => step.needs.any(
+  (n) => n == 'cook' || n.startsWith('owner_'),
+);
+
+Attendance defaultAttendance(RecipeStep step) {
+  if (needsCook(step)) return Attendance.active;
+  if (step.needs.contains('wok') || step.needs.contains('stockpot')) {
+    return Attendance.light;
+  }
+  return Attendance.handsFree;
+}
+
 const kitchenResourceNames = {
   'cook': '下厨人手',
   'burner': '灶口',
@@ -50,6 +64,9 @@ class RecipeProfile {
     this.origins = const [],
     this.translatedSteps = const [],
     this.waitSteps = const {},
+    this.attendance = const {},
+    this.finishDetails = const {},
+    this.parents = const {},
   });
   final String collection;
   final Uri source;
@@ -65,6 +82,11 @@ class RecipeProfile {
   /// Timer index in Dish.steps -> number of independent prep steps following
   /// it. These timers do not consume an extra picture or recipe direction.
   final Map<int, int> waitSteps;
+
+  // Expanded task indices, independent of source direction/frame indices.
+  final Map<int, Attendance> attendance;
+  final Map<int, String> finishDetails;
+  final Map<int, List<int>> parents;
 
   String? get originLabel => origins.isNotEmpty
       ? origins.join('、')
@@ -466,7 +488,13 @@ const _stir = (title: '炒制、装盘', minutes: 7, needs: _wok);
 const _wash = (title: '清洗炒锅', minutes: 2, needs: _panWash);
 const _cold = (title: '切配、拌匀装盘', minutes: 7, needs: _cook);
 const _plainWok = [_prep, _stir, _wash];
-const _stew = [_prep, (title: '焖煮、装盘', minutes: 16, needs: _wok), _wash];
+const _stew = [
+  _prep,
+  (title: '炒香并加水烧开', minutes: 3, needs: _wok),
+  (title: '小火焖煮，留意水量', minutes: 11, needs: ['burner', 'wok']),
+  (title: '检查、收汁装盘', minutes: 2, needs: _wok),
+  _wash,
+];
 
 List<Dish> _dishes = _legacyDishes;
 List<Dish> get dishes => _dishes;
@@ -671,7 +699,9 @@ const _legacyDishes = [
   ),
   Dish('peanut', '盐水花生', '凉菜', 10, ['朋友小聚', '下酒'], [(name: '花生', grams: 320)], [
     (title: '清洗、准备', minutes: 3, needs: _cook),
-    (title: '煮制、沥干', minutes: 13, needs: _wok),
+    (title: '加水煮开', minutes: 2, needs: _wok),
+    (title: '小火慢煮，留意水量', minutes: 10, needs: ['burner', 'wok']),
+    (title: '检查并沥干', minutes: 1, needs: _wok),
     _wash,
   ]),
   Dish(
@@ -703,7 +733,9 @@ const _legacyDishes = [
   ),
   Dish("steam_egg", "蒸水蛋", "热菜", 8, ["家常", "清淡"], [(name: "鸡蛋", grams: 250)], [
     (title: '调蛋液', minutes: 5, needs: _cook),
-    (title: '上汽、隔水蒸', minutes: 14, needs: _steam),
+    (title: '上汽后放入蛋液', minutes: 2, needs: _steam),
+    (title: '隔水蒸蛋', minutes: 11, needs: ['burner', 'steamer']),
+    (title: '检查并出锅', minutes: 1, needs: _steam),
   ]),
   Dish(
     "snow_chicken",

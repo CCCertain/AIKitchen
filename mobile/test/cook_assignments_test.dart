@@ -64,7 +64,9 @@ void main() {
       ].map((n) => dishes.singleWhere((d) => d.name == n)).toList();
       final graph = buildTableCooking(b, menu, {});
       final plan = planTableForServing(b, menu, availableFrom: start);
-      final now = plan.begin.add(const Duration(minutes: 24));
+      final at = plan.steps.singleWhere((s) => s.dish == '小炒藕丁' &&
+          s.resources.contains('炒锅')).start;
+      final now = plan.begin.add(Duration(minutes: at));
       final data = <String, dynamic>{
         'id': 'team-test',
         'scene': '家常',
@@ -83,11 +85,11 @@ void main() {
         'task_graph': graph.toJson(),
         'cook_names': {'1': '小林', '2': '阿杰', '3': '小周'},
         'facts': <String, dynamic>{
-          for (final s in plan.steps.where((s) => s.start < 24))
+          for (final s in plan.steps.where((s) => s.start < at))
             s.id: {
-              'status': s.end <= 24 ? 'done' : 'running',
+              'status': s.end <= at ? 'done' : 'running',
               'start': plan.begin.millisecondsSinceEpoch + s.start * minuteMs,
-              if (s.end <= 24)
+              if (s.end <= at)
                 'end': plan.begin.millisecondsSinceEpoch + s.end * minuteMs
               else
                 'deadline':

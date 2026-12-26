@@ -432,7 +432,7 @@ async function generate(event) {
   try {
     const proposal = compute('propose', { brief, autoCount: brief.autoCount, now: Date.now() });
     const current = {
-      brief, ids: proposal.ids, facts: {}, durations: {}, phase: 'review', tableGuide: true, graphVersion: 2,
+      brief, ids: proposal.ids, facts: {}, durations: {}, phase: 'review', tableGuide: true, graphVersion: 3,
       source: proposal.automatic ? '本机菜谱推荐' : '自选菜单', events: [],
     };
     let resolved = computeFor('plan', current);
@@ -1025,9 +1025,7 @@ function taskAction(id, operation, seconds) {
         const next = live.tasks.find((step) => step.id === nextId);
         if (next && (next.dependencies ?? [next.previous]).filter(Boolean)
           .every((dep) => current.facts[dep]?.status === 'done')) {
-          const retainedKinds = nextId === 'rice-1' ? ['rice_cooker'] : ['burner', 'steamer'];
-          const retained = new Set(live.stations.filter(({ kind }) => retainedKinds.includes(kind)).map(({ id: sid }) => sid));
-          const lanes = fact.lanes.filter((lane) => retained.has(lane));
+          const lanes = task.handoff.lanes;
           const duration = (current.durations[next.id] ?? next.minutes * 60) * 1000;
           current.facts[next.id] = { status: 'running', start: now, deadline: now + duration, durationMs: duration, lanes };
         }
@@ -1068,7 +1066,7 @@ function taskInstructions(task, current) {
 
 function timerHandoff(task, current) {
   if (!current.tableGuide) return '';
-  return { 'rice-0': 'rice-1', 'fish-1': 'fish-2' }[task.id] ?? '';
+  return task.handoff?.id ?? '';
 }
 
 function renderImpactBlock(task, current, baselineLive) {
@@ -1149,7 +1147,7 @@ function cookingStepGuide(current, pending, onOpen, { full = false, open = false
   const facts = current.facts;
   const rules = compute('attentionRules');
   const shortlisted = pending.map((task) => ({
-    id: task.id, start: task.start, parents: task.dependencies ?? (task.previous ? [task.previous] : []),
+    id: task.id, start: task.parallelStart ? Math.min(Date.now(), task.start) : task.start, parents: task.dependencies ?? (task.previous ? [task.previous] : []),
     ready: task.canStart,
     watchedHeat: task.needs.includes('cook') && task.needs.some((kind) => rules.heat.includes(kind)),
   }));
@@ -1177,7 +1175,8 @@ function cookingStepGuide(current, pending, onOpen, { full = false, open = false
       const urgent = overdue(fact);
       const caption = urgent ? '到点检查' :
         fact?.status === 'paused' ? '已暂停' :
-        fact?.status === 'running' ? formatRemaining(fact.deadline - now) :
+        fact?.status === 'running' ? (task.attendance === 'light' || (task.handsFree && task.needs.includes('burner'))
+          ? '留意火候 · ' : task.handsFree ? '后台计时 · ' : '') + formatRemaining(fact.deadline - now) :
         !task.canStart ? '预计 ' + time(task.start) :
         task.start > now + minutesMs ? '建议 ' + time(task.start) : task.minutes + ' 分钟';
       return { task, caption, urgent };
@@ -1186,7 +1185,7 @@ function cookingStepGuide(current, pending, onOpen, { full = false, open = false
       check: '到点检查',
       watch: '进行中',
       resume: '待继续',
-      start: (ordered[0]?.start ?? 0) > now + minutesMs ? '待开工' : stepLabels[0],
+      start: !ordered[0]?.parallelStart && (ordered[0]?.start ?? 0) > now + minutesMs ? '待开工' : stepLabels[0],
     }[cue.action] ?? '等待条件';
     const parallelLabel = (task) => {
       if (!task.parallelStart) return null;

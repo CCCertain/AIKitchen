@@ -1,6 +1,8 @@
 """Local desktop demo. Serve the interface and share the existing menu API."""
 
 import argparse
+import hashlib
+from functools import lru_cache
 from http import HTTPStatus
 import json
 import mimetypes
@@ -42,6 +44,23 @@ STATIC = {
 }
 
 
+@lru_cache(maxsize=2)
+def _validated_catalog(source, snapshot, modified):
+    # Only use the prebuilt timing overlay for the exact illustrated revision.
+    data = snapshot.read_bytes()
+    if json.loads(data).get("timingSource") == hashlib.sha256(source).hexdigest():
+        return data
+    return source
+
+
+def published_catalog():
+    original = merged_asset(ASSETS / "recipe_library.json", ART_MANIFEST)
+    snapshot = ASSETS / "desktop" / "recipe_library.json"
+    if original is None or not snapshot.is_file():
+        return original
+    return _validated_catalog(original, snapshot, snapshot.stat().st_mtime_ns)
+
+
 class DesktopHandler(Handler):
     def _local_request(self):
         host = self.headers.get('Host', '')
@@ -78,7 +97,11 @@ class DesktopHandler(Handler):
         if file is None or not file.is_file():
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        content = merged_asset(file, ART_MANIFEST) if path.startswith('/assets/') else None
+        content = None
+        if path == '/assets/recipe_library.json':
+            content = published_catalog()
+        elif path.startswith('/assets/'):
+            content = merged_asset(file, ART_MANIFEST)
         if content is None:
             content = file.read_bytes()
         mime = mimetypes.guess_type(file.name)[0] or 'application/octet-stream'
@@ -166,6 +189,9 @@ def compile_planner():
     additional_catalog = ART_MANIFEST.with_name('additional_recipes.json')
     if additional_catalog.is_file():
         index_dependencies.append(additional_catalog)
+    snapshot = ASSETS / 'desktop' / 'recipe_library.json'
+    if snapshot.is_file():
+        index_dependencies.append(snapshot)
     build_index = not _up_to_date(RECIPE_INDEX, index_dependencies)
     if not build_planner and not build_index:
         return
@@ -187,7 +213,7 @@ def compile_planner():
             generated = Path(temporary) / RECIPE_INDEX.name
             subprocess.run([dart, 'run', str(FRONTEND / 'export_recipe_catalog.dart'), str(generated)],
                            check=True, cwd=PROJECT)
-            refresh_index(generated, ASSETS / 'recipe_library.json', ART_MANIFEST)
+            refresh_index(generated, ASSETS / 'recipe_library.json', ART_MANIFEST, published_catalog())
             generated.replace(RECIPE_INDEX)
 
 

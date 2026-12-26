@@ -9,6 +9,11 @@ import re
 import subprocess
 from urllib.parse import quote
 
+if __package__:
+    from .recipe_timing import annotate
+else:
+    from recipe_timing import annotate
+
 
 KIND = {'aquatic': '荤菜', 'breakfast': '早餐', 'condiment': '调味', 'dessert': '甜点',
         'drink': '饮品', 'meat_dish': '荤菜', 'semi-finished': '备料', 'soup': '汤',
@@ -189,6 +194,8 @@ def main():
                 if entry:
                     recipes[entry['id']] = entry
     data = {'version':1,'recipes':list(recipes.values())}
+    for recipe in data['recipes']:
+        annotate(recipe)
     args.output.write_text(json.dumps(data, ensure_ascii=False, separators=(',',':'))+'\n', encoding='utf-8')
     print(dict(Counter(recipe['collection'] for recipe in recipes.values())))
 
