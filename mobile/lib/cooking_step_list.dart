@@ -142,14 +142,14 @@ class CookingStepRow extends StatelessWidget {
         : BoxDecoration(
             color: translucent
                 ? (p.isDark
-                      ? const Color(0x401A1522)
+                      ? const Color(0x44161A22)
                       : const Color(0x52FFFFFF))
                 : p.glass.withValues(alpha: p.isDark ? 0.56 : 0.72),
             borderRadius: BorderRadius.circular(radius),
             border: Border.all(
               color: translucent
                   ? (p.isDark
-                        ? const Color(0x28FFE8D6)
+                        ? const Color(0x2AE6EEF8)
                         : const Color(0x70FFFFFF))
                   : p.glassEdge,
               width: 0.8,

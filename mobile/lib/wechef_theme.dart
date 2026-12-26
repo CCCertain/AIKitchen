@@ -359,7 +359,8 @@ class WcHeroSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = WcPalette.of(context);
-    final aura = glowColor ?? p.heroAccent;
+    final aura =
+        glowColor ?? (p.isDark ? const Color(0xFFB6C3D8) : p.heroAccent);
     final card = Container(
       margin: margin,
       decoration: BoxDecoration(
@@ -403,7 +404,7 @@ class WcHeroSurface extends StatelessWidget {
                 ),
               ),
             ),
-            // 顶部细香槟高光边线
+            // 顶部细高光边线（日间香槟暖白，夜间清透银白）
             Positioned(
               top: 0,
               left: 20,
@@ -415,7 +416,9 @@ class WcHeroSurface extends StatelessWidget {
                     gradient: LinearGradient(
                       colors: [
                         Colors.transparent,
-                        const Color(0x4DFFEAD6),
+                        p.isDark
+                            ? const Color(0x3DEAF0F8)
+                            : const Color(0x4DFFEAD6),
                         Colors.transparent,
                       ],
                     ),
@@ -669,7 +672,7 @@ class WcTag extends StatelessWidget {
       final accent = tone ?? (positive ? p.heroAccent : p.heroMuted);
       bg = positive || tone != null
           ? accent.withValues(alpha: 0.18)
-          : const Color(0x18FFF0E0);
+          : const Color(0x18E6EEF8);
       fg = positive || tone != null ? accent : p.heroInk;
       border = accent.withValues(alpha: 0.28);
     } else if (tone != null) {
@@ -943,7 +946,7 @@ void showWcToast(BuildContext context, String message) {
       duration: const Duration(milliseconds: 1600),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0x2EFFEAD6), width: 0.8),
+        side: const BorderSide(color: Color(0x2AE6EEF8), width: 0.8),
       ),
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 86),
       content: Row(
@@ -1100,7 +1103,7 @@ ThemeData buildWechefTheme(Brightness brightness) {
       style: OutlinedButton.styleFrom(
         foregroundColor: p.ink,
         backgroundColor: p.isDark
-            ? const Color(0x38251E26)
+            ? const Color(0x381C212B)
             : const Color(0x80FFFFFF),
         side: BorderSide(color: p.isDark ? p.glassEdge : Wc.lineStrong, width: 0.9),
         minimumSize: const Size(48, 48),
@@ -1123,7 +1126,7 @@ ThemeData buildWechefTheme(Brightness brightness) {
       ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: Color(0x2EFFEAD6), width: 0.8),
+        side: const BorderSide(color: Color(0x2AE6EEF8), width: 0.8),
       ),
     ),
     switchTheme: SwitchThemeData(

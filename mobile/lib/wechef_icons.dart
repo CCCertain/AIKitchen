@@ -488,26 +488,26 @@ class _HearthAuraPainter extends CustomPainter {
     final r = math.min(size.width, size.height) * 0.5;
     final pulse = math.sin(breath * math.pi); // 0 -> 1 -> 0 smooth wave
 
-    // 1. 柔和多层暖色径向光晕（直接融入大气渐变，无硬边、无卡片）
+    // 1. 柔和多层径向光晕（日间暖瓷余温，夜间纯净银月清辉、零黄偏色）
     final outerGlowR = r * (0.98 + pulse * 0.04);
     final warmTint = isDelayed
-        ? (isDark ? const Color(0xFFEF8259) : const Color(0xFFE37852))
-        : (isDark ? const Color(0xFFF09460) : const Color(0xFFF2AA7E));
+        ? (isDark ? const Color(0xFFEB8274) : const Color(0xFFE37852))
+        : (isDark ? const Color(0xFFA6B3C8) : const Color(0xFFF2AA7E));
     canvas.drawCircle(
       c,
       outerGlowR,
       Paint()
         ..shader = RadialGradient(
           colors: [
-            warmTint.withValues(alpha: isDark ? 0.28 : 0.26),
-            warmTint.withValues(alpha: isDark ? 0.11 : 0.10),
+            warmTint.withValues(alpha: isDark ? 0.22 : 0.26),
+            warmTint.withValues(alpha: isDark ? 0.09 : 0.10),
             Colors.transparent,
           ],
           stops: const [0.0, 0.54, 1.0],
         ).createShader(Rect.fromCircle(center: c, radius: outerGlowR)),
     );
 
-    // 2. 内层温润瓷光核（丝白柔光，承托焦点数）
+    // 2. 内层透光核（日间暖瓷白，夜间清透银月晶核）
     final coreR = r * (0.65 + pulse * 0.02);
     canvas.drawCircle(
       c,
@@ -518,8 +518,8 @@ class _HearthAuraPainter extends CustomPainter {
           radius: 0.95,
           colors: isDark
               ? [
-                  const Color(0x28FFE7D6),
-                  const Color(0x12F2A472),
+                  const Color(0x26EBF1FA),
+                  const Color(0x129EACC2),
                   Colors.transparent,
                 ]
               : [
@@ -531,12 +531,12 @@ class _HearthAuraPainter extends CustomPainter {
         ).createShader(Rect.fromCircle(center: c, radius: coreR)),
     );
 
-    // 3. 三道极细同心瓷盘/余温微澜细环（手工陶器开口留白韵味）
+    // 3. 三道极细同心瓷盘/月环微澜细环
     final outerRingR = r * (0.91 + pulse * 0.014);
     final midRingR = r * (0.77 + pulse * 0.011);
     final innerRingR = r * 0.64;
 
-    // 外环：带顶部蒸汽开口的温润细弧
+    // 外环：带顶部开口的细弧
     final outerRect = Rect.fromCircle(center: c, radius: outerRingR);
     canvas.drawArc(
       outerRect,
@@ -548,11 +548,11 @@ class _HearthAuraPainter extends CustomPainter {
         ..strokeWidth = 0.85
         ..strokeCap = StrokeCap.round
         ..color = isDark
-            ? const Color(0x2BFFEAD9)
+            ? const Color(0x2CE6EEF8)
             : const Color(0x30C7825E),
     );
 
-    // 中环：微光泽完整瓷环 + 暖色渐隐高光弧
+    // 中环：微光泽完整细环 + 渐隐高光弧
     canvas.drawCircle(
       c,
       midRingR,
@@ -560,7 +560,7 @@ class _HearthAuraPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.9
         ..color = isDark
-            ? const Color(0x24F2A472)
+            ? const Color(0x24C6D2E4)
             : const Color(0x88FFFFFF),
     );
     canvas.drawArc(
@@ -572,10 +572,10 @@ class _HearthAuraPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.15
         ..strokeCap = StrokeCap.round
-        ..color = warmTint.withValues(alpha: isDark ? 0.52 : 0.45),
+        ..color = warmTint.withValues(alpha: isDark ? 0.50 : 0.45),
     );
 
-    // 内环：极克制釉瓷细边
+    // 内环：极克制晶面细边
     canvas.drawCircle(
       c,
       innerRingR,
@@ -583,11 +583,11 @@ class _HearthAuraPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.75
         ..color = isDark
-            ? const Color(0x29FFEAD9)
+            ? const Color(0x2AE6EEF8)
             : const Color(0xB8FFFFFF),
     );
 
-    // 中环一粒轻盈余温光点（象征齐桌节拍指针）
+    // 中环一粒轻盈光点（象征齐桌节拍指针）
     final dotAngle = -math.pi * 0.18 + pulse * 0.14;
     final dotPos = Offset(
       c.dx + math.cos(dotAngle) * midRingR,
@@ -601,10 +601,10 @@ class _HearthAuraPainter extends CustomPainter {
     canvas.drawCircle(
       dotPos,
       2.1,
-      Paint()..color = isDark ? const Color(0xFFFFD8BE) : accent,
+      Paint()..color = isDark ? const Color(0xFFF0F5FC) : accent,
     );
 
-    // 4. 两缕极轻柔上浮丝绸热气曲线（Wechef 独有温暖烟火呼吸意象）
+    // 4. 两缕极轻柔上浮丝绸热气曲线
     void drawSteamArc({
       required double xOffsetFrac,
       required double heightFrac,
@@ -632,7 +632,7 @@ class _HearthAuraPainter extends CustomPainter {
         startY,
       );
       final baseColor = isDark
-          ? const Color(0xFFFFDFC8)
+          ? const Color(0xFFDCE5F2)
           : const Color(0xFFD67B52);
       canvas.drawPath(
         path,

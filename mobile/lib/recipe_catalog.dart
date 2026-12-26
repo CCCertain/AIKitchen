@@ -401,7 +401,7 @@ class _RecipeGalleryState extends State<_RecipeGallery> {
                     color: Wc.obsidian.withValues(alpha: 0.72),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: const Color(0x30FFEAD6),
+                      color: const Color(0x2EE6EEF8),
                       width: 0.7,
                     ),
                   ),
@@ -425,7 +425,7 @@ class _RecipeGalleryState extends State<_RecipeGallery> {
                       color: Wc.obsidian.withValues(alpha: 0.76),
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(
-                        color: const Color(0x2EFFEAD6),
+                        color: const Color(0x2CE6EEF8),
                         width: 0.8,
                       ),
                     ),

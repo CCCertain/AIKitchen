@@ -425,7 +425,7 @@ class _FallbackWarmPainter extends CustomPainter {
     )!;
     final low = Color.lerp(
       const Color(0xFFF3E6DF),
-      const Color(0xFF241D18),
+      const Color(0xFF11141A),
       night,
     )!;
     canvas.drawRect(
@@ -463,7 +463,7 @@ class _FallbackWarmPainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            night > 0.5 ? const Color(0x475E4530) : const Color(0x46F0C0B6),
+            night > 0.5 ? const Color(0x423E4554) : const Color(0x46F0C0B6),
             Colors.transparent,
           ],
         ).createShader(Rect.fromCircle(center: orb2, radius: size.width * 0.72)),

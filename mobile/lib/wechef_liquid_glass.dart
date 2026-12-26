@@ -210,9 +210,9 @@ class WcLiquidGlassCapsulePainter extends CustomPainter {
     // 1. 透光环境着色玻璃基底（上下微渐层模拟厚度）
     final baseColors = dark
         ? [
-            const Color(0x96271F2A),
-            const Color(0x7C1D1722),
-            const Color(0x9416111B),
+            const Color(0x961A1E26),
+            const Color(0x7C14181F),
+            const Color(0x940F1218),
           ]
         : [
             const Color(0xB4FFFDFB),
@@ -264,7 +264,7 @@ class WcLiquidGlassCapsulePainter extends CustomPainter {
             begin: Alignment.bottomCenter,
             end: Alignment.topCenter,
             colors: [
-              (dark ? const Color(0xFFFFE5D0) : Colors.white).withValues(
+              (dark ? const Color(0xFFE6ECF5) : Colors.white).withValues(
                 alpha: dark ? 0.07 * spec.rimAlpha : 0.34 * spec.rimAlpha,
               ),
               Colors.transparent,
@@ -276,13 +276,13 @@ class WcLiquidGlassCapsulePainter extends CustomPainter {
 
     // 3. 左上 → 右下曲面倒角高光描边（融入环境色，不生硬）
     final rimColorTopLeft = dark
-        ? const Color(0xFFFFEAD8).withValues(alpha: spec.rimAlpha * 0.85)
+        ? const Color(0xFFEAF0F8).withValues(alpha: spec.rimAlpha * 0.85)
         : Colors.white.withValues(alpha: spec.rimAlpha);
     final rimColorMid = dark
         ? accent.withValues(alpha: spec.ambientEdgeAlpha * 0.42)
         : accent.withValues(alpha: spec.ambientEdgeAlpha * 0.32);
     final rimColorBottomRight = dark
-        ? const Color(0xFFFFDFC8).withValues(alpha: spec.rimAlpha * 0.56)
+        ? const Color(0xFFD2DCEB).withValues(alpha: spec.rimAlpha * 0.56)
         : const Color(0xFFFFFAF5).withValues(alpha: spec.rimAlpha * 0.82);
 
     canvas.drawRRect(
@@ -320,7 +320,7 @@ class WcLiquidGlassCapsulePainter extends CustomPainter {
           ..shader = LinearGradient(
             colors: [
               Colors.transparent,
-              (dark ? const Color(0xFFFFEBDC) : Colors.white).withValues(
+              (dark ? const Color(0xFFEAF0F8) : Colors.white).withValues(
                 alpha: dark ? spec.causticAlpha * 0.55 : spec.causticAlpha * 0.85,
               ),
               Colors.transparent,
@@ -414,17 +414,17 @@ class WcLiquidGlassLensPainter extends CustomPainter {
     final domeColors = isDark
         ? [
             Color.lerp(
-              const Color(0xFF473746),
+              const Color(0xFF2E3440),
               accent,
-              0.16,
+              0.14,
             )!.withValues(alpha: spec.domeTopAlpha * centerAlphaScale),
-            const Color(0xFF28202B).withValues(
+            const Color(0xFF1D222B).withValues(
               alpha: spec.domeMidAlpha * centerAlphaScale,
             ),
             Color.lerp(
-              const Color(0xFF3E2F3B),
+              const Color(0xFF262C36),
               accent,
-              0.20,
+              0.18,
             )!.withValues(alpha: spec.domeBottomAlpha * centerAlphaScale),
           ]
         : [
@@ -467,7 +467,7 @@ class WcLiquidGlassLensPainter extends CustomPainter {
           radius: 0.92,
           colors: isDark
               ? [
-                  const Color(0xFFFFECDC).withValues(
+                  const Color(0xFFEDF2FA).withValues(
                     alpha: spec.causticAlpha * 0.34,
                   ),
                   accent.withValues(alpha: spec.ambientEdgeAlpha * 0.14),
@@ -484,12 +484,12 @@ class WcLiquidGlassLensPainter extends CustomPainter {
         ).createShader(domeSpotRect),
     );
 
-    // 3b. 曲面内边缘色散环（环境暖柿/香槟色在厚玻璃边沿轻柔折射）
+    // 3b. 曲面内边缘色散环（夜间纯净冷银月白折射，日间柔杏瓷色散边）
     final ambientWarm = isDark
-        ? const Color(0xFFF2A472) // 暖琥珀铜雾
+        ? const Color(0xFFBCC7D8) // 纯净冷银雾光（无黄调）
         : const Color(0xFFF29876); // 清透柔杏柿色散边
     final ambientChampagne = isDark
-        ? const Color(0xFFFFE5CF)
+        ? const Color(0xFFEAF0F8)
         : const Color(0xFFFFE9D6);
     final dispersionShift = velocitySkew * 0.35;
     canvas.drawRRect(
@@ -539,13 +539,13 @@ class WcLiquidGlassLensPainter extends CustomPainter {
 
     // 4. 外周曲面环绕高光倒角（SweepGradient 紧贴药丸圆角弯曲折射！）
     final specPeak = isDark
-        ? const Color(0xFFFFEBD8).withValues(alpha: spec.rimAlpha)
+        ? const Color(0xFFF0F5FC).withValues(alpha: spec.rimAlpha)
         : Colors.white.withValues(alpha: spec.rimAlpha);
     final specSecondary = isDark
-        ? const Color(0xFFF4B68A).withValues(alpha: spec.rimAlpha * 0.68)
+        ? const Color(0xFFC2CDDE).withValues(alpha: spec.rimAlpha * 0.68)
         : const Color(0xFFFFF1E4).withValues(alpha: spec.rimAlpha * 0.86);
     final specValley = isDark
-        ? const Color(0xFFFFEAD8).withValues(alpha: spec.rimAlpha * 0.14)
+        ? const Color(0xFFE6EEF8).withValues(alpha: spec.rimAlpha * 0.14)
         : accent.withValues(alpha: spec.ambientEdgeAlpha * 0.42);
 
     canvas.drawRRect(
@@ -588,7 +588,7 @@ class WcLiquidGlassLensPainter extends CustomPainter {
           ..shader = LinearGradient(
             colors: [
               Colors.transparent,
-              (isDark ? const Color(0xFFFFEFE2) : Colors.white).withValues(
+              (isDark ? const Color(0xFFF2F6FC) : Colors.white).withValues(
                 alpha: spec.causticAlpha,
               ),
               Colors.transparent,
@@ -616,7 +616,7 @@ class WcLiquidGlassLensPainter extends CustomPainter {
           ..shader = LinearGradient(
             colors: [
               Colors.transparent,
-              (isDark ? const Color(0xFFF5BC94) : const Color(0xFFFFF8F2))
+              (isDark ? const Color(0xFFC4CFE0) : const Color(0xFFFFF8F2))
                   .withValues(alpha: spec.causticAlpha * 0.78),
               Colors.transparent,
             ],
@@ -1370,8 +1370,9 @@ class _WcLiquidSegmentedState extends State<WcLiquidSegmented>
     final useDark = widget.onDark || p.isDark;
     final reduce = _reduceMotionActive(context);
     final blurSigma = reduce ? 0.0 : 12.0;
+    final glassAccent = useDark ? const Color(0xFFE6ECF5) : p.accent;
     final activeColor = widget.accentActiveText
-        ? (useDark ? p.heroAccent : p.accent)
+        ? (useDark ? const Color(0xFFF3F5F8) : p.accent)
         : (useDark ? p.heroInk : p.ink);
     final inactiveColor = useDark ? p.heroMuted : p.inkSoft;
 
@@ -1392,7 +1393,7 @@ class _WcLiquidSegmentedState extends State<WcLiquidSegmented>
                 onDark: widget.onDark,
                 style: glassStyle,
                 gloss: glassGloss,
-                accent: useDark ? p.heroAccent : p.accent,
+                accent: glassAccent,
               ),
               child: Padding(
                 padding: const EdgeInsets.all(3.5),
@@ -1447,9 +1448,7 @@ class _WcLiquidSegmentedState extends State<WcLiquidSegmented>
                                           isDark: useDark,
                                           style: glassStyle,
                                           gloss: glassGloss,
-                                          accent: useDark
-                                              ? p.heroAccent
-                                              : p.accent,
+                                          accent: glassAccent,
                                           radius: innerR,
                                           stretch: stretch,
                                           velocitySkew:
@@ -1751,21 +1750,21 @@ class _WcLiquidSwitchState extends State<WcLiquidSwitch>
                       final knobTop = (_trackH - knobH) * 0.5;
 
                       final offBg = p.isDark
-                          ? const Color(0x8828202B)
+                          ? const Color(0x881D222B)
                           : const Color(0x94EAE0D7);
                       final onBgTop = activeTone.withValues(
                         alpha: p.isDark ? 0.86 : 0.90,
                       );
                       final onBgBottom = Color.lerp(
                         activeTone,
-                        p.isDark ? const Color(0xFFC46D3E) : Wc.accentHover,
+                        p.isDark ? const Color(0xFF9AA8BC) : Wc.accentHover,
                         0.32,
                       )!.withValues(alpha: p.isDark ? 0.82 : 0.94);
 
                       final trackTop = Color.lerp(offBg, onBgTop, t)!;
                       final trackBottom = Color.lerp(
                         p.isDark
-                            ? const Color(0x961D1722)
+                            ? const Color(0x9614181F)
                             : const Color(0xA6DFD3C8),
                         onBgBottom,
                         t,
@@ -1789,7 +1788,7 @@ class _WcLiquidSwitchState extends State<WcLiquidSwitch>
                                 border: Border.all(
                                   color: Color.lerp(
                                     p.isDark
-                                        ? const Color(0x36FFEAD8)
+                                        ? const Color(0x30E6EEF8)
                                         : const Color(0xB8FFFFFF),
                                     activeTone.withValues(alpha: 0.45),
                                     t,
@@ -2121,18 +2120,18 @@ class _WcLiquidSliderState extends State<WcLiquidSlider>
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(3.5),
                                 color: p.isDark
-                                    ? const Color(0x28FFEAD8)
+                                    ? const Color(0x28E6EEF8)
                                     : const Color(0x1C6B5E57),
                                 border: Border.all(
                                   color: p.isDark
-                                      ? const Color(0x22FFEAD8)
+                                      ? const Color(0x22E6EEF8)
                                       : const Color(0xAAFFFFFF),
                                   width: 0.7,
                                 ),
                               ),
                             ),
                           ),
-                          // 活动高亮暖光填充条
+                          // 活动高亮晶光填充条
                           Positioned(
                             left: 2,
                             width: math.max(6.0, activeTrackW - 2),
@@ -2148,7 +2147,7 @@ class _WcLiquidSliderState extends State<WcLiquidSlider>
                                     Color.lerp(
                                       p.accent,
                                       p.isDark
-                                          ? const Color(0xFFFFD4B0)
+                                          ? const Color(0xFFCED8E8)
                                           : const Color(0xFFF39268),
                                       0.32,
                                     )!,

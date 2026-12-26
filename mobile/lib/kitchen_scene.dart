@@ -548,7 +548,7 @@ class _KitchenSceneState extends State<KitchenScene> {
     return ChoiceChip(
       key: ValueKey('station-${station.id}'),
       backgroundColor: translucent
-          ? (p.isDark ? const Color(0x4D1B1624) : const Color(0x66FFFFFF))
+          ? (p.isDark ? const Color(0x50161A22) : const Color(0x66FFFFFF))
           : null,
       selectedColor: translucent
           ? p.accent.withValues(alpha: p.isDark ? 0.34 : 0.24)
@@ -556,7 +556,7 @@ class _KitchenSceneState extends State<KitchenScene> {
       side: translucent
           ? BorderSide(
               color: p.isDark
-                  ? const Color(0x33FFE8D6)
+                  ? const Color(0x32E6EEF8)
                   : const Color(0x88FFFFFF),
               width: 0.8,
             )
@@ -624,7 +624,7 @@ class _KitchenSceneState extends State<KitchenScene> {
                       final sheetBody = Container(
                         decoration: BoxDecoration(
                           color: p.isDark
-                              ? const Color(0x5E16121E)
+                              ? const Color(0x62131720)
                               : const Color(0x68FFFBF7),
                           borderRadius: const BorderRadius.vertical(
                             top: Radius.circular(26),
@@ -632,7 +632,7 @@ class _KitchenSceneState extends State<KitchenScene> {
                           border: Border(
                             top: BorderSide(
                               color: p.isDark
-                                  ? const Color(0x36FFE8D6)
+                                  ? const Color(0x34E6EEF8)
                                   : const Color(0xA6FFFFFF),
                               width: 1.0,
                             ),

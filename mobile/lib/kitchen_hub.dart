@@ -1428,7 +1428,7 @@ class _MagazineDishCard extends StatelessWidget {
                       color: Wc.obsidian.withValues(alpha: 0.72),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: const Color(0x2EFFEAD6),
+                        color: const Color(0x2CE6EEF8),
                         width: 0.7,
                       ),
                     ),
@@ -1463,7 +1463,7 @@ class _MagazineDishCard extends StatelessWidget {
                               ? p.accent
                               : Wc.obsidian.withValues(alpha: 0.68),
                           border: Border.all(
-                            color: const Color(0x3DFFEAD6),
+                            color: const Color(0x38E6EEF8),
                             width: 0.8,
                           ),
                         ),

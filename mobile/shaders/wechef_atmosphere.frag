@@ -82,36 +82,36 @@ void main() {
   // Ethereal silk-light caustic ripple
   dayCol += vec3(0.020, 0.014, 0.010) * (drift - 0.5) + vec3(0.013, 0.009, 0.007) * (silk - 0.5);
 
-  // === NIGHT: Flowing Graphite Starlight -> Silver Moon-Mist -> Warm Champagne Hearth ===
-  // Rich, unmistakably layered gradient with flowing liquid-silk currents (zero garish blue!)
-  // #07080B deep night zenith -> #1D212A silver-slate mist -> #2A2E37 luminous moon-smoke -> #241D18 warm hearth bronze
+  // === NIGHT: Pure Cool Obsidian-Graphite -> Silver Moon-Mist -> Smoked Platinum Flow ===
+  // Rich, unmistakably layered flowing silk gradient with ZERO yellowish/brown tint and ZERO overly-blue cast!
+  // #07080B deep obsidian zenith -> #1C2029 silver-slate mist -> #2B303C luminous moon-smoke -> #11141B deep smoked platinum
   vec3 nightTop = vec3(0.028, 0.032, 0.044);    // #07080B
-  vec3 nightUpper = vec3(0.118, 0.132, 0.162);  // #1E2229
-  vec3 nightMid = vec3(0.168, 0.182, 0.214);    // #2B2E37
-  vec3 nightLow = vec3(0.148, 0.118, 0.098);    // #261E19 (subtle warm bronze dusk base)
+  vec3 nightUpper = vec3(0.110, 0.125, 0.158);  // #1C2028
+  vec3 nightMid = vec3(0.172, 0.190, 0.232);    // #2C303B
+  vec3 nightLow = vec3(0.068, 0.078, 0.102);    // #11141A (pure cool smoked-obsidian base, zero yellow)
 
   vec3 nightCol = mix(nightTop, nightUpper, smoothstep(0.00, 0.36, uv.y));
-  nightCol = mix(nightCol, nightMid, smoothstep(0.24, 0.56, uv.y) * (1.0 - smoothstep(0.62, 0.92, uv.y)) * 0.82);
+  nightCol = mix(nightCol, nightMid, smoothstep(0.24, 0.56, uv.y) * (1.0 - smoothstep(0.62, 0.92, uv.y)) * 0.84);
   nightCol = mix(nightCol, nightLow, smoothstep(0.56, 0.99, uv.y));
 
-  // Visibly flowing diagonal silver-pearl & champagne-smoke liquid-silk currents
-  nightCol += vec3(0.115, 0.125, 0.148) * ribbonA * 0.62;
-  nightCol += vec3(0.145, 0.118, 0.094) * ribbonB * 0.46;
+  // Visibly flowing diagonal silver-pearl & mist-platinum liquid-silk currents (pure neutral-cool silver)
+  nightCol += vec3(0.120, 0.128, 0.146) * ribbonA * 0.64;
+  nightCol += vec3(0.098, 0.106, 0.122) * ribbonB * 0.48;
 
   // Flowing silver-ivory moonlit cloud halo drifting gently from the upper-right sky
   vec2 moonPos = vec2(0.30 * aspect + 0.08 * sin(phase), 0.15 + 0.06 * cos(phase));
-  float moonHalo = exp(-length(p - moonPos) * 1.72);
-  nightCol += vec3(0.38, 0.41, 0.47) * moonHalo * 0.36;
+  float moonHalo = exp(-length(p - moonPos) * 1.70);
+  nightCol += vec3(0.40, 0.43, 0.48) * moonHalo * 0.38;
 
-  // Drifting mid-left pearl-graphite aurora swell (gives clear diagonal depth & flow)
-  vec2 nebulaCenter = vec2(-0.20 * aspect + 0.15 * cos(phase), 0.45 + 0.11 * sin(phase));
-  float nebula = exp(-length((p - nebulaCenter) * vec2(0.95, 1.25)) * 1.78);
-  nightCol += vec3(0.20, 0.215, 0.255) * nebula * 0.40;
+  // Drifting mid-left pearl-graphite aurora swell (clear diagonal depth & flow)
+  vec2 nebulaCenter = vec2(-0.20 * aspect + 0.15 * cos(phase), 0.46 + 0.11 * sin(phase));
+  float nebula = exp(-length((p - nebulaCenter) * vec2(0.95, 1.25)) * 1.76);
+  nightCol += vec3(0.21, 0.228, 0.262) * nebula * 0.42;
 
-  // Breathing warm champagne-amber hearth glow sweeping across the lower third
-  vec2 hearthPos = vec2(0.18 * sin(phase + 1.4), 0.86 + 0.07 * cos(phase));
-  float hearthGlow = exp(-length((p - hearthPos) * vec2(0.85, 1.35)) * 1.85);
-  nightCol += vec3(0.72, 0.50, 0.30) * hearthGlow * 0.22;
+  // Cool silver-mist atmospheric bounce sweeping softly across the lower third (zero yellow/amber!)
+  vec2 lowerMistPos = vec2(0.18 * sin(phase + 1.4), 0.85 + 0.07 * cos(phase));
+  float lowerMist = exp(-length((p - lowerMistPos) * vec2(0.85, 1.32)) * 1.82);
+  nightCol += vec3(0.25, 0.275, 0.315) * lowerMist * 0.34;
 
   nightCol += vec3(0.022, 0.024, 0.028) * (drift - 0.5) + vec3(0.015, 0.016, 0.019) * (silk - 0.5);
 

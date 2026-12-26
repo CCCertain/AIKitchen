@@ -5573,26 +5573,26 @@ class _LiveTimerHaloPainter extends CustomPainter {
     final r = math.min(size.width, size.height) * 0.5;
     final pulse = math.sin(breath * math.pi);
 
-    // 1. 柔和暖色径向余温光晕（无硬边、直接融入晨光/暮色大气）
+    // 1. 柔和径向光晕（日间暖瓷余温，夜间纯净银灰星辉、零黄偏色）
     final outerGlowR = r * (0.98 + pulse * 0.035);
     final warmTint = isExpired
-        ? (isDark ? const Color(0xFFFF886C) : const Color(0xFFE36846))
-        : (isDark ? const Color(0xFFF09460) : const Color(0xFFF2AA7E));
+        ? (isDark ? const Color(0xFFEB8274) : const Color(0xFFE36846))
+        : (isDark ? const Color(0xFFA6B3C8) : const Color(0xFFF2AA7E));
     canvas.drawCircle(
       c,
       outerGlowR,
       Paint()
         ..shader = RadialGradient(
           colors: [
-            warmTint.withValues(alpha: isDark ? 0.28 : 0.25),
-            warmTint.withValues(alpha: isDark ? 0.11 : 0.09),
+            warmTint.withValues(alpha: isDark ? 0.22 : 0.25),
+            warmTint.withValues(alpha: isDark ? 0.09 : 0.09),
             Colors.transparent,
           ],
           stops: const [0.0, 0.54, 1.0],
         ).createShader(Rect.fromCircle(center: c, radius: outerGlowR)),
     );
 
-    // 2. 内层温润瓷光核
+    // 2. 内层透光核
     final coreR = r * (0.65 + pulse * 0.018);
     canvas.drawCircle(
       c,
@@ -5603,8 +5603,8 @@ class _LiveTimerHaloPainter extends CustomPainter {
           radius: 0.95,
           colors: isDark
               ? const [
-                  Color(0x28FFE7D6),
-                  Color(0x12F2A472),
+                  Color(0x26EBF1FA),
+                  Color(0x129EACC2),
                   Colors.transparent,
                 ]
               : const [
@@ -5616,7 +5616,7 @@ class _LiveTimerHaloPainter extends CustomPainter {
         ).createShader(Rect.fromCircle(center: c, radius: coreR)),
     );
 
-    // 3. 三道极细同心瓷盘微澜细环
+    // 3. 三道极细同心细环
     final outerRingR = r * (0.91 + pulse * 0.012);
     final midRingR = r * (0.77 + pulse * 0.010);
     final innerRingR = r * 0.64;
@@ -5631,11 +5631,11 @@ class _LiveTimerHaloPainter extends CustomPainter {
         ..strokeWidth = 0.85
         ..strokeCap = StrokeCap.round
         ..color = isDark
-            ? const Color(0x2BFFEAD9)
+            ? const Color(0x2CE6EEF8)
             : const Color(0x30C7825E),
     );
 
-    // 中环：微光泽完整瓷环
+    // 中环：微光泽完整细环
     canvas.drawCircle(
       c,
       midRingR,
@@ -5643,11 +5643,11 @@ class _LiveTimerHaloPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0
         ..color = isDark
-            ? const Color(0x26F2A472)
+            ? const Color(0x24C6D2E4)
             : const Color(0x8FFFFFFF),
     );
 
-    // 中环实时进度弧光（进行中/暂停/到点时呈现细腻火候弧，待开始时呈柔和装饰弧）
+    // 中环实时进度弧光（进行中/暂停/到点时呈现细腻进度弧，待开始时呈柔和装饰弧）
     final midRect = Rect.fromCircle(center: c, radius: midRingR);
     if (showProgress) {
       final sweep = progress.clamp(0.06, 1.0) * math.pi * 2;
@@ -5675,7 +5675,7 @@ class _LiveTimerHaloPainter extends CustomPainter {
       canvas.drawCircle(
         tipPos,
         2.5,
-        Paint()..color = isDark ? const Color(0xFFFFDFC8) : accent,
+        Paint()..color = isDark ? const Color(0xFFF0F5FC) : accent,
       );
     } else {
       final startA = -math.pi * 0.18 + pulse * 0.14;
@@ -5702,11 +5702,11 @@ class _LiveTimerHaloPainter extends CustomPainter {
       canvas.drawCircle(
         dotPos,
         2.0,
-        Paint()..color = isDark ? const Color(0xFFFFD8BE) : accent,
+        Paint()..color = isDark ? const Color(0xFFF0F5FC) : accent,
       );
     }
 
-    // 内环釉瓷细边
+    // 内环细边
     canvas.drawCircle(
       c,
       innerRingR,
@@ -5714,7 +5714,7 @@ class _LiveTimerHaloPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.75
         ..color = isDark
-            ? const Color(0x29FFEAD9)
+            ? const Color(0x2AE6EEF8)
             : const Color(0xB8FFFFFF),
     );
 
@@ -5746,7 +5746,7 @@ class _LiveTimerHaloPainter extends CustomPainter {
         startY,
       );
       final baseColor = isDark
-          ? const Color(0xFFFFDFC8)
+          ? const Color(0xFFDCE5F2)
           : const Color(0xFFD67B52);
       canvas.drawPath(
         path,
@@ -5873,12 +5873,12 @@ class _SharedGlassSurfacePainter extends CustomPainter {
     final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
     final glossMul = (0.65 + gloss * 0.45).clamp(0.7, 1.15);
 
-    // 1. 连续通透玻璃基底（日间暖瓷微透，夜间午夜蓝靛透晶玻璃）
+    // 1. 连续通透玻璃基底（日间暖瓷微透，夜间纯净墨岩冷晶玻璃）
     final baseColors = isDark
         ? const [
-            Color(0xA6131E38),
-            Color(0x8E0F182F),
-            Color(0x9E0B1224),
+            Color(0xA81A1E26),
+            Color(0x9214181F),
+            Color(0xA40F1218),
           ]
         : const [
             Color(0xCCFFFDFB),
@@ -5907,7 +5907,7 @@ class _SharedGlassSurfacePainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            (isDark ? const Color(0xFFFFEAD8) : Colors.white).withValues(
+            (isDark ? const Color(0xFFEAF0F8) : Colors.white).withValues(
               alpha: (isDark ? 0.065 : 0.34) * glossMul,
             ),
             Colors.transparent,
@@ -5918,11 +5918,11 @@ class _SharedGlassSurfacePainter extends CustomPainter {
 
     // 3. 薄边光学折射描边（左上高光 → 右下微回光，轻盈不刺眼）
     final rimPeak = isDark
-        ? const Color(0xFFFFEAD8).withValues(alpha: (0.28 * glossMul).clamp(0.16, 0.42))
+        ? const Color(0xFFEAF0F8).withValues(alpha: (0.28 * glossMul).clamp(0.16, 0.42))
         : Colors.white.withValues(alpha: (0.86 * glossMul).clamp(0.65, 0.96));
     final rimMid = accent.withValues(alpha: isDark ? 0.14 : 0.12);
     final rimBottom = isDark
-        ? const Color(0xFFFFDFC8).withValues(alpha: (0.16 * glossMul).clamp(0.10, 0.28))
+        ? const Color(0xFFD0DAE8).withValues(alpha: (0.16 * glossMul).clamp(0.10, 0.28))
         : const Color(0xFFFFFAF4).withValues(alpha: (0.68 * glossMul).clamp(0.50, 0.85));
 
     canvas.drawRRect(
@@ -5951,7 +5951,7 @@ class _SharedGlassSurfacePainter extends CustomPainter {
           ..shader = LinearGradient(
             colors: [
               Colors.transparent,
-              (isDark ? const Color(0xFFFFECDC) : Colors.white).withValues(
+              (isDark ? const Color(0xFFF0F5FC) : Colors.white).withValues(
                 alpha: (isDark ? 0.22 : 0.72) * glossMul,
               ),
               Colors.transparent,
@@ -5983,7 +5983,7 @@ class _GlassLightHairline extends StatelessWidget {
       gradient: LinearGradient(
         colors: [
           Colors.transparent,
-          (isDark ? const Color(0x28FFEFE4) : const Color(0x1F5A3F30)),
+          (isDark ? const Color(0x24E6EEF8) : const Color(0x1F5A3F30)),
           Colors.transparent,
         ],
         stops: const [0.0, 0.5, 1.0],

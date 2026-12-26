@@ -215,7 +215,7 @@ class _TopicCard extends StatelessWidget {
                           color: Wc.obsidian.withValues(alpha: 0.76),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: const Color(0x2EFFEAD6),
+                            color: const Color(0x2CE6EEF8),
                             width: 0.7,
                           ),
                         ),
