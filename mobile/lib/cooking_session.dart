@@ -25,11 +25,14 @@ import 'table_cooking.dart';
 import 'voice_service.dart';
 import 'wechef_atmosphere.dart';
 import 'wechef_theme.dart';
+import 'recipe_step_visual.dart' show RecipeImage;
+part 'shared_cooking.dart';
 
 const _second = 1000;
 
 MealBrief _restoreBrief(Map<String, dynamic> data) => MealBrief(
   scene: data['scene'] as String,
+  dishOwners:Map<String,int>.from(data['dish_owners'] as Map? ?? const {}),
   people: data['people'] as int,
   count: (data['dish_ids'] as List).length,
   budgetCents: data['budget'] as int,
@@ -275,6 +278,7 @@ Future<void> openCooking(
   final data = <String, dynamic>{
     'id': id,
     'scene': brief.scene,
+    if(brief.dishOwners.isNotEmpty)'dish_owners':brief.dishOwners,
     'people': brief.people,
     'budget': brief.budgetCents,
     'target': brief.serveAt.millisecondsSinceEpoch,
@@ -483,6 +487,18 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         (_graph?.dishIds(task) ?? [taskDishId(task.id)]).contains(id),
   );
   late bool _kitchenView = widget.initialKitchenView;
+  late bool _shared = _brief.dishOwners.isNotEmpty && !_kitchenView;
+  Future<void> _sharedWrites=Future.value();
+  void _sharedAction(DishTask task,String action){
+    _sharedWrites=_sharedWrites.then((_)async{
+      if(!mounted)return;
+      final slot=_forecastNow().windows[task.id];
+      if(slot==null)return;
+      final error=_applyAct(task,slot,action);
+      if(error!=null){ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(error)));return;}
+      await _persistAct(task);
+    });
+  }
   String? _focusedListTask;
   bool _byTime = false;
   String? _selectedCook;
@@ -889,6 +905,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   }
 
   String? _applyCookingMenu(List<Dish> menu, String message) {
+    if(_brief.dishOwners.isNotEmpty)return '双人跟做已固定分工，请先结束本餐再重新配菜。';
     final portions = _portionFactors;
     final updatedPortions = mealPortionFactors(
       menu,
@@ -939,6 +956,10 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   }
 
   Future<void> _changeMenu() async {
+    if(_brief.dishOwners.isNotEmpty){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('双人跟做已固定菜单和分工。')));
+      return;
+    }
     if (_saving) return;
     final untouched = _menu.where((dish) => !_startedDish(dish.id)).toList();
     if (untouched.isEmpty) return;
@@ -1431,6 +1452,10 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   }
 
   Future<void> _openAssistant() async {
+    if(_brief.dishOwners.isNotEmpty){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('双人跟做时请在各自的步骤卡片操作。')));
+      return;
+    }
     if (_saving) return;
     final started = [
       for (final dish in _menu)
@@ -1569,6 +1594,14 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             ? remaining[a.id]!.start.compareTo(remaining[b.id]!.start)
             : rank;
       });
+    if(_shared && !allFinished && brief.dishOwners.isNotEmpty){
+      return SharedCooking(
+        tasks:ordered,graph:_graph!,owners:brief.dishOwners,menu:menu,
+        facts:_facts,now:now,resources:_resources,
+        ready:(t)=>priority(t)==1, act:_sharedAction,
+        exit:()=>setState(()=>_shared=false),
+      );
+    }
     final attentionTasks = [
       for (final task in ordered)
         (
@@ -2156,6 +2189,8 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                   _kitchenView = !_kitchenView;
                 }),
               ),
+              if(brief.dishOwners.isNotEmpty && !allFinished)
+                IconButton(tooltip:'双人跟做',onPressed:()=>setState(()=>_shared=true),icon:const Icon(Icons.view_week_outlined)),
               if (!_kitchenView) ...[
                 const SizedBox(width: 4),
                 _horizonIconButton(

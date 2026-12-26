@@ -224,6 +224,7 @@ Map<String, ActualWindow> _balanceCooks(
     var gain = 0;
     String? move, to;
     for (final task in tasks) {
+      if (!task.recipe.needs.contains('cook')) continue;
       final owner = owners[task.id];
       if (owner == null) continue;
       final slot = result[task.id]!;

@@ -89,6 +89,8 @@ void main() {
         find.byKey(const Key('meal-description')),
         '三个人吃，做两道菜，预算1元，两个小时后开饭',
       );
+      await tester.ensureVisible(find.text('补充人数、预算和食材'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('补充人数、预算和食材'));
       await tester.pumpAndSettle();
       final field = find.byKey(const Key('budget'));

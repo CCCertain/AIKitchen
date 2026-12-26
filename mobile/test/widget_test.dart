@@ -39,6 +39,7 @@ void main() {
           .group(1)!;
       expect(int.parse(count), greaterThan(3));
       expect(find.text('离线菜谱推荐'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('各道菜的做法'), 180);
       expect(find.text('各道菜的做法'), findsOneWidget);
       expect(find.text('做法'), findsWidgets);
       expect(find.text('开饭安排'), findsNothing);
@@ -151,8 +152,9 @@ void main() {
       await tester.tap(find.text('推荐菜单'));
       await tester.pumpAndSettle();
       expect(find.text('家常 · 3 人 · 4 道'), findsOneWidget);
+      await tester.scrollUntilVisible(find.textContaining('按 3 人共享换算'),120);
       expect(find.textContaining('按 3 人共享换算'), findsOneWidget);
-      final eggs = find.text('番茄炒蛋').hitTestable();
+      final eggs = find.descendant(of:find.byType(ExpansionTile),matching:find.text('番茄炒蛋')).hitTestable();
       await tester.scrollUntilVisible(eggs, 100);
       if (find.text('96 克').evaluate().isEmpty) {
         await tester.tap(eggs);
@@ -176,11 +178,14 @@ void main() {
     );
     await tester.tap(find.text('推荐菜单'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('各道菜的做法'),120);
     expect(find.text('各道菜的做法'), findsOneWidget);
-    expect(find.text('番茄炒蛋'), findsOneWidget);
-    await tester.tap(find.text('番茄炒蛋').hitTestable());
+    final firstRecipe=find.descendant(of:find.byType(ExpansionTile),matching:find.text('番茄炒蛋'));
+    await tester.scrollUntilVisible(firstRecipe,100);
+    expect(firstRecipe, findsOneWidget);
+    await tester.tap(firstRecipe);
     await tester.pumpAndSettle();
-    final rice = find.text('米饭').hitTestable();
+    final rice = find.descendant(of:find.byType(ExpansionTile),matching:find.text('米饭')).hitTestable();
     await tester.scrollUntilVisible(rice, 120);
     await tester.tap(rice);
     await tester.pumpAndSettle();

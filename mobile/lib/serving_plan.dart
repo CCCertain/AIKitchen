@@ -172,6 +172,8 @@ int fastestMinutes(
   Map<String, List<String>> resources,
   CookSkills skills,
 ) {
+  final fixed=task.recipe.needs.where((n)=>n.startsWith('owner_')).firstOrNull;
+  if(fixed!=null)return taskMinutesFor(task,resources[fixed]!,skills);
   if (skills.isEmpty || !task.recipe.needs.contains('cook')) {
     return task.recipe.minutes;
   }
@@ -414,6 +416,9 @@ String _bottleneckMessage(
     return minutes == 0 ? a.kind.compareTo(b.kind) : minutes;
   });
   final top = resourceBounds.firstOrNull;
+  if(top!=null&&top.kind.startsWith('owner_')&&top.minutes>lowerBound.chain){
+    return '$base$lateNote这位下厨人需要 ${top.minutes} 分钟，试试调整整道菜的分工。';
+  }
   if (top != null && top.minutes > lowerBound.chain) {
     final otherMax = resourceBounds
         .skip(1)

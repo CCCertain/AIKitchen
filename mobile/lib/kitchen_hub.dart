@@ -41,11 +41,13 @@ enum _KitchenShortcut {
 class KitchenHub extends StatefulWidget {
   const KitchenHub({
     super.key,
+    this.onTeam,
     required this.onDesign,
     required this.onArrange,
     this.clock,
   });
 
+  final void Function(BuildContext,List<String>)? onTeam;
   final void Function(BuildContext context, MealSlot slot) onDesign;
   final OpenArrangement onArrange;
   final DateTime Function()? clock;
@@ -115,6 +117,7 @@ class _KitchenHubState extends State<KitchenHub> {
                         index: _tab,
                         children: [
                           _TableHomeStage(
+                            onTeam: widget.onTeam,
                             clock: _now,
                             isNight: isNight,
                             isCooking: isCooking,
@@ -380,6 +383,7 @@ typedef _RealTableSummary = ({
 
 class _TableHomeStage extends StatefulWidget {
   const _TableHomeStage({
+    this.onTeam,
     required this.clock,
     required this.isNight,
     required this.isCooking,
@@ -390,6 +394,7 @@ class _TableHomeStage extends StatefulWidget {
     required this.onOpenKitchen,
   });
 
+  final void Function(BuildContext,List<String>)? onTeam;
   final DateTime clock;
   final bool isNight;
   final bool isCooking;
@@ -713,6 +718,15 @@ class _TableHomeStageState extends State<_TableHomeStage> {
                 ),
               ),
 
+              if(widget.onTeam!=null)...[
+                const SizedBox(height:10),
+                OutlinedButton.icon(
+                  key:const ValueKey('team-entry'),
+                  onPressed:()=>widget.onTeam!(context,List.of(_selectedTableDishIds)),
+                  icon:const Icon(Icons.people_alt_outlined),
+                  label:const Text('双人做饭 · 选菜与分工'),
+                ),
+              ],
               // ========== 折屏下方：快捷工具 + 美食图库 + 次级快搭 ==========
               SizedBox(height: dense ? 22 : 28),
 

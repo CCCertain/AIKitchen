@@ -104,11 +104,14 @@ class TableCooking {
             'unit': part.unit,
           },
       ],
-    'handsFree': !task.recipe.needs.contains('cook'),
+    'handsFree': !task.recipe.needs.any((n)=>n=='cook'||n.startsWith('owner_')),
   };
 }
 
-Map<String, List<String>> tableResources(MealBrief brief) => brief.resources;
+Map<String, List<String>> tableResources(MealBrief brief) => brief.dishOwners.isEmpty ? brief.resources : {
+  ...brief.resources,
+  for(var i=1;i<=brief.cooks;i++) 'owner_$i':['备餐人 $i'],
+};
 
 ServingPlan planTableForServing(
   MealBrief brief,
@@ -370,7 +373,16 @@ TableCooking buildTableCooking(
       previous = result.tasks.last.id;
     }
   }
-  if (!legacy) {
+  if(brief.dishOwners.isNotEmpty){
+    // Keep each dish's preparation separate when its cook is fixed.
+    for(final (index,t) in result.tasks.indexed){
+      final owner=brief.dishOwners[result.dishIds(t).single];
+      if(owner==null || owner<1 || owner>brief.cooks) throw const MealProblem('请为每道菜选择下厨人。');
+      if(!t.recipe.needs.contains('cook')) continue;
+      result.tasks[index]=(id:t.id,dish:t.dish,previous:t.previous,advancePrep:t.advancePrep,servingWindow:t.servingWindow,
+        recipe:(title:t.recipe.title,minutes:t.recipe.minutes,needs:[for(final kind in t.recipe.needs) kind=='cook'?'owner_$owner':kind]));
+    }
+  } else if (!legacy) {
     _mergePreparation(result, menu, prepared, brief, factors, portionBases);
   }
   return result;

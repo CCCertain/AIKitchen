@@ -35,6 +35,7 @@ import 'serving_plan.dart';
 import 'taste_insights.dart';
 
 export 'wechef_brand.dart' show appDisplayName;
+part 'meal_team.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -71,6 +72,7 @@ class MyApp extends StatelessWidget {
       themeMode: wechefMood.themeModeFor(DateTime.now()),
       home: WechefAuthGate(
         child: KitchenHub(
+          onTeam:(page,ids)=>Navigator.of(page).push<void>(MaterialPageRoute(builder:(_)=>MealRequestPage(team:true,initialDishes:ids))),
           onDesign: (page, slot) => Navigator.of(page).push<void>(
             MaterialPageRoute(builder: (_) => MealRequestPage(slot: slot)),
           ),
@@ -95,11 +97,13 @@ class MealRequestPage extends StatefulWidget {
     super.key,
     this.slot,
     this.day,
+    this.team=false,
     this.forArrangement = false,
     this.initialDishes = const [],
   });
   final MealSlot? slot;
   final DateTime? day;
+  final bool team;
   final bool forArrangement;
   final List<String> initialDishes;
 
@@ -113,6 +117,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
   final _avoid = TextEditingController();
   final _inventory = TextEditingController();
   late List<String> _selectedDishes = List.of(widget.initialDishes);
+  late bool _fillMenu=widget.team && widget.initialDishes.length==1;
   final _budget = TextEditingController();
   final _people = TextEditingController();
   final _errorAnchor = GlobalKey();
@@ -153,6 +158,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
   @override
   void initState() {
     super.initState();
+    if(widget.team){_manualCooks=true;_defaults=_defaults.copyWith(cooks:2);}
     kitchen.load().then((_) {
       if (!mounted) return;
       final saved = widget.day != null && widget.slot != null
@@ -166,6 +172,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
         _defaults = value is Map
             ? KitchenEquipment.fromJson(Map<String, dynamic>.from(value))
             : KitchenEquipment.saved();
+        if(widget.team)_defaults=_defaults.copyWith(cooks:2);
       });
     });
   }
@@ -315,6 +322,10 @@ class _MealRequestPageState extends State<MealRequestPage> {
       _inventory,
       _avoid,
     ].any((field) => field.text.trim().isNotEmpty);
+    if(widget.team && !_fillMenu && _selectedDishes.length==1){
+      _showError('双人分工至少需要两道菜，请加菜或选择保留并配齐。');
+      return;
+    }
     if (description.isEmpty && !hasExtraInput && _selectedDishes.isEmpty) {
       _showError('请先描述这顿饭，或填写一项用餐条件。');
       return;
@@ -324,16 +335,14 @@ class _MealRequestPageState extends State<MealRequestPage> {
       _showError('菜谱库里暂时没有找到这道菜，试试换个菜名或用主要食材来找。');
       return;
     }
-    final exact = _selectedDishes.isNotEmpty
+    final exact = _fillMenu && _selectedDishes.isNotEmpty ? const <Dish>[] : _selectedDishes.isNotEmpty
         ? _selectedDishes.map(recipeById).whereType<Dish>().toList()
         : legacyIntent.exact
         ? legacyIntent.dishes
         : const <Dish>[];
-    final namedIds = (exact.isEmpty ? legacyIntent.dishes : exact)
-        .map((dish) => dish.id)
-        .toSet();
+    final namedIds = {..._selectedDishes, for(final d in (exact.isEmpty ? legacyIntent.dishes : exact)) d.id};
     final legacyRequestedCount = legacyIntent.requestedCount;
-    final single = exact.isEmpty ? legacyIntent.single : exact.length == 1;
+    final single = exact.isEmpty ? (_selectedDishes.isEmpty && legacyIntent.single) : exact.length == 1;
     final prefs = kitchen.object('preferences');
     final completed = kitchen.rows('cooked');
     final recentMenus = kitchen.rows('menu_suggestions');
@@ -470,6 +479,9 @@ class _MealRequestPageState extends State<MealRequestPage> {
       await rememberTasteClues(description);
       if (!mounted) return;
       final fixedCount = single ? 1 : requestedCount;
+      if(_fillMenu && _selectedDishes.isNotEmpty && fixedCount!=null && fixedCount<=namedIds.length){
+        throw const MealProblem('已选菜已达到要求的菜数，请增加菜数或选择只做选好的。');
+      }
       final constraints = briefFor(fixedCount ?? 1);
       var candidates = constraints.candidates();
       var requirePrices = inferredBudget != null;
@@ -715,14 +727,16 @@ class _MealRequestPageState extends State<MealRequestPage> {
             preview: preview,
             equipment: equipment,
             mealSlot: widget.slot,
-            onPlan: (page) => Navigator.of(page).push(
+            candidates:candidates,
+            scheduled:_hasChosenTime||widget.day!=null||suggestedServeAt()!=null,
+            onPlan: (page,brief,menu,preview,edited) => Navigator.of(page).push(
               MaterialPageRoute<void>(
                 builder: (_) => _MenuPage(
                   brief: brief,
                   candidates: candidates,
                   menu: menu,
-                  model: model,
-                  initialPlan: (plan: preview, checkedAt: checkedAt),
+                  model: edited?null:model,
+                  initialPlan: (plan: preview, checkedAt: DateTime.now()),
                   analyze:
                       widget.forArrangement &&
                       withModel &&
@@ -835,7 +849,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
           elevation: 0,
           scrolledUnderElevation: 0,
           title: Text(
-            widget.forArrangement ? '自定义整桌排程' : '定制${widget.slot?.label ?? '菜单'}',
+            widget.team?'双人做饭':widget.forArrangement ? '自定义整桌排程' : '定制${widget.slot?.label ?? '菜单'}',
             style: Wc.serifTitle(p.ink, size: 20),
           ),
         ),
@@ -846,7 +860,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (widget.forArrangement || _selectedDishes.isNotEmpty) ...[
+                ...[
                   WcCard(
                     padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                     child: Column(
@@ -857,7 +871,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
                             Expanded(
                               child: Text(
                                 _selectedDishes.isEmpty
-                                    ? '这餐要做的菜'
+                                    ? '先选必做菜'
                                     : '已选 ${selectedObjects.length} 道菜',
                                 style: TextStyle(
                                   fontFamily: Wc.fontSans,
@@ -905,6 +919,10 @@ class _MealRequestPageState extends State<MealRequestPage> {
                           ),
                         ] else ...[
                           const SizedBox(height: 6),
+                          Wrap(spacing:6,children:[
+                            ChoiceChip(label:const Text('只做选好的'),selected:!_fillMenu,onSelected:(_)=>setState(()=>_fillMenu=false)),
+                            ChoiceChip(label:const Text('保留并配齐'),selected:_fillMenu,onSelected:(_)=>setState(()=>_fillMenu=true)),
+                          ]),
                           for (final (index, dish) in selectedObjects.indexed) ...[
                             if (index > 0) Divider(height: 1, color: p.line),
                             Padding(
@@ -1477,7 +1495,7 @@ Future<RequirementIntent> _parseRequirements(
   }
 }
 
-class _MealRecipesPage extends StatelessWidget {
+class _MealRecipesPage extends StatefulWidget {
   const _MealRecipesPage({
     required this.brief,
     required this.menu,
@@ -1486,14 +1504,23 @@ class _MealRecipesPage extends StatelessWidget {
     required this.equipment,
     this.mealSlot,
     required this.onPlan,
+    required this.candidates,required this.scheduled,
   });
+  final List<Dish> candidates;
+  final bool scheduled;
   final MealBrief brief;
   final List<Dish> menu;
   final String summary;
   final ServingPlan preview;
   final KitchenEquipment equipment;
   final MealSlot? mealSlot;
-  final void Function(BuildContext) onPlan;
+  final void Function(BuildContext,MealBrief,List<Dish>,ServingPlan,bool) onPlan;
+  @override State<_MealRecipesPage> createState()=>_MealRecipesState();
+}
+class _MealRecipesState extends State<_MealRecipesPage> with _MealEditing{
+  String get summary=>edited?'已按你的选择更新菜单':widget.summary;
+  KitchenEquipment get equipment=>widget.equipment;
+  MealSlot? get mealSlot=>widget.mealSlot;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -1558,6 +1585,8 @@ class _MealRecipesPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
+          editor(),
+          const SizedBox(height:12),
           WcCard(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -1652,10 +1681,10 @@ class _MealRecipesPage extends StatelessWidget {
         ),
         child: SafeArea(
           minimum: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-          child: FilledButton(
-            onPressed: () => onPlan(context),
-            child: const Text('查看整桌排程'),
-          ),
+          child:Row(children:[
+          Expanded(child:TextButton(onPressed:()=>widget.onPlan(context,brief,menu,preview,edited),child:const Text('查看整桌排程'))),
+          Expanded(child:FilledButton(onPressed:menu.length<2?null:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>_TeamOwners(brief:brief,menu:menu,scheduled:widget.scheduled))),child:const Text('双人分工'))),
+          ]),
         ),
       ),
     );

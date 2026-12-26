@@ -1049,6 +1049,7 @@ class MealBrief {
     required this.count,
     required this.budgetCents,
     this.usesDefaultBudget = false,
+    this.dishOwners = const {},
     required this.serveAt,
     required this.request,
     required this.avoid,
@@ -1080,6 +1081,7 @@ class MealBrief {
   final int count;
   final int budgetCents;
   final bool usesDefaultBudget;
+  final Map<String,int> dishOwners;
   final DateTime serveAt;
   final String request;
   final String avoid;
@@ -1106,6 +1108,7 @@ class MealBrief {
   final RequirementIntent? intent;
 
   MealBrief copyWith({
+    Map<String,int>? dishOwners,
     String? scene,
     int? people,
     int? count,
@@ -1135,6 +1138,7 @@ class MealBrief {
     RequirementIntent? intent,
   }) => MealBrief(
     scene: scene ?? this.scene,
+    dishOwners: dishOwners ?? this.dishOwners,
     people: people ?? this.people,
     count: count ?? this.count,
     budgetCents: budgetCents ?? this.budgetCents,
