@@ -1,0 +1,1693 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Wechef 3D Kitchen</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #F6F2EC; font-family: -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    touch-action: none; user-select: none;
+  }
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #pins { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .pin {
+    position: absolute; transform: translate(-50%, -100%);
+    padding: 5px 11px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.90);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(20, 18, 16, 0.08);
+    box-shadow: 0 8px 22px rgba(20, 18, 16, 0.14);
+    color: #141210; font-size: 11.5px; font-weight: 600;
+    display: flex; align-items: center; gap: 6px; white-space: nowrap;
+    pointer-events: auto; cursor: pointer;
+    transition: transform .18s ease, background .18s ease, border-color .18s ease;
+  }
+  .pin.dark {
+    background: rgba(21, 19, 18, 0.88);
+    border-color: rgba(255, 240, 224, 0.14);
+    color: #F7F4EF;
+  }
+  .pin.selected {
+    background: #151312; color: #FFF; border-color: rgba(240, 144, 82, 0.82);
+    transform: translate(-50%, -108%) scale(1.05);
+  }
+  .pin.compact {
+    padding: 3.5px 8.5px; font-size: 10.5px; gap: 5px;
+  }
+  .pin .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .pin .dot.running { background: #E0532C; box-shadow: 0 0 8px #F09052; }
+  .pin .dot.expired { background: #E0532C; box-shadow: 0 0 11px #FF6B42; }
+  .pin .dot.paused { background: #D99126; }
+  .pin .dot.ready { background: #F09052; }
+  .pin .dot.complete { background: #2E7D5B; }
+  .pin .dot.idle { background: #8A827A; }
+  .pin::after {
+    content: ""; position: absolute; left: 50%; bottom: -6px;
+    width: 2px; height: 6px; background: currentColor; opacity: 0.45;
+    transform: translateX(-50%);
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="pins"></div>
+<script src="three.min.js"></script>
+<script>
+(function () {
+  const canvas = document.getElementById('stage');
+  const pinsHost = document.getElementById('pins');
+  if (!window.THREE) return;
+
+  const srgb = (hex) => new THREE.Color(hex).convertSRGBToLinear();
+
+  // === Procedural High-Res PBR Canvas Textures ===
+  function makeWoodTex(baseHex, grainHex, planks, vertical) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const g = c.getContext('2d');
+    g.fillStyle = baseHex;
+    g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 240; i++) {
+      g.fillStyle = grainHex;
+      g.globalAlpha = 0.04 + Math.random() * 0.08;
+      if (vertical) {
+        const x = Math.random() * 512;
+        g.fillRect(x, 0, 1 + Math.random() * 2.5, 512);
+      } else {
+        const y = Math.random() * 512;
+        g.fillRect(0, y, 512, 1 + Math.random() * 2.5);
+      }
+    }
+    if (planks > 0) {
+      g.globalAlpha = 0.16;
+      g.strokeStyle = grainHex;
+      g.lineWidth = 2;
+      const step = 512 / planks;
+      for (let i = 1; i < planks; i++) {
+        g.beginPath();
+        if (vertical) { g.moveTo(i * step, 0); g.lineTo(i * step, 512); }
+        else { g.moveTo(0, i * step); g.lineTo(512, i * step); }
+        g.stroke();
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  function makeTileTex(baseHex, groutHex, cols, rows, vary) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const g = c.getContext('2d');
+    g.fillStyle = groutHex;
+    g.fillRect(0, 0, 512, 512);
+    const w = 512 / cols, h = 512 / rows;
+    const base = new THREE.Color(baseHex);
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        const t = base.clone().offsetHSL(0, 0, (Math.random() - 0.5) * vary);
+        g.fillStyle = '#' + t.getHexString();
+        g.fillRect(col * w + 2, r * h + 2, w - 4, h - 4);
+        // subtle ceramic top glaze highlight
+        g.fillStyle = 'rgba(255,255,255,0.16)';
+        g.fillRect(col * w + 3, r * h + 3, w - 6, 3);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  function makeWindowVistaTex(skin, lighting) {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 0, 512);
+    if (lighting === 'night' || skin === 'walnutNight') {
+      grad.addColorStop(0, '#131E2E');
+      grad.addColorStop(0.55, '#1D2C3F');
+      grad.addColorStop(1, '#28323E');
+    } else if (lighting === 'dusk') {
+      grad.addColorStop(0, '#D9A78C');
+      grad.addColorStop(0.5, '#F2BE86');
+      grad.addColorStop(1, '#C99874');
+    } else if (skin === 'mistBlue') {
+      grad.addColorStop(0, '#DCEEF8');
+      grad.addColorStop(0.58, '#EEF6FA');
+      grad.addColorStop(1, '#C9DFC7');
+    } else {
+      grad.addColorStop(0, '#F5F1E6');
+      grad.addColorStop(0.55, '#FBF5E4');
+      grad.addColorStop(1, '#D2DFC6');
+    }
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 512, 512);
+
+    if (lighting === 'night' || skin === 'walnutNight') {
+      // Soft distant warm city bokeh lights
+      for (let i = 0; i < 42; i++) {
+        g.fillStyle = i % 3 === 0 ? 'rgba(255,204,132,0.55)' : 'rgba(180,210,240,0.32)';
+        g.beginPath();
+        g.arc(30 + Math.random() * 452, 260 + Math.random() * 220, 2 + Math.random() * 5, 0, Math.PI * 2);
+        g.fill();
+      }
+    } else {
+      // Soft sunlit garden greenery silhouettes
+      for (let i = 0; i < 28; i++) {
+        g.fillStyle = i % 2 === 0 ? 'rgba(128,162,118,0.28)' : 'rgba(164,192,144,0.24)';
+        g.beginPath();
+        g.arc(Math.random() * 512, 240 + Math.random() * 270, 28 + Math.random() * 68, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  // === Renderer & Scene ===
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(39, 1, 0.1, 45);
+
+  // === Procedural Studio / Architectural Environment Maps (PMREM) ===
+  function buildStudioEnv(dark) {
+    if (!THREE.PMREMGenerator) return null;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const envScene = new THREE.Scene();
+    envScene.background = srgb(dark ? 0x161413 : 0xEFECE6);
+
+    const addPanel = (w, h, d, x, y, z, hex, mult) => {
+      const col = srgb(hex).multiplyScalar(mult);
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshBasicMaterial({ color: col })
+      );
+      mesh.position.set(x, y, z);
+      envScene.add(mesh);
+    };
+
+    if (dark) {
+      // Candlelit architectural studio reflections
+      addPanel(6, 0.2, 6, 0, 5.2, 0, 0x3A3028, 1.4);
+      addPanel(0.2, 4.0, 5.0, -6.2, 2.2, 0, 0x4C6B94, 1.8);  // cool moonlight window bounce
+      addPanel(4.2, 0.35, 0.5, 0.2, 2.5, -5.5, 0xFFB970, 3.6); // warm under-cab ember strip
+      addPanel(3.2, 0.25, 0.4, -0.5, 4.2, 2.5, 0xFFD9A0, 2.8); // pendant soft specular
+      addPanel(0.2, 3.5, 4.5, 6.2, 2.0, 1.0, 0x4A3D34, 1.2);
+      addPanel(10, 0.2, 10, 0, -3.5, 0, 0x1A1512, 0.9);
+    } else {
+      // Bright editorial daylight culinary studio reflections
+      addPanel(7, 0.2, 7, 0, 5.4, 0, 0xFFFDF8, 2.4);          // ceiling softbox
+      addPanel(0.2, 4.6, 5.6, -6.2, 2.4, 0, 0xFFF7E4, 3.8);  // sunlit window key bounce
+      addPanel(0.2, 4.0, 5.0, 6.2, 2.2, 1.0, 0xDCE9F4, 1.7); // cool architectural fill
+      addPanel(5.2, 0.5, 0.4, 0.2, 2.6, -5.8, 0xFFE3B8, 2.2); // warm backsplash LED bounce
+      addPanel(10, 0.2, 10, 0, -3.5, 0, 0x8F7A64, 0.9);      // oak floor bounce
+    }
+    const rt = pmrem.fromScene(envScene, 0.045);
+    envScene.traverse((o) => {
+      if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); }
+    });
+    pmrem.dispose();
+    return rt.texture;
+  }
+  const envDay = buildStudioEnv(false);
+  const envNight = buildStudioEnv(true);
+
+  // === Soft Baked Contact Ambient-Occlusion Textures ===
+  function makeContactAoTex(kind) {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 128, 128);
+    if (kind === 'circle') {
+      const grad = g.createRadialGradient(64, 64, 14, 64, 64, 62);
+      grad.addColorStop(0.0, 'rgba(18, 13, 9, 0.50)');
+      grad.addColorStop(0.52, 'rgba(18, 13, 9, 0.24)');
+      grad.addColorStop(1.0, 'rgba(18, 13, 9, 0.0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 128, 128);
+    } else {
+      // Soft feathered rectangular shadow for cabinets, island, cutting board, appliances
+      const pad = 20;
+      g.shadowColor = 'rgba(16, 12, 9, 0.55)';
+      g.shadowBlur = 22;
+      g.fillStyle = 'rgba(16, 12, 9, 0.42)';
+      g.fillRect(pad, pad, 128 - pad * 2, 128 - pad * 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    return tex;
+  }
+  const aoCircleTex = makeContactAoTex('circle');
+  const aoRectTex = makeContactAoTex('rect');
+
+  function addContactShadow(parent, w, d, x, y, z, kind = 'rect', opacity = 0.55) {
+    const mat = new THREE.MeshBasicMaterial({
+      map: kind === 'circle' ? aoCircleTex : aoRectTex,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  }
+
+  // State (also supports URL query params ?burners=3&woks=2&steamers=1&rices=2&ovens=1&microwaves=1&skin=creamOak&lighting=morning&stove=gas)
+  const qs = new URLSearchParams(window.location.search);
+  function clampInt(raw, min, max, fallback) {
+    if (raw === null || raw === '') return fallback;
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+  }
+  function makeNamedSlots(kind, baseLabel, count, runningSet) {
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const id = i === 0 ? baseLabel : `${baseLabel} ${i + 1}`;
+      out.push({ id, kind, use: runningSet.has(id) ? 'running' : 'idle', label: id });
+    }
+    return out;
+  }
+  function buildStationsFromQuery(params) {
+    const countKeys = ['burners', 'woks', 'steamers', 'rices', 'rice_cookers', 'ovens', 'microwaves', 'stockpots'];
+    const hasCustomCounts = countKeys.some((k) => params.has(k));
+    const runningSet = new Set(
+      (params.get('running') || '').split(',').map((s) => s.trim()).filter(Boolean)
+    );
+    if (!hasCustomCounts) {
+      return [
+        { id: '备菜台', kind: 'prep', use: 'idle', label: '备菜台' },
+        { id: '灶口 1', kind: 'burner', use: 'running', label: '灶口 1' },
+        { id: '灶口 2', kind: 'burner', use: 'idle', label: '灶口 2' },
+        { id: '炒锅', kind: 'wok', use: 'running', label: '炒锅' },
+        { id: '电饭锅', kind: 'rice_cooker', use: 'idle', label: '电饭锅' },
+        { id: '出餐台', kind: 'plate', use: 'idle', label: '出餐台' },
+      ];
+    }
+    const burners = clampInt(params.get('burners'), 0, 3, 1);
+    const woks = clampInt(params.get('woks'), 0, 4, 0);
+    const steamers = clampInt(params.get('steamers'), 0, 4, 0);
+    const rices = clampInt(params.get('rices') ?? params.get('rice_cookers'), 0, 4, 0);
+    const ovens = clampInt(params.get('ovens'), 0, 4, 0);
+    const microwaves = clampInt(params.get('microwaves'), 0, 4, 0);
+    const stockpots = clampInt(params.get('stockpots'), 0, 4, 0);
+    const stations = [{ id: '备菜台', kind: 'prep', use: 'idle', label: '备菜台' }];
+    for (let i = 1; i <= burners; i++) {
+      const id = `灶口 ${i}`;
+      stations.push({ id, kind: 'burner', use: runningSet.has(id) ? 'running' : 'idle', label: id });
+    }
+    stations.push(...makeNamedSlots('wok', '炒锅', woks, runningSet));
+    stations.push(...makeNamedSlots('steamer', '蒸锅', steamers, runningSet));
+    stations.push(...makeNamedSlots('rice_cooker', '电饭锅', rices, runningSet));
+    stations.push(...makeNamedSlots('oven', '烤箱', ovens, runningSet));
+    stations.push(...makeNamedSlots('microwave', '微波炉', microwaves, runningSet));
+    stations.push(...makeNamedSlots('stockpot', '汤锅', stockpots, runningSet));
+    stations.push({ id: '出餐台', kind: 'plate', use: 'idle', label: '出餐台' });
+    return stations;
+  }
+
+  const state = {
+    skin: qs.get('skin') || 'creamOak',       // creamOak | mistBlue | walnutNight
+    lighting: qs.get('lighting') || (qs.get('skin') === 'walnutNight' ? 'night' : 'morning'),
+    stove: qs.get('stove') || 'gas',           // gas | induction
+    tableware: qs.get('tableware') || 'porcelain',
+    immersive: qs.get('immersive') === '1',
+    selected: null,
+    stations: buildStationsFromQuery(qs),
+  };
+
+  function defaultCamConfig() {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    if (state.immersive) {
+      // Live 3D cooking view: elevated chef angle + portrait-adapted FOV/distance so ALL cookware
+      // (left microwave -> steamer -> burners/woks/oven -> right rice cooker) stays cleanly in the upper 55%!
+      return {
+        yaw: 0.16,
+        pitch: 0.38,
+        dist: aspect < 0.85 ? 7.35 : 5.35,
+        lookAt: new THREE.Vector3(0.14, 0.36, -0.82),
+      };
+    }
+    return {
+      yaw: 0.24,
+      pitch: 0.33,
+      dist: aspect < 0.85 ? 6.95 : 5.35,
+      lookAt: new THREE.Vector3(0.12, 0.90, -0.66),
+    };
+  }
+
+  // Orbit camera parameters (elevated unobstructed framing so every burner & appliance is immediately visible)
+  const initCam = defaultCamConfig();
+  const cam = {
+    yaw: initCam.yaw, targetYaw: initCam.yaw,
+    pitch: initCam.pitch, targetPitch: initCam.pitch,
+    dist: initCam.dist, targetDist: initCam.dist,
+    lookAt: initCam.lookAt.clone(),
+    targetLookAt: initCam.lookAt.clone(),
+  };
+
+  // === Lighting Rig ===
+  const hemiLight = new THREE.HemisphereLight(0xFFFBF2, 0x9C8770, 0.68);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xFFF4DC, 1.45);
+  sunLight.position.set(-4.6, 3.8, 1.9);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.camera.near = 0.5;
+  sunLight.shadow.camera.far = 14;
+  sunLight.shadow.camera.left = -4.2;
+  sunLight.shadow.camera.right = 4.2;
+  sunLight.shadow.camera.top = 3.8;
+  sunLight.shadow.camera.bottom = -2.2;
+  sunLight.shadow.bias = -0.0008;
+  scene.add(sunLight);
+
+  const fillLight = new THREE.DirectionalLight(0xDCE8F4, 0.35);
+  fillLight.position.set(3.5, 2.8, 3.6);
+  scene.add(fillLight);
+
+  const underCabLight1 = new THREE.PointLight(0xFFC882, 0.75, 4.5, 1.6);
+  underCabLight1.position.set(0.3, 1.56, -1.35);
+  scene.add(underCabLight1);
+
+  const underCabLight2 = new THREE.PointLight(0xFFC882, 0.55, 4.0, 1.6);
+  underCabLight2.position.set(-1.15, 1.56, -1.25);
+  scene.add(underCabLight2);
+
+  const plinthLight = new THREE.PointLight(0xFFB45C, 0.0, 3.8, 1.7);
+  plinthLight.position.set(-0.35, 0.14, 1.28);
+  scene.add(plinthLight);
+
+  const islandSpot = new THREE.PointLight(0xFFE3BD, 0.45, 5.2, 1.5);
+  islandSpot.position.set(-0.25, 2.38, 0.55);
+  scene.add(islandSpot);
+
+  // === Shared Skin Materials ===
+  const mats = {
+    floor: new THREE.MeshStandardMaterial({ roughness: 0.60, metalness: 0.02, envMapIntensity: 0.45 }),
+    wall: new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0.0, envMapIntensity: 0.22 }),
+    backsplash: new THREE.MeshStandardMaterial({ roughness: 0.24, metalness: 0.05, envMapIntensity: 0.78 }),
+    upperCab: new THREE.MeshStandardMaterial({ roughness: 0.50, metalness: 0.02, envMapIntensity: 0.42 }),
+    lowerCab: new THREE.MeshStandardMaterial({ roughness: 0.52, metalness: 0.02, envMapIntensity: 0.42 }),
+    shakerTrim: new THREE.MeshStandardMaterial({ roughness: 0.54, metalness: 0.02, envMapIntensity: 0.40 }),
+    counter: new THREE.MeshStandardMaterial({ roughness: 0.30, metalness: 0.04, envMapIntensity: 0.62 }),
+    islandBase: new THREE.MeshStandardMaterial({ roughness: 0.52, metalness: 0.02, envMapIntensity: 0.44 }),
+    cubbyWood: new THREE.MeshStandardMaterial({ roughness: 0.50, metalness: 0.02, envMapIntensity: 0.42 }),
+    windowFrame: new THREE.MeshStandardMaterial({ roughness: 0.44, metalness: 0.05, envMapIntensity: 0.48 }),
+    windowVista: new THREE.MeshBasicMaterial(),
+    ledStrip: new THREE.MeshBasicMaterial({ color: srgb(0xFFE0A8) }),
+    plinthStrip: new THREE.MeshBasicMaterial({ color: srgb(0xFFB866), transparent: true, opacity: 0.0 }),
+    toeKick: new THREE.MeshStandardMaterial({ color: srgb(0x4A3F36), roughness: 0.72, metalness: 0.08, envMapIntensity: 0.35 }),
+    cabSeam: new THREE.MeshStandardMaterial({ color: srgb(0xC9BCAE), roughness: 0.78, metalness: 0.02, envMapIntensity: 0.2 }),
+    darkMetal: new THREE.MeshStandardMaterial({ color: srgb(0x232221), roughness: 0.32, metalness: 0.76, envMapIntensity: 1.15 }),
+    steel: new THREE.MeshStandardMaterial({ color: srgb(0xD2CFC8), roughness: 0.20, metalness: 0.88, envMapIntensity: 1.42 }),
+    brass: new THREE.MeshStandardMaterial({ color: srgb(0xD2A764), roughness: 0.24, metalness: 0.84, envMapIntensity: 1.45 }),
+    glassCooktop: new THREE.MeshStandardMaterial({ color: srgb(0x111214), roughness: 0.06, metalness: 0.36, envMapIntensity: 1.65 }),
+    terracotta: new THREE.MeshStandardMaterial({ color: srgb(0xD64D28), roughness: 0.24, metalness: 0.08, envMapIntensity: 0.98 }),
+    castIron: new THREE.MeshStandardMaterial({ color: srgb(0x262524), roughness: 0.46, metalness: 0.52, envMapIntensity: 0.88 }),
+    ceramicCream: new THREE.MeshStandardMaterial({ color: srgb(0xFAF6EE), roughness: 0.18, metalness: 0.04, envMapIntensity: 0.92 }),
+    foliage: new THREE.MeshStandardMaterial({ color: srgb(0x4E7C4D), roughness: 0.66, metalness: 0.0, envMapIntensity: 0.32 }),
+    foliageLight: new THREE.MeshStandardMaterial({ color: srgb(0x6D9B5E), roughness: 0.62, metalness: 0.0, envMapIntensity: 0.35 }),
+    foliageDeep: new THREE.MeshStandardMaterial({ color: srgb(0x365B3A), roughness: 0.70, metalness: 0.0, envMapIntensity: 0.28 }),
+    soil: new THREE.MeshStandardMaterial({ color: srgb(0x3B2B20), roughness: 0.92, metalness: 0.0, envMapIntensity: 0.1 }),
+    woodProp: new THREE.MeshStandardMaterial({ color: srgb(0xC99864), roughness: 0.52, metalness: 0.0, envMapIntensity: 0.45 }),
+    walnutAccent: new THREE.MeshStandardMaterial({ color: srgb(0x4E3222), roughness: 0.44, metalness: 0.02, envMapIntensity: 0.50 }),
+    hoodMat: new THREE.MeshStandardMaterial({ color: srgb(0x2B2A2A), roughness: 0.30, metalness: 0.66, envMapIntensity: 1.1 }),
+    pendantBody: new THREE.MeshStandardMaterial({ color: srgb(0x1C1B1A), roughness: 0.34, metalness: 0.62, envMapIntensity: 1.1 }),
+    pendantGlow: new THREE.MeshBasicMaterial({ color: srgb(0xFFE5B4) }),
+    amberLed: new THREE.MeshBasicMaterial({ color: srgb(0xFF9C4A) }),
+    celadonPlate: new THREE.MeshStandardMaterial({ color: srgb(0x88ACA0), roughness: 0.18, metalness: 0.04, envMapIntensity: 0.94 }),
+    microwaveBody: new THREE.MeshStandardMaterial({ color: srgb(0x282726), roughness: 0.28, metalness: 0.58, envMapIntensity: 1.08 }),
+    microwaveGlass: new THREE.MeshStandardMaterial({ color: srgb(0x121417), roughness: 0.08, metalness: 0.42, envMapIntensity: 1.55 }),
+  };
+  const sharedMatSet = new Set(Object.values(mats));
+
+  const textures = {
+    oakFloor: makeWoodTex('#C89E70', '#8E663E', 8, false),
+    blondeFloor: makeWoodTex('#D6B892', '#A88964', 8, false),
+    walnutFloor: makeWoodTex('#5B3F2D', '#2D1D14', 8, false),
+    oakCab: makeWoodTex('#CCA070', '#966C42', 4, true),
+    walnutCab: makeWoodTex('#563826', '#2A1910', 5, true),
+    creamTile: makeTileTex('#F6F2EA', '#DFD8CC', 10, 6, 0.04),
+    mosaicTile: makeTileTex('#F2F5F7', '#D6DFE5', 22, 12, 0.05),
+    stoneSlab: makeTileTex('#635C54', '#504A44', 3, 2, 0.06),
+  };
+  textures.oakFloor.repeat.set(2.5, 2.5);
+  textures.blondeFloor.repeat.set(2.5, 2.5);
+  textures.walnutFloor.repeat.set(2.5, 2.5);
+  textures.creamTile.repeat.set(2.4, 1.0);
+  textures.mosaicTile.repeat.set(2.2, 1.0);
+
+  function addBox(parent, w, h, d, x, y, z, mat, cast = true, recv = true) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = cast;
+    m.receiveShadow = recv;
+    parent.add(m);
+    return m;
+  }
+
+  // === Build Architectural Room ===
+  const roomGroup = new THREE.Group();
+  scene.add(roomGroup);
+
+  // Floor & Ceiling
+  addBox(roomGroup, 6.2, 0.10, 5.4, 0.1, -0.05, 0.2, mats.floor, false, true);
+  addBox(roomGroup, 6.2, 0.12, 5.4, 0.1, 3.06, 0.2, mats.wall, false, true);
+
+  // Back wall + Left wall (with window opening) + Right subtle return
+  addBox(roomGroup, 6.2, 3.0, 0.16, 0.1, 1.5, -2.06, mats.wall, false, true);
+  // Left wall split around sunlit window (-2.25 x, y: 1.02..2.52, z: -1.35..0.55)
+  addBox(roomGroup, 0.16, 1.02, 5.2, -2.28, 0.51, 0.15, mats.wall, false, true);
+  addBox(roomGroup, 0.16, 0.50, 5.2, -2.28, 2.75, 0.15, mats.wall, false, true);
+  addBox(roomGroup, 0.16, 1.52, 0.72, -2.28, 1.76, -1.72, mats.wall, true, true);
+  addBox(roomGroup, 0.16, 1.52, 2.20, -2.28, 1.76, 1.65, mats.wall, true, true);
+
+  // Window vista backdrop + 3D mullions (cast crisp diagonal shadows!)
+  const vista = new THREE.Mesh(new THREE.PlaneGeometry(1.94, 1.52), mats.windowVista);
+  vista.rotation.y = Math.PI / 2;
+  vista.position.set(-2.39, 1.76, -0.40);
+  roomGroup.add(vista);
+  // Window frame & mullions
+  addBox(roomGroup, 0.10, 1.54, 0.06, -2.24, 1.76, -1.34, mats.windowFrame, true, false);
+  addBox(roomGroup, 0.10, 1.54, 0.06, -2.24, 1.76, 0.54, mats.windowFrame, true, false);
+  addBox(roomGroup, 0.10, 0.06, 1.94, -2.24, 2.50, -0.40, mats.windowFrame, true, false);
+  addBox(roomGroup, 0.12, 0.06, 1.96, -2.22, 1.02, -0.40, mats.windowFrame, true, true);
+  // Vertical & horizontal mullions
+  addBox(roomGroup, 0.05, 1.46, 0.04, -2.24, 1.76, -0.40, mats.windowFrame, true, false);
+  addBox(roomGroup, 0.05, 0.035, 1.88, -2.24, 1.52, -0.40, mats.windowFrame, true, false);
+  addBox(roomGroup, 0.05, 0.035, 1.88, -2.24, 2.02, -0.40, mats.windowFrame, true, false);
+
+  // Backsplash (back wall + left wall strip)
+  addBox(roomGroup, 4.9, 0.84, 0.04, 0.18, 1.32, -1.96, mats.backsplash, false, true);
+  addBox(roomGroup, 0.04, 0.84, 0.72, -2.18, 1.32, -1.62, mats.backsplash, false, true);
+
+  // === Lower Cabinetry (U-shape Back + Left) ===
+  addBox(roomGroup, 4.78, 0.86, 0.74, 0.16, 0.43, -1.60, mats.lowerCab, true, true);
+  addBox(roomGroup, 0.74, 0.86, 2.38, -1.86, 0.43, -0.35, mats.lowerCab, true, true);
+  // Floor contact AO beneath lower cabinets
+  addContactShadow(roomGroup, 5.15, 1.15, 0.16, 0.004, -1.52, 'rect', 0.52);
+  addContactShadow(roomGroup, 1.16, 2.75, -1.78, 0.004, -0.35, 'rect', 0.48);
+  // Countertops (overhanging slightly for crisp shadow lip)
+  addBox(roomGroup, 4.86, 0.06, 0.80, 0.16, 0.89, -1.58, mats.counter, true, true);
+  addBox(roomGroup, 0.80, 0.06, 2.46, -1.84, 0.89, -0.34, mats.counter, true, true);
+
+  // Shaker cabinet door details along back & left cabinets
+  const doorPositions = [-1.05, -0.38, 1.25, 1.98];
+  for (const dx of doorPositions) {
+    addBox(roomGroup, 0.62, 0.72, 0.025, dx, 0.44, -1.22, mats.shakerTrim, false, true);
+    addBox(roomGroup, 0.12, 0.016, 0.03, dx, 0.73, -1.19, mats.brass, false, false);
+  }
+  for (const dz of [-0.55, 0.12, 0.62]) {
+    addBox(roomGroup, 0.025, 0.72, 0.56, -1.48, 0.44, dz, mats.shakerTrim, false, true);
+  }
+
+  // Center lower-cabinet bay (x: 0.46) is dynamically rendered as either a
+  // matching shaker door (0 ovens) or a real built-in oven in buildCookware().
+
+  // === Upper Cabinets & Mist-Blue Open Oak Cubbies ===
+  const upperSolidGroup = new THREE.Group();
+  const upperCubbyGroup = new THREE.Group();
+  roomGroup.add(upperSolidGroup);
+  roomGroup.add(upperCubbyGroup);
+
+  // Full upper cabinet run (creamOak & walnutNight) with crisp bespoke joinery door gaps & bottom trim
+  for (let i = 0; i < 6; i++) {
+    const ux = -1.32 + i * 0.68;
+    addBox(upperSolidGroup, 0.645, 0.96, 0.42, ux, 2.22, -1.76, mats.upperCab, true, true);
+    if (i < 5) {
+      addBox(upperSolidGroup, 0.018, 0.94, 0.40, ux + 0.34, 2.22, -1.76, mats.cabSeam, false, true);
+    }
+  }
+  addBox(upperSolidGroup, 4.10, 0.022, 0.43, 0.38, 1.735, -1.76, mats.cabSeam, false, true);
+
+  // MistBlue upper: center 3 cream shaker doors + left & right natural-oak open cubby shelves with jars & plants!
+  for (let i = 0; i < 3; i++) {
+    const ux = -0.32 + i * 0.66;
+    addBox(upperCubbyGroup, 0.64, 0.96, 0.42, ux, 2.22, -1.76, mats.upperCab, true, true);
+    addBox(upperCubbyGroup, 0.08, 0.014, 0.025, ux, 1.82, -1.54, mats.brass, false, false);
+  }
+  function buildCubby(cx) {
+    addBox(upperCubbyGroup, 0.96, 0.04, 0.42, cx, 1.76, -1.76, mats.cubbyWood, true, true);
+    addBox(upperCubbyGroup, 0.96, 0.04, 0.42, cx, 2.22, -1.76, mats.cubbyWood, true, true);
+    addBox(upperCubbyGroup, 0.96, 0.04, 0.42, cx, 2.68, -1.76, mats.cubbyWood, true, true);
+    addBox(upperCubbyGroup, 0.04, 0.96, 0.42, cx - 0.46, 2.22, -1.76, mats.cubbyWood, true, true);
+    addBox(upperCubbyGroup, 0.04, 0.96, 0.42, cx + 0.46, 2.22, -1.76, mats.cubbyWood, true, true);
+    addBox(upperCubbyGroup, 0.03, 0.92, 0.40, cx, 2.22, -1.76, mats.cubbyWood, true, true);
+    // Ceramic jars & mini herb pot inside cubbies
+    const jar1 = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.16, 16), mats.ceramicCream);
+    jar1.position.set(cx - 0.22, 1.86, -1.72);
+    upperCubbyGroup.add(jar1);
+    const jar2 = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.19, 16), mats.woodProp);
+    jar2.position.set(cx + 0.22, 2.34, -1.72);
+    upperCubbyGroup.add(jar2);
+    const plant = new THREE.Group();
+    const cPot = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.085, 14), mats.ceramicCream);
+    cPot.position.set(cx - 0.22, 2.285, -1.72);
+    plant.add(cPot);
+    const leafMats = [mats.foliage, mats.foliageLight, mats.foliageDeep];
+    for (let li = 0; li < 7; li++) {
+      const a = (li / 7) * Math.PI * 2;
+      const lf = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), leafMats[li % 3]);
+      lf.scale.set(0.65, 0.38, 1.35);
+      lf.position.set(cx - 0.22 + Math.cos(a) * 0.048, 2.35 + (li % 2) * 0.03, -1.72 + Math.sin(a) * 0.048);
+      lf.rotation.set(0.35, -a, 0.2);
+      plant.add(lf);
+    }
+    upperCubbyGroup.add(plant);
+  }
+  buildCubby(-1.14);
+  buildCubby(1.80);
+
+  // Under-cabinet glowing LED strip (range hood is built dynamically to match burner count 0..3)
+  addBox(roomGroup, 4.35, 0.02, 0.03, 0.18, 1.725, -1.76, mats.ledStrip, false, false);
+
+  // Recessed Ceiling Spotlights
+  for (const [sx, sz] of [[-1.1, -0.6], [0.25, -0.6], [1.4, -0.6], [-0.3, 0.8]]) {
+    const spot = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.015, 16), mats.pendantGlow);
+    spot.position.set(sx, 2.99, sz);
+    roomGroup.add(spot);
+  }
+
+  // === Foreground Kitchen Island (with recessed toe-kick, soft contact AO & floating amber plinth LED!) ===
+  const islandGroup = new THREE.Group();
+  roomGroup.add(islandGroup);
+  // Soft floor ambient-occlusion plane beneath the island so it sits with architectural weight
+  addContactShadow(islandGroup, 2.38, 1.42, -0.45, 0.004, 0.88, 'rect', 0.62);
+  // Recessed plinth base + floating amber LED bar
+  addBox(islandGroup, 1.74, 0.10, 0.84, -0.45, 0.05, 0.88, mats.toeKick, true, true);
+  addBox(islandGroup, 1.78, 0.036, 0.032, -0.45, 0.085, 1.31, mats.plinthStrip, false, false);
+  addBox(islandGroup, 0.032, 0.036, 0.86, 0.43, 0.085, 0.88, mats.plinthStrip, false, false);
+  // Island cabinet body & waterfall counter
+  addBox(islandGroup, 1.92, 0.76, 0.96, -0.45, 0.48, 0.88, mats.islandBase, true, true);
+  addBox(islandGroup, 2.02, 0.065, 1.04, -0.45, 0.89, 0.88, mats.counter, true, true);
+
+  // Sleek Matte-Black Linear Pendant Lamp (featured in walnutNight skin!)
+  const pendantGroup = new THREE.Group();
+  roomGroup.add(pendantGroup);
+  addBox(pendantGroup, 1.48, 0.045, 0.075, -0.45, 2.16, 0.82, mats.pendantBody, true, false);
+  addBox(pendantGroup, 1.42, 0.015, 0.05, -0.45, 2.132, 0.82, mats.pendantGlow, false, false);
+  addBox(pendantGroup, 0.014, 0.84, 0.014, -1.04, 2.58, 0.82, mats.darkMetal, false, false);
+  addBox(pendantGroup, 0.014, 0.84, 0.014, 0.14, 2.58, 0.82, mats.darkMetal, false, false);
+  addBox(pendantGroup, 1.32, 0.03, 0.10, -0.45, 2.98, 0.82, mats.pendantBody, false, false);
+
+  // === Lived-In Architectural Details (Sink, Faucet, Espresso Maker, Cutting Boards, Utensil Rail, Herbs) ===
+  // Sink & gooseneck faucet under window
+  addBox(roomGroup, 0.56, 0.03, 0.72, -1.82, 0.922, -0.42, mats.steel, false, true);
+  addBox(roomGroup, 0.46, 0.02, 0.62, -1.82, 0.932, -0.42, mats.darkMetal, false, true);
+  const faucetStem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.34, 14), mats.steel);
+  faucetStem.position.set(-2.06, 1.09, -0.42);
+  roomGroup.add(faucetStem);
+  const faucetArc = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.016, 10, 18, Math.PI), mats.steel);
+  faucetArc.position.set(-1.975, 1.25, -0.42);
+  roomGroup.add(faucetArc);
+
+  // Window-sill potted botanical herb (tapered terracotta pot, rim, soil, arched stems & sculpted leaves)
+  const herbGroup = new THREE.Group();
+  const hx = -2.12, hy = 1.05, hz = -0.96;
+  addContactShadow(herbGroup, 0.22, 0.22, hx, hy + 0.004, hz, 'circle', 0.45);
+  const herbPot = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.054, 0.125, 18), mats.terracotta);
+  herbPot.position.set(hx, hy + 0.062, hz);
+  herbPot.castShadow = true;
+  herbGroup.add(herbPot);
+  const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.073, 0.011, 10, 20), mats.terracotta);
+  potRim.rotation.x = Math.PI / 2;
+  potRim.position.set(hx, hy + 0.122, hz);
+  herbGroup.add(potRim);
+  const potSoil = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.012, 16), mats.soil);
+  potSoil.position.set(hx, hy + 0.116, hz);
+  herbGroup.add(potSoil);
+  const leafPalette = [mats.foliage, mats.foliageLight, mats.foliageDeep];
+  for (let i = 0; i < 11; i++) {
+    const angle = (i / 11) * Math.PI * 2 + (i % 2) * 0.24;
+    const tier = i < 4 ? 0 : i < 8 ? 1 : 2;
+    const radius = tier === 0 ? 0.052 : tier === 1 ? 0.036 : 0.018;
+    const stemH = 0.05 + tier * 0.032;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.005, stemH, 6), mats.foliageDeep);
+    stem.position.set(hx + Math.cos(angle) * radius * 0.45, hy + 0.12 + stemH * 0.45, hz + Math.sin(angle) * radius * 0.45);
+    stem.rotation.z = -Math.cos(angle) * (0.36 - tier * 0.08);
+    stem.rotation.x = Math.sin(angle) * (0.36 - tier * 0.08);
+    herbGroup.add(stem);
+
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), leafPalette[i % 3]);
+    leaf.scale.set(0.62, 0.26, 1.45);
+    leaf.position.set(hx + Math.cos(angle) * radius, hy + 0.145 + tier * 0.036, hz + Math.sin(angle) * radius);
+    leaf.rotation.set(0.28 + tier * 0.12, -angle + Math.PI * 0.5, (i % 2 === 0 ? 0.18 : -0.18));
+    leaf.castShadow = true;
+    herbGroup.add(leaf);
+  }
+  roomGroup.add(herbGroup);
+
+  // Leaning wooden cutting boards + wall hanging utensil rail
+  const board1 = addBox(roomGroup, 0.26, 0.36, 0.025, -0.78, 1.10, -1.87, mats.woodProp, true, true);
+  board1.rotation.x = -0.14;
+  const board2 = addBox(roomGroup, 0.21, 0.28, 0.022, -0.64, 1.06, -1.83, mats.woodProp, true, true);
+  board2.rotation.x = -0.18;
+  addBox(roomGroup, 0.62, 0.016, 0.025, -0.26, 1.48, -1.91, mats.steel, false, false);
+  for (let i = 0; i < 4; i++) {
+    addBox(roomGroup, 0.016, 0.22, 0.012, -0.48 + i * 0.14, 1.36, -1.90, mats.steel, false, false);
+  }
+
+  // Architectural Espresso Machine in back-left corner (brushed steel chassis, grouphead, portafilter, drip tray & demitasse cup)
+  const espGroup = new THREE.Group();
+  const ex = -1.36, ey = 0.92, ez = -1.68;
+  addContactShadow(espGroup, 0.42, 0.40, ex, ey + 0.004, ez, 'rect', 0.54);
+  // Main obsidian chassis + brushed steel crown & side trim
+  addBox(espGroup, 0.27, 0.30, 0.26, ex, ey + 0.16, ez - 0.02, mats.darkMetal, true, true);
+  addBox(espGroup, 0.285, 0.085, 0.28, ex, ey + 0.315, ez - 0.01, mats.steel, true, true);
+  // Cup warmer railing on top
+  addBox(espGroup, 0.25, 0.008, 0.008, ex, ey + 0.382, ez - 0.13, mats.steel, false, false);
+  addBox(espGroup, 0.008, 0.008, 0.22, ex - 0.125, ey + 0.382, ez - 0.02, mats.steel, false, false);
+  addBox(espGroup, 0.008, 0.008, 0.22, ex + 0.125, ey + 0.382, ez - 0.02, mats.steel, false, false);
+  // Lower drip tray + perforated steel grate
+  addBox(espGroup, 0.275, 0.042, 0.14, ex, ey + 0.021, ez + 0.13, mats.darkMetal, true, true);
+  addBox(espGroup, 0.245, 0.008, 0.115, ex, ey + 0.045, ez + 0.13, mats.steel, false, true);
+  // Cylindrical brass/steel brew group head + portafilter + walnut grip
+  const groupHead = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.055, 18), mats.steel);
+  groupHead.position.set(ex, ey + 0.245, ez + 0.13);
+  espGroup.add(groupHead);
+  const pfBasket = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.032, 0.032, 16), mats.brass);
+  pfBasket.position.set(ex, ey + 0.205, ez + 0.13);
+  espGroup.add(pfBasket);
+  const pfHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.13, 10), mats.walnutAccent);
+  pfHandle.rotation.x = Math.PI / 2 - 0.12;
+  pfHandle.rotation.z = -0.25;
+  pfHandle.position.set(ex + 0.02, ey + 0.198, ez + 0.205);
+  espGroup.add(pfHandle);
+  // Side steam wand
+  const wand = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.14, 8), mats.steel);
+  wand.rotation.z = 0.24;
+  wand.position.set(ex + 0.105, ey + 0.17, ez + 0.12);
+  espGroup.add(wand);
+  // Pressure gauge dial + warm power LED on upper front fascia
+  const gauge = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.01, 16), mats.ceramicCream);
+  gauge.rotation.x = Math.PI / 2;
+  gauge.position.set(ex - 0.075, ey + 0.315, ez + 0.132);
+  espGroup.add(gauge);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.007, 8, 8), mats.amberLed);
+  led.position.set(ex + 0.095, ey + 0.315, ez + 0.134);
+  espGroup.add(led);
+  // Ceramic espresso demitasse cup resting on drip tray
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.022, 0.052, 16), mats.ceramicCream);
+  cup.position.set(ex, ey + 0.076, ez + 0.135);
+  cup.castShadow = true;
+  espGroup.add(cup);
+  roomGroup.add(espGroup);
+
+  // === Interactive Cookware & Station Group ===
+  const cookwareGroup = new THREE.Group();
+  scene.add(cookwareGroup);
+  const interactiveMeshes = [];
+  const stationAnchors = new Map();
+  const stationPlacements = new Map();
+  const steamParticles = [];
+  const burnerGlowRings = [];
+  let renderedCounts = {
+    burner: 0,
+    wok: 0,
+    steamer: 0,
+    rice_cooker: 0,
+    oven: 0,
+    microwave: 0,
+    stockpot: 0,
+  };
+
+  function disposeGroup(group) {
+    group.traverse((obj) => {
+      if (obj.isMesh) {
+        if (obj.geometry) obj.geometry.dispose();
+        const m = obj.material;
+        if (Array.isArray(m)) {
+          for (const mat of m) {
+            if (mat && !sharedMatSet.has(mat)) mat.dispose();
+          }
+        } else if (m && !sharedMatSet.has(m)) {
+          m.dispose();
+        }
+      }
+    });
+    while (group.children.length) group.remove(group.children[0]);
+  }
+
+  function registerStation(obj, stationId, anchorPos, meta) {
+    obj.traverse((child) => {
+      if (child.isMesh) {
+        child.userData.stationId = stationId;
+        interactiveMeshes.push(child);
+      }
+    });
+    stationAnchors.set(stationId, anchorPos.clone());
+    if (meta) stationPlacements.set(stationId, meta);
+  }
+
+  function addSteamEmitter(pos) {
+    for (let i = 0; i < 4; i++) {
+      const sp = new THREE.Mesh(
+        new THREE.SphereGeometry(0.052 + i * 0.011, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xFFF9EE, transparent: true, opacity: 0.28, depthWrite: false })
+      );
+      sp.position.set(pos.x + (Math.random() - 0.5) * 0.07, pos.y + i * 0.13, pos.z + (Math.random() - 0.5) * 0.07);
+      sp.userData = { baseX: pos.x, baseY: pos.y, baseZ: pos.z, phase: i * 0.25 + Math.random() * 0.2 };
+      cookwareGroup.add(sp);
+      steamParticles.push(sp);
+    }
+  }
+
+  function statusAccentHex(use) {
+    if (use === 'expired') return 0xFF5522;
+    if (use === 'paused') return 0xE6A23C;
+    if (use === 'running') return 0xFF8C42;
+    return 0x52575C;
+  }
+
+  function isActiveUse(use) {
+    return use === 'running' || use === 'expired' || use === 'paused';
+  }
+
+  function buildWok(w, px, baseY, pz, onBurner, burnerId) {
+    const wg = new THREE.Group();
+    if (!onBurner) {
+      addContactShadow(wg, 0.34, 0.34, px, baseY + 0.004, pz, 'circle', 0.52);
+    }
+    const bowlY = baseY + 0.145;
+    const bowl = new THREE.Mesh(
+      new THREE.SphereGeometry(0.162, 26, 14, 0, Math.PI * 2, Math.PI * 0.54, Math.PI * 0.46),
+      mats.castIron
+    );
+    bowl.position.set(px, bowlY, pz);
+    bowl.castShadow = true;
+    wg.add(bowl);
+
+    // Subtle brushed steel inner rim lip
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.160, 0.006, 8, 26), mats.steel);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(px, bowlY - 0.018, pz);
+    wg.add(rim);
+
+    // Angle handle forward (+z) and slightly left (-x) so 3 woks on 3 burners never collide
+    const handlePivot = new THREE.Group();
+    handlePivot.position.set(px, bowlY - 0.025, pz);
+    handlePivot.rotation.y = onBurner ? -1.24 : -0.82;
+    const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.015, 0.036, 10), mats.brass);
+    ferrule.rotation.z = Math.PI / 2 - 0.22;
+    ferrule.position.set(-0.165, 0.008, 0);
+    handlePivot.add(ferrule);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 0.185, 12), mats.walnutAccent);
+    handle.rotation.z = Math.PI / 2 - 0.22;
+    handle.position.set(-0.255, 0.028, 0);
+    handle.castShadow = true;
+    handlePivot.add(handle);
+    const helperEar = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.006, 8, 14, Math.PI), mats.castIron);
+    helperEar.rotation.x = Math.PI / 2;
+    helperEar.rotation.z = -Math.PI / 2;
+    helperEar.position.set(0.160, 0.004, 0);
+    handlePivot.add(helperEar);
+    wg.add(handlePivot);
+
+    cookwareGroup.add(wg);
+    registerStation(
+      wg,
+      w.id,
+      new THREE.Vector3(px, baseY + (onBurner ? 0.42 : 0.36), pz),
+      { kind: 'wok', x: +px.toFixed(3), y: +baseY.toFixed(3), z: +pz.toFixed(3), onBurner, burnerId: burnerId || null }
+    );
+    if (w.use === 'running') addSteamEmitter(new THREE.Vector3(px, baseY + 0.19, pz));
+    renderedCounts.wok += 1;
+  }
+
+  function buildSteamer(st, px, baseY, pz, onBurner, burnerId) {
+    const sg = new THREE.Group();
+    if (!onBurner) {
+      addContactShadow(sg, 0.34, 0.34, px, baseY + 0.004, pz, 'circle', 0.48);
+    }
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.130, 0.22, 24), mats.steel);
+    body.position.set(px, baseY + 0.11, pz);
+    body.castShadow = true;
+    sg.add(body);
+    const tierSeam = new THREE.Mesh(new THREE.TorusGeometry(0.136, 0.005, 8, 24), mats.darkMetal);
+    tierSeam.rotation.x = Math.PI / 2;
+    tierSeam.position.set(px, baseY + 0.12, pz);
+    sg.add(tierSeam);
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.006, 8, 14, Math.PI), mats.darkMetal);
+      ear.rotation.x = Math.PI / 2;
+      ear.rotation.z = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      ear.position.set(px + side * 0.136, baseY + 0.175, pz);
+      sg.add(ear);
+    }
+    const lid = new THREE.Mesh(
+      new THREE.SphereGeometry(0.135, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.45),
+      mats.steel
+    );
+    lid.position.set(px, baseY + 0.215, pz);
+    lid.castShadow = true;
+    sg.add(lid);
+    const sKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.015, 0.024, 14), mats.darkMetal);
+    sKnob.position.set(px, baseY + 0.352, pz);
+    sg.add(sKnob);
+
+    cookwareGroup.add(sg);
+    registerStation(
+      sg,
+      st.id,
+      new THREE.Vector3(px, baseY + (onBurner ? 0.50 : 0.45), pz),
+      { kind: 'steamer', x: +px.toFixed(3), y: +baseY.toFixed(3), z: +pz.toFixed(3), onBurner, burnerId: burnerId || null }
+    );
+    if (st.use === 'running') addSteamEmitter(new THREE.Vector3(px, baseY + 0.34, pz));
+    renderedCounts.steamer += 1;
+  }
+
+  function buildStockpot(sp, px, baseY, pz, onBurner, burnerId) {
+    const dg = new THREE.Group();
+    if (!onBurner) {
+      addContactShadow(dg, 0.36, 0.36, px, baseY + 0.004, pz, 'circle', 0.54);
+    }
+    const potBody = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.134, 0.148, 28), mats.terracotta);
+    potBody.position.set(px, baseY + 0.078, pz);
+    potBody.castShadow = true;
+    dg.add(potBody);
+    const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.007, 8, 28), mats.castIron);
+    potRim.rotation.x = Math.PI / 2;
+    potRim.position.set(px, baseY + 0.152, pz);
+    dg.add(potRim);
+    const potLid = new THREE.Mesh(new THREE.CylinderGeometry(0.136, 0.150, 0.030, 28), mats.terracotta);
+    potLid.position.set(px, baseY + 0.168, pz);
+    potLid.castShadow = true;
+    dg.add(potLid);
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.008, 8, 16, Math.PI), mats.terracotta);
+      ear.rotation.x = Math.PI / 2;
+      ear.rotation.z = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      ear.position.set(px + side * 0.145, baseY + 0.132, pz);
+      dg.add(ear);
+    }
+    const knobBase = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.024, 0.010, 14), mats.brass);
+    knobBase.position.set(px, baseY + 0.188, pz);
+    dg.add(knobBase);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.016, 0.020, 16), mats.brass);
+    knob.position.set(px, baseY + 0.203, pz);
+    dg.add(knob);
+
+    cookwareGroup.add(dg);
+    registerStation(
+      dg,
+      sp.id,
+      new THREE.Vector3(px, baseY + (onBurner ? 0.44 : 0.39), pz),
+      { kind: 'stockpot', x: +px.toFixed(3), y: +baseY.toFixed(3), z: +pz.toFixed(3), onBurner, burnerId: burnerId || null }
+    );
+    if (sp.use === 'running') addSteamEmitter(new THREE.Vector3(px, baseY + 0.22, pz));
+    renderedCounts.stockpot += 1;
+  }
+
+  function buildRiceCooker(rc, rx, rz) {
+    const rg = new THREE.Group();
+    const baseY = 0.92;
+    addContactShadow(rg, 0.36, 0.36, rx, baseY + 0.004, rz, 'circle', 0.50);
+    const rBody = new THREE.Mesh(new THREE.CylinderGeometry(0.142, 0.136, 0.22, 28), mats.ceramicCream);
+    rBody.position.set(rx, baseY + 0.112, rz);
+    rBody.castShadow = true;
+    rg.add(rBody);
+    const rBand = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.022, 28), mats.steel);
+    rBand.position.set(rx, baseY + 0.195, rz);
+    rg.add(rBand);
+    const rDome = new THREE.Mesh(new THREE.CylinderGeometry(0.120, 0.142, 0.026, 28), mats.ceramicCream);
+    rDome.position.set(rx, baseY + 0.230, rz);
+    rg.add(rDome);
+    const rVent = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.015, 16), mats.darkMetal);
+    rVent.position.set(rx, baseY + 0.245, rz - 0.036);
+    rg.add(rVent);
+    const rPanel = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.048, 0.016), mats.darkMetal);
+    rPanel.position.set(rx, baseY + 0.128, rz + 0.136);
+    rg.add(rPanel);
+    const rLed = new THREE.Mesh(
+      new THREE.BoxGeometry(0.060, 0.016, 0.018),
+      new THREE.MeshBasicMaterial({ color: srgb(statusAccentHex(rc.use)) })
+    );
+    rLed.position.set(rx, baseY + 0.128, rz + 0.140);
+    rg.add(rLed);
+
+    cookwareGroup.add(rg);
+    registerStation(
+      rg,
+      rc.id,
+      new THREE.Vector3(rx, baseY + 0.44, rz),
+      { kind: 'rice_cooker', x: +rx.toFixed(3), y: baseY, z: +rz.toFixed(3) }
+    );
+    if (rc.use === 'running') addSteamEmitter(new THREE.Vector3(rx, baseY + 0.28, rz));
+    renderedCounts.rice_cooker += 1;
+  }
+
+  function buildOven(ov, ox) {
+    const og = new THREE.Group();
+    // Built-in architectural oven fascia flush in front of lower cabinet bay
+    addBox(og, 0.68, 0.64, 0.072, ox, 0.45, -1.205, mats.darkMetal, true, true);
+    addBox(og, 0.66, 0.018, 0.076, ox, 0.768, -1.204, mats.steel, false, true);
+    addBox(og, 0.56, 0.35, 0.020, ox, 0.39, -1.162, mats.glassCooktop, false, true);
+    addBox(og, 0.50, 0.024, 0.040, ox, 0.60, -1.135, mats.steel, true, false);
+    for (const dx of [-0.17, -0.09, 0.09, 0.17]) {
+      const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.021, 0.022, 16), mats.brass);
+      dial.rotation.x = Math.PI / 2;
+      dial.position.set(ox + dx, 0.695, -1.160);
+      og.add(dial);
+    }
+    if (isActiveUse(ov.use)) {
+      const glowMat = new THREE.MeshBasicMaterial({
+        color: srgb(statusAccentHex(ov.use)),
+        transparent: true,
+        opacity: 0.76,
+      });
+      const glowPane = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.25), glowMat);
+      glowPane.position.set(ox, 0.39, -1.150);
+      og.add(glowPane);
+      burnerGlowRings.push(glowPane);
+    }
+    addContactShadow(og, 0.80, 0.34, ox, 0.005, -1.16, 'rect', 0.40);
+    cookwareGroup.add(og);
+    registerStation(
+      og,
+      ov.id,
+      new THREE.Vector3(ox, 0.84, -1.04),
+      { kind: 'oven', x: +ox.toFixed(3), y: 0.45, z: -1.205 }
+    );
+    renderedCounts.oven += 1;
+  }
+
+  function buildMicrowave(mw, slot) {
+    const mg = new THREE.Group();
+    mg.position.set(slot.x, slot.y, slot.z);
+    mg.rotation.y = slot.rotY || 0;
+
+    addContactShadow(mg, 0.44, 0.34, 0, 0.004, 0, 'rect', 0.48);
+    // Matte dark body + brushed steel top & front trim
+    addBox(mg, 0.38, 0.235, 0.275, 0, 0.122, 0, mats.microwaveBody, true, true);
+    addBox(mg, 0.386, 0.014, 0.280, 0, 0.242, 0, mats.steel, false, true);
+    // Recessed dark glass door on left
+    addBox(mg, 0.235, 0.172, 0.018, -0.056, 0.122, 0.136, mats.microwaveGlass, false, true);
+    // Vertical brushed steel pull handle
+    addBox(mg, 0.014, 0.135, 0.024, 0.070, 0.122, 0.150, mats.steel, true, false);
+    // Control panel & digital clock readout on right
+    addBox(mg, 0.088, 0.172, 0.016, 0.132, 0.122, 0.136, mats.darkMetal, false, true);
+    const clockHex = isActiveUse(mw.use) ? statusAccentHex(mw.use) : 0x6EC6D9;
+    const clockBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.056, 0.024, 0.008),
+      new THREE.MeshBasicMaterial({ color: srgb(clockHex) })
+    );
+    clockBar.position.set(0.132, 0.172, 0.146);
+    mg.add(clockBar);
+    // Control dial below clock
+    const mwDial = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.020, 0.014, 14), mats.steel);
+    mwDial.rotation.x = Math.PI / 2;
+    mwDial.position.set(0.132, 0.105, 0.148);
+    mg.add(mwDial);
+    // Warm interior light glow when running/paused/expired
+    if (isActiveUse(mw.use)) {
+      const glowMat = new THREE.MeshBasicMaterial({
+        color: srgb(statusAccentHex(mw.use)),
+        transparent: true,
+        opacity: 0.72,
+      });
+      const cavity = new THREE.Mesh(new THREE.PlaneGeometry(0.195, 0.132), glowMat);
+      cavity.position.set(-0.056, 0.122, 0.147);
+      mg.add(cavity);
+      burnerGlowRings.push(cavity);
+    }
+
+    cookwareGroup.add(mg);
+    registerStation(
+      mg,
+      mw.id,
+      new THREE.Vector3(slot.x, slot.y + 0.40, slot.z),
+      { kind: 'microwave', x: +slot.x.toFixed(3), y: +slot.y.toFixed(3), z: +slot.z.toFixed(3) }
+    );
+    renderedCounts.microwave += 1;
+  }
+
+  function buildCookware() {
+    disposeGroup(cookwareGroup);
+    interactiveMeshes.length = 0;
+    stationAnchors.clear();
+    stationPlacements.clear();
+    steamParticles.length = 0;
+    burnerGlowRings.length = 0;
+    renderedCounts = {
+      burner: 0,
+      wok: 0,
+      steamer: 0,
+      rice_cooker: 0,
+      oven: 0,
+      microwave: 0,
+      stockpot: 0,
+    };
+
+    const byKind = {};
+    for (const s of state.stations) {
+      (byKind[s.kind] = byKind[s.kind] || []).push(s);
+    }
+
+    // 1. Burners (0, 1, 2, 3) + Proportional Glass Cooktop & Range Hood
+    const burners = (byKind.burner || []).slice(0, 3);
+    const burnerSlots = [];
+    if (burners.length > 0) {
+      const cfg =
+        burners.length === 1
+          ? { glassW: 0.60, bezelW: 0.64, hoodW: 0.72, xs: [0.46] }
+          : burners.length === 2
+          ? { glassW: 0.96, bezelW: 1.00, hoodW: 1.02, xs: [0.22, 0.70] }
+          : { glassW: 1.32, bezelW: 1.36, hoodW: 1.38, xs: [0.04, 0.46, 0.88] };
+
+      // Cooktop slab & architectural range hood matched cleanly to burner count (all inside back counter)
+      addContactShadow(cookwareGroup, cfg.bezelW + 0.08, 0.66, 0.46, 0.922, -1.56, 'rect', 0.38);
+      addBox(cookwareGroup, cfg.bezelW, 0.018, 0.59, 0.46, 0.929, -1.56, mats.steel, false, true);
+      addBox(cookwareGroup, cfg.glassW, 0.024, 0.555, 0.46, 0.933, -1.56, mats.glassCooktop, false, true);
+      addBox(cookwareGroup, cfg.hoodW, 0.11, 0.46, 0.46, 1.68, -1.72, mats.hoodMat, true, true);
+
+      burners.forEach((b, idx) => {
+        const bx = cfg.xs[idx];
+        const bz = -1.56;
+        burnerSlots.push({ id: b.id, use: b.use, x: bx, z: bz, occupied: false });
+
+        const g = new THREE.Group();
+        // Dedicated low-profile hit disc so the burner zone is always clickable independently of any pot on top
+        const hitDisc = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.168, 0.168, 0.012, 24),
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.001, depthWrite: false })
+        );
+        hitDisc.position.set(bx, 0.950, bz);
+        g.add(hitDisc);
+
+        if (state.stove === 'gas') {
+          const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.010, 8, 24), mats.castIron);
+          outerRing.rotation.x = Math.PI / 2;
+          outerRing.position.set(bx, 0.954, bz);
+          g.add(outerRing);
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.050, 0.016, 18), mats.darkMetal);
+          cap.position.set(bx, 0.953, bz);
+          g.add(cap);
+          const brassRing = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.040, 0.010, 18), mats.brass);
+          brassRing.position.set(bx, 0.961, bz);
+          g.add(brassRing);
+          for (let p = 0; p < 4; p++) {
+            const ang = (p / 4) * Math.PI * 2 + Math.PI / 4;
+            const prong = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.018, 0.016), mats.castIron);
+            prong.position.set(bx + Math.cos(ang) * 0.092, 0.960, bz + Math.sin(ang) * 0.092);
+            prong.rotation.y = -ang;
+            g.add(prong);
+          }
+          // Dedicated per-burner front rotary control knob (clickable even when a pot sits on the burner!)
+          const knobCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.030, 0.006, 16), mats.darkMetal);
+          knobCollar.position.set(bx, 0.948, -1.32);
+          g.add(knobCollar);
+          const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.024, 0.022, 16), mats.brass);
+          knob.position.set(bx, 0.959, -1.32);
+          g.add(knob);
+        } else {
+          const indOuter = new THREE.Mesh(new THREE.TorusGeometry(0.130, 0.004, 8, 28), mats.steel);
+          indOuter.rotation.x = Math.PI / 2;
+          indOuter.position.set(bx, 0.948, bz);
+          g.add(indOuter);
+          const indInner = new THREE.Mesh(new THREE.TorusGeometry(0.070, 0.003, 8, 24), mats.steel);
+          indInner.rotation.x = Math.PI / 2;
+          indInner.position.set(bx, 0.948, bz);
+          g.add(indInner);
+          // Dedicated per-burner touch control strip at front edge
+          const touchPad = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.006, 0.030), mats.darkMetal);
+          touchPad.position.set(bx, 0.948, -1.32);
+          g.add(touchPad);
+          const touchLed = new THREE.Mesh(
+            new THREE.BoxGeometry(0.044, 0.007, 0.008),
+            new THREE.MeshBasicMaterial({ color: srgb(isActiveUse(b.use) ? statusAccentHex(b.use) : 0x7A828A) })
+          );
+          touchLed.position.set(bx, 0.949, -1.32);
+          g.add(touchLed);
+        }
+
+        if (isActiveUse(b.use)) {
+          const glow = new THREE.Mesh(
+            new THREE.TorusGeometry(0.095, 0.014, 8, 24),
+            new THREE.MeshBasicMaterial({ color: srgb(statusAccentHex(b.use)), transparent: true, opacity: 0.9 })
+          );
+          glow.rotation.x = Math.PI / 2;
+          glow.position.set(bx, 0.958, bz);
+          g.add(glow);
+          burnerGlowRings.push(glow);
+        }
+
+        cookwareGroup.add(g);
+        // Pin anchor near front control edge so pot pin above burner center stays cleanly separated
+        registerStation(
+          g,
+          b.id,
+          new THREE.Vector3(bx, 1.08, -1.28),
+          { kind: 'burner', x: +bx.toFixed(3), y: 0.95, z: bz }
+        );
+        renderedCounts.burner += 1;
+      });
+    }
+
+    // 2. Built-in Ovens (0..4) — 0 renders a seamless shaker door; 1..4 render real 3D ovens in lower bays
+    const ovens = byKind.oven || [];
+    const ovenBayXs = [0.46, 1.25, -0.38, 1.98];
+    if (ovens.length === 0) {
+      addBox(cookwareGroup, 0.68, 0.72, 0.025, 0.46, 0.44, -1.22, mats.shakerTrim, false, true);
+      addBox(cookwareGroup, 0.14, 0.016, 0.03, 0.46, 0.73, -1.19, mats.brass, false, false);
+    } else {
+      ovens.forEach((ov, idx) => {
+        buildOven(ov, ovenBayXs[idx % ovenBayXs.length]);
+      });
+    }
+
+    // 3. Rice Cookers (0..4) — every instance spaced cleanly along right back counter
+    const rices = byKind.rice_cooker || [];
+    const riceLayouts = {
+      1: [1.44],
+      2: [1.42, 1.82],
+      3: [1.38, 1.76, 2.14],
+      4: [1.36, 1.71, 2.06, 2.41],
+    };
+    const riceXs = riceLayouts[Math.min(4, Math.max(1, rices.length))];
+    rices.forEach((rc, idx) => {
+      buildRiceCooker(rc, riceXs[idx % riceXs.length], -1.56);
+    });
+
+    // 4. Microwaves (0..4) — every instance gets a dedicated countertop slot & full 3D model
+    const microwaves = byKind.microwave || [];
+    const usedStandbyKeys = new Set();
+    const mwSlots = [
+      { x: -1.82, y: 0.92, z: 0.24, rotY: Math.PI / 2, key: 'left-front-1' },
+      { x: -1.82, y: 0.92, z: 0.66, rotY: Math.PI / 2, key: 'left-front-2' },
+      { x: -1.82, y: 0.92, z: -1.10, rotY: Math.PI / 2, key: 'left-back' },
+      rices.length <= 2
+        ? { x: 2.30, y: 0.92, z: -1.56, rotY: 0, key: 'right-far' }
+        : { x: -1.22, y: 0.923, z: 0.56, rotY: 0.28, key: 'island-left-back' },
+    ];
+    microwaves.forEach((mw, idx) => {
+      const slot = mwSlots[idx % mwSlots.length];
+      usedStandbyKeys.add(slot.key);
+      buildMicrowave(mw, slot);
+    });
+
+    // 5. Stovetop Cookware (woks, steamers, stockpots) — every instance placed on a burner OR grounded standby counter/island slot
+    const stovetopPots = [
+      ...(byKind.wok || []),
+      ...(byKind.steamer || []),
+      ...(byKind.stockpot || []),
+    ];
+    const potAssignments = new Map();
+
+    // Pass 1: Honor explicit runtime burnerId assignment if present
+    for (const pot of stovetopPots) {
+      if (!pot.burnerId) continue;
+      const slot = burnerSlots.find((bs) => bs.id === pot.burnerId && !bs.occupied);
+      if (slot) {
+        slot.occupied = true;
+        potAssignments.set(pot.id, { onBurner: true, slot });
+      }
+    }
+    // Pass 2: Active pots get priority on free burners (preferring matching active burner status)
+    for (const pot of stovetopPots) {
+      if (potAssignments.has(pot.id) || !isActiveUse(pot.use)) continue;
+      const slot =
+        burnerSlots.find((bs) => !bs.occupied && isActiveUse(bs.use)) ||
+        burnerSlots.find((bs) => !bs.occupied);
+      if (slot) {
+        slot.occupied = true;
+        potAssignments.set(pot.id, { onBurner: true, slot });
+      }
+    }
+    // Pass 3: Remaining pots fill any remaining free burners
+    for (const pot of stovetopPots) {
+      if (potAssignments.has(pot.id)) continue;
+      const slot = burnerSlots.find((bs) => !bs.occupied);
+      if (slot) {
+        slot.occupied = true;
+        potAssignments.set(pot.id, { onBurner: true, slot });
+      }
+    }
+    // Pass 4: Overflow pots (or when burners === 0) sit on grounded, collision-free standby counter/island slots
+    const standbyPool = [
+      { x: -0.54, y: 0.92, z: -1.52, key: 'back-left-1' },
+      { x: -0.96, y: 0.92, z: -1.50, key: 'back-left-2' },
+      { x: -1.80, y: 0.92, z: 0.24, key: 'left-front-1' },
+      { x: -1.80, y: 0.92, z: 0.64, key: 'left-front-2' },
+      { x: -1.24, y: 0.923, z: 0.62, key: 'island-left-back' },
+      { x: -1.24, y: 0.923, z: 1.12, key: 'island-left-front' },
+      { x: -0.34, y: 0.923, z: 0.50, key: 'island-mid-back' },
+      { x: 0.30, y: 0.923, z: 1.18, key: 'island-right-front' },
+      { x: -1.80, y: 0.92, z: -1.10, key: 'left-back' },
+      { x: 2.34, y: 0.92, z: -1.32, key: 'right-far' },
+    ].filter((s) => !usedStandbyKeys.has(s.key));
+
+    let standbyCursor = 0;
+    const potBaseOnBurner = state.stove === 'gas' ? 0.968 : 0.948;
+    for (const pot of stovetopPots) {
+      const assigned = potAssignments.get(pot.id);
+      let px, py, pz, onBurner, burnerId;
+      if (assigned) {
+        px = assigned.slot.x;
+        py = potBaseOnBurner;
+        pz = assigned.slot.z;
+        onBurner = true;
+        burnerId = assigned.slot.id;
+      } else {
+        const s = standbyPool[standbyCursor++ % standbyPool.length];
+        px = s.x;
+        py = s.y;
+        pz = s.z;
+        onBurner = false;
+        burnerId = null;
+      }
+      if (pot.kind === 'wok') buildWok(pot, px, py, pz, onBurner, burnerId);
+      else if (pot.kind === 'steamer') buildSteamer(pot, px, py, pz, onBurner, burnerId);
+      else if (pot.kind === 'stockpot') buildStockpot(pot, px, py, pz, onBurner, burnerId);
+    }
+
+    // 6. Prep Station (island left: wooden cutting board + fresh ceramic bowl + contact AO)
+    const preps = byKind.prep || [];
+    preps.forEach((pr, idx) => {
+      const ox = idx * 0.28;
+      const pg = new THREE.Group();
+      addContactShadow(pg, 0.52, 0.38, -0.82 + ox, 0.924, 0.86, 'rect', 0.42);
+      addBox(pg, 0.44, 0.03, 0.30, -0.82 + ox, 0.94, 0.86, mats.woodProp, true, true);
+      addContactShadow(pg, 0.24, 0.24, -0.42 + ox, 0.924, 0.82, 'circle', 0.45);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.072, 0.082, 22), mats.ceramicCream);
+      bowl.position.set(-0.42 + ox, 0.964, 0.82);
+      bowl.castShadow = true;
+      pg.add(bowl);
+      cookwareGroup.add(pg);
+      registerStation(
+        pg,
+        pr.id,
+        new THREE.Vector3(-0.72 + ox, 1.18, 0.86),
+        { kind: 'prep', x: +(-0.72 + ox).toFixed(3), y: 0.924, z: 0.86 }
+      );
+    });
+
+    // 7. Plating Station (island right: glazed plates tinted by tableware preference)
+    const plateMat =
+      state.tableware === 'celadon'
+        ? mats.celadonPlate
+        : state.tableware === 'wood'
+        ? mats.woodProp
+        : mats.ceramicCream;
+    const plates = byKind.plate || [];
+    plates.forEach((pl, idx) => {
+      const ox = idx * 0.22;
+      const plg = new THREE.Group();
+      addContactShadow(plg, 0.36, 0.36, 0.06 + ox, 0.924, 0.88, 'circle', 0.42);
+      const dish1 = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.022, 28), plateMat);
+      dish1.position.set(0.06 + ox, 0.935, 0.88);
+      dish1.castShadow = true;
+      plg.add(dish1);
+      addContactShadow(plg, 0.25, 0.25, 0.32 + ox, 0.924, 0.78, 'circle', 0.40);
+      const dish2 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.02, 24), plateMat);
+      dish2.position.set(0.32 + ox, 0.935, 0.78);
+      plg.add(dish2);
+      cookwareGroup.add(plg);
+      registerStation(
+        plg,
+        pl.id,
+        new THREE.Vector3(0.14 + ox, 1.16, 0.86),
+        { kind: 'plate', x: +(0.14 + ox).toFixed(3), y: 0.924, z: 0.86 }
+      );
+    });
+
+    rebuildPins();
+  }
+
+  // === Apply 3 Architectural Skins & Lighting ===
+  let lastSkinApplied = null;
+  let lastLightingApplied = null;
+  function applySkinAndLighting(force = false) {
+    const sk = state.skin;
+    const lt = state.lighting;
+    if (!force && sk === lastSkinApplied && lt === lastLightingApplied) {
+      return;
+    }
+    lastSkinApplied = sk;
+    lastLightingApplied = lt;
+    const darkMood = sk === 'walnutNight' || lt === 'night';
+
+    if (sk === 'creamOak') {
+      mats.floor.map = textures.oakFloor; mats.floor.color.setHex(0xFFFFFF);
+      mats.wall.color.copy(srgb(0xF5EFE5));
+      mats.backsplash.map = textures.creamTile; mats.backsplash.color.setHex(0xFFFFFF);
+      mats.upperCab.map = null; mats.upperCab.color.copy(srgb(0xE8DFD0));
+      mats.cabSeam.color.copy(srgb(0xC2B4A2));
+      mats.toeKick.color.copy(srgb(0x5A4A3D));
+      mats.lowerCab.map = textures.oakCab; mats.lowerCab.color.setHex(0xFFFFFF);
+      mats.shakerTrim.map = textures.oakCab; mats.shakerTrim.color.copy(srgb(0xE8D8C4));
+      mats.islandBase.map = textures.oakCab; mats.islandBase.color.setHex(0xFFFFFF);
+      mats.counter.map = textures.oakCab; mats.counter.color.copy(srgb(0xF5EBDC));
+      mats.windowFrame.color.copy(srgb(0xF7F3EB));
+      upperSolidGroup.visible = true;
+      upperCubbyGroup.visible = false;
+      pendantGroup.visible = false;
+    } else if (sk === 'mistBlue') {
+      mats.floor.map = textures.blondeFloor; mats.floor.color.setHex(0xFFFFFF);
+      mats.wall.color.copy(srgb(0xF3F5F4));
+      mats.backsplash.map = textures.mosaicTile; mats.backsplash.color.setHex(0xFFFFFF);
+      mats.upperCab.map = null; mats.upperCab.color.copy(srgb(0xECE6DC));
+      mats.cabSeam.color.copy(srgb(0xC4C0B8));
+      mats.toeKick.color.copy(srgb(0x526573));
+      mats.lowerCab.map = null; mats.lowerCab.color.copy(srgb(0x8EA9BA));
+      mats.shakerTrim.map = null; mats.shakerTrim.color.copy(srgb(0x7E9BAE));
+      mats.islandBase.map = null; mats.islandBase.color.copy(srgb(0x88A3B5));
+      mats.counter.map = null; mats.counter.color.copy(srgb(0xF3EFE8));
+      mats.cubbyWood.map = textures.oakCab; mats.cubbyWood.color.setHex(0xFFFFFF);
+      mats.windowFrame.color.copy(srgb(0xF8F9FA));
+      upperSolidGroup.visible = false;
+      upperCubbyGroup.visible = true;
+      pendantGroup.visible = false;
+    } else {
+      // walnutNight
+      mats.floor.map = textures.walnutFloor; mats.floor.color.setHex(0xFFFFFF);
+      mats.wall.color.copy(srgb(0x36312E));
+      mats.backsplash.map = textures.stoneSlab; mats.backsplash.color.setHex(0xFFFFFF);
+      mats.upperCab.map = textures.walnutCab; mats.upperCab.color.setHex(0xFFFFFF);
+      mats.cabSeam.color.copy(srgb(0x21150F));
+      mats.toeKick.color.copy(srgb(0x2A1E17));
+      mats.lowerCab.map = textures.walnutCab; mats.lowerCab.color.setHex(0xFFFFFF);
+      mats.shakerTrim.map = textures.walnutCab; mats.shakerTrim.color.copy(srgb(0xD8C8BA));
+      mats.islandBase.map = textures.walnutCab; mats.islandBase.color.setHex(0xFFFFFF);
+      mats.counter.map = null; mats.counter.color.copy(srgb(0xCFC4B4));
+      mats.windowFrame.color.copy(srgb(0x232120));
+      upperSolidGroup.visible = true;
+      upperCubbyGroup.visible = false;
+      pendantGroup.visible = true;
+    }
+    for (const m of Object.values(mats)) if (m.needsUpdate !== undefined) m.needsUpdate = true;
+
+    const prevVista = mats.windowVista.map;
+    mats.windowVista.map = makeWindowVistaTex(sk, lt);
+    mats.windowVista.needsUpdate = true;
+    if (prevVista) prevVista.dispose();
+
+    // Scene background, PMREM studio reflections & light balance
+    if (envDay && envNight) {
+      scene.environment = darkMood ? envNight : envDay;
+    }
+    if (darkMood) {
+      scene.background = srgb(sk === 'walnutNight' ? 0x12100F : 0x111720);
+      hemiLight.color.copy(srgb(0x4A586B));
+      hemiLight.groundColor.copy(srgb(0x2B211A));
+      hemiLight.intensity = 0.42;
+      sunLight.color.copy(srgb(0x6D8FB8));
+      sunLight.intensity = 0.34;
+      underCabLight1.intensity = 1.72;
+      underCabLight2.intensity = 1.32;
+      plinthLight.intensity = 2.05;
+      islandSpot.intensity = 1.22;
+      mats.plinthStrip.opacity = 0.96;
+      renderer.toneMappingExposure = 1.10;
+    } else if (lt === 'dusk') {
+      scene.background = srgb(0xE8D2B8);
+      hemiLight.color.copy(srgb(0xFFE5C4));
+      hemiLight.groundColor.copy(srgb(0x9E7658));
+      hemiLight.intensity = 0.70;
+      sunLight.color.copy(srgb(0xFFB870));
+      sunLight.intensity = 1.55;
+      underCabLight1.intensity = 1.05;
+      underCabLight2.intensity = 0.80;
+      plinthLight.intensity = 0.25;
+      islandSpot.intensity = 0.65;
+      mats.plinthStrip.opacity = 0.35;
+      renderer.toneMappingExposure = 1.05;
+    } else {
+      scene.background = srgb(sk === 'mistBlue' ? 0xEAF1F5 : 0xF5F2EC);
+      hemiLight.color.copy(srgb(0xFFFDF8));
+      hemiLight.groundColor.copy(srgb(0xA6927A));
+      hemiLight.intensity = 0.80;
+      sunLight.color.copy(srgb(0xFFF5DF));
+      sunLight.intensity = 1.48;
+      underCabLight1.intensity = 0.68;
+      underCabLight2.intensity = 0.48;
+      plinthLight.intensity = 0.0;
+      islandSpot.intensity = 0.40;
+      mats.plinthStrip.opacity = 0.0;
+      renderer.toneMappingExposure = 1.08;
+    }
+    rebuildPins();
+  }
+
+  // === Floating Frosted 3D Pins (Per-Instance Distinct Pins + 2D Anti-Overlap Repulsion) ===
+  const pinEls = new Map();
+  const pinnedEquipmentKinds = new Set([
+    'burner',
+    'wok',
+    'steamer',
+    'stockpot',
+    'rice_cooker',
+    'oven',
+    'microwave',
+  ]);
+  function rebuildPins() {
+    pinsHost.innerHTML = '';
+    pinEls.clear();
+    const isDark = state.skin === 'walnutNight' || state.lighting === 'night';
+    const visibleStations = state.stations.filter((s) => {
+      if (!stationAnchors.has(s.id)) return false;
+      return s.id === state.selected || s.use !== 'idle' || pinnedEquipmentKinds.has(s.kind);
+    });
+    const compact = visibleStations.length > 6;
+    for (const s of visibleStations) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.dataset.stationId = s.id;
+      el.className =
+        'pin' +
+        (compact ? ' compact' : '') +
+        (isDark ? ' dark' : '') +
+        (s.id === state.selected ? ' selected' : '');
+      const statusTxt = s.use === 'running' ? '进行中' : s.use === 'expired' ? '到点' : s.use === 'paused' ? '暂停' : '';
+      el.innerHTML = `<span class="dot ${s.use || 'idle'}"></span><span>${s.label || s.id}${statusTxt ? ' · ' + statusTxt : ''}</span>`;
+      el.onclick = (e) => { e.stopPropagation(); selectStation(s.id); };
+      pinsHost.appendChild(el);
+      pinEls.set(s.id, el);
+    }
+  }
+
+  function updatePinPositions() {
+    const w = window.innerWidth, h = window.innerHeight;
+    const v = new THREE.Vector3();
+    const placed = [];
+    for (const [id, el] of pinEls.entries()) {
+      const anchor = stationAnchors.get(id);
+      if (!anchor) continue;
+      v.copy(anchor).project(camera);
+      if (v.z > 1) { el.style.opacity = '0'; continue; }
+      const pw = el.offsetWidth || 78;
+      const ph = el.offsetHeight || 26;
+      let sx = Math.max(pw * 0.5 + 8, Math.min(w - pw * 0.5 - 8, (v.x * 0.5 + 0.5) * w));
+      const maxPinY = state.immersive ? Math.max(120, h * 0.54) : h - 22;
+      let sy = Math.max(54, Math.min(maxPinY, (-v.y * 0.5 + 0.5) * h));
+      // 2D anti-overlap pass: cleanly separate any overlapping pills vertically or horizontally
+      for (let iter = 0; iter < 5; iter++) {
+        for (const other of placed) {
+          const dx = sx - other.x;
+          const dy = sy - other.y;
+          const minDx = (pw + other.w) * 0.5 + 6;
+          const minDy = (ph + other.h) * 0.5 + 6;
+          if (Math.abs(dx) < minDx && Math.abs(dy) < minDy) {
+            const candidateY = other.y - minDy;
+            if (candidateY >= 54) {
+              sy = candidateY;
+            } else {
+              const dir = dx >= 0 ? 1 : -1;
+              sx = Math.max(pw * 0.5 + 8, Math.min(w - pw * 0.5 - 8, other.x + dir * minDx));
+              if (Math.abs(sx - other.x) < minDx) {
+                sy = Math.min(maxPinY, other.y + minDy);
+              }
+            }
+          }
+        }
+      }
+      placed.push({ x: sx, y: sy, w: pw, h: ph });
+      el.style.opacity = '1';
+      el.style.left = sx + 'px';
+      el.style.top = sy + 'px';
+    }
+  }
+
+  function selectStation(id) {
+    state.selected = id;
+    rebuildPins();
+    if (window.WechefBridge && window.WechefBridge.postMessage) {
+      window.WechefBridge.postMessage(JSON.stringify({ type: 'select', id }));
+    }
+  }
+
+  // === Touch & Pointer Orbit + Raycast ===
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let dragging = false, moved = false, lastX = 0, lastY = 0, pinchDist = 0;
+
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+    lastX = e.clientX; lastY = e.clientY;
+    cam.targetYaw = Math.max(-0.55, Math.min(0.85, cam.targetYaw - dx * 0.0055));
+    cam.targetPitch = Math.max(0.10, Math.min(0.68, cam.targetPitch + dy * 0.0045));
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (!dragging) return;
+    dragging = false;
+    if (!moved) {
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveMeshes, false);
+      if (hits.length > 0 && hits[0].object.userData.stationId) {
+        selectStation(hits[0].object.userData.stationId);
+      }
+    }
+  });
+  canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2) {
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if (pinchDist > 0) cam.targetDist = Math.max(3.2, Math.min(7.6, cam.targetDist * (pinchDist / d)));
+      pinchDist = d;
+    }
+  }, { passive: true });
+
+  // === Flutter Bridge & Inspection API ===
+  window.wechefSetState = function (payload) {
+    try {
+      const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+      const prevSkin = state.skin;
+      const prevLighting = state.lighting;
+      const prevImmersive = state.immersive;
+      if (data.skin) state.skin = data.skin;
+      if (data.lighting) state.lighting = data.lighting;
+      if (data.stove) state.stove = data.stove;
+      if (data.tableware) state.tableware = data.tableware;
+      if (typeof data.immersive === 'boolean') state.immersive = data.immersive;
+      if (Array.isArray(data.stations)) state.stations = data.stations;
+      if ('selected' in data) {
+        state.selected = data.selected;
+      }
+      if (state.selected && !state.stations.some((s) => s.id === state.selected)) {
+        state.selected = null;
+      }
+      if (state.immersive !== prevImmersive) {
+        const nextCam = defaultCamConfig();
+        cam.targetYaw = nextCam.yaw;
+        cam.targetPitch = nextCam.pitch;
+        cam.targetDist = nextCam.dist;
+        cam.targetLookAt.copy(nextCam.lookAt);
+      }
+      buildCookware();
+      if (state.skin !== prevSkin || state.lighting !== prevLighting) {
+        applySkinAndLighting(true);
+      }
+    } catch (_) {}
+  };
+  window.wechefSelectStation = function (id) {
+    selectStation(id);
+  };
+  window.wechefInspect = function () {
+    return {
+      burners: renderedCounts.burner,
+      woks: renderedCounts.wok,
+      steamers: renderedCounts.steamer,
+      riceCookers: renderedCounts.rice_cooker,
+      ovens: renderedCounts.oven,
+      microwaves: renderedCounts.microwave,
+      stockpots: renderedCounts.stockpot,
+      stove: state.stove,
+      skin: state.skin,
+      lighting: state.lighting,
+      totalInteractiveStations: stationAnchors.size,
+      stationIds: Array.from(stationAnchors.keys()),
+      pinIds: Array.from(pinEls.keys()),
+      selected: state.selected,
+      placements: Object.fromEntries(stationPlacements.entries()),
+    };
+  };
+  window.wechefCameraAction = function (action) {
+    if (action === 'left') cam.targetYaw = Math.max(-0.55, cam.targetYaw - 0.22);
+    else if (action === 'right') cam.targetYaw = Math.min(0.85, cam.targetYaw + 0.22);
+    else if (action === 'zoomIn') cam.targetDist = Math.max(3.2, cam.targetDist * 0.86);
+    else if (action === 'zoomOut') cam.targetDist = Math.min(7.6, cam.targetDist * 1.15);
+    else if (action === 'closeup') { cam.targetDist = 3.55; cam.targetYaw = 0.16; cam.targetPitch = 0.34; cam.targetLookAt.set(0.28, state.immersive ? 0.68 : 1.02, -1.35); }
+    else if (action === 'reset') {
+      const c = defaultCamConfig();
+      cam.targetDist = c.dist; cam.targetYaw = c.yaw; cam.targetPitch = c.pitch; cam.targetLookAt.copy(c.lookAt);
+    }
+  };
+
+  function resize() {
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    const aspect = w / h;
+    renderer.setSize(w, h, false);
+    camera.aspect = aspect;
+    camera.fov = aspect < 0.85 ? Math.min(56, 39 + (0.85 - aspect) * 44) : 39;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  buildCookware();
+  applySkinAndLighting(true);
+
+  const clock = new THREE.Clock();
+  function animate() {
+    requestAnimationFrame(animate);
+    const t = clock.getElapsedTime();
+    cam.yaw += (cam.targetYaw - cam.yaw) * 0.12;
+    cam.pitch += (cam.targetPitch - cam.pitch) * 0.12;
+    cam.dist += (cam.targetDist - cam.dist) * 0.12;
+    cam.lookAt.lerp(cam.targetLookAt, 0.12);
+
+    const cx = cam.lookAt.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
+    const cy = cam.lookAt.y + Math.sin(cam.pitch) * cam.dist;
+    const cz = cam.lookAt.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
+    camera.position.set(cx, cy, cz);
+    camera.lookAt(cam.lookAt);
+
+    // Animate rising 3D steam & burner pulse
+    for (const sp of steamParticles) {
+      const u = sp.userData;
+      const p = (t * 0.45 + u.phase) % 1.0;
+      sp.position.y = u.baseY + p * 0.62;
+      sp.position.x = u.baseX + Math.sin(t * 2.2 + u.phase * 6) * 0.045;
+      sp.scale.setScalar(0.75 + p * 1.15);
+      sp.material.opacity = Math.sin(p * Math.PI) * 0.32;
+    }
+    for (const ring of burnerGlowRings) {
+      ring.material.opacity = 0.65 + 0.32 * Math.sin(t * 4.2);
+    }
+
+    renderer.render(scene, camera);
+    updatePinPositions();
+  }
+  animate();
+})();
+</script>
+</body>
+</html>

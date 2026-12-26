@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zhiwei_kitchen/main.dart';
 import 'package:zhiwei_kitchen/cooking_step_list.dart';
 import 'package:zhiwei_kitchen/kitchen_store.dart';
+import 'package:zhiwei_kitchen/wechef_atmosphere.dart';
 
 import 'wait_for_menu.dart';
 
@@ -83,7 +84,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('今天更想吃哪种口味？'), findsOneWidget);
       await tester.tap(find.text('清爽家常'));
-      await tester.pumpAndSettle();
+      await waitForMenu(tester);
       expect(find.text('家常 · 2 人 · 5 道'), findsOneWidget);
       expect(find.byKey(const Key('menu-feasibility')), findsWidgets);
     },
@@ -231,22 +232,22 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await _enterApp(tester);
+      await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
-      for (final name in ['搜索菜谱、食材或菜名', '开始安排这顿饭', '三餐搭配', '膳食计划', '厨房动态']) {
+      await tester.tap(find.text('开始备餐'));
+      await tester.pumpAndSettle();
+      for (final name in ['自定义整桌排程', '膳食日历', '3D 厨房', '全部菜谱']) {
         expect(find.text(name), findsOneWidget);
+      }
+      for (final legacy in ['开饭时序预演', '三菜演练', '三菜示例', '自由定制', '+5分延误预演']) {
+        expect(find.text(legacy), findsNothing);
       }
       expect(find.byKey(const Key('meal-description')), findsNothing);
       expect(find.text('定制厨具'), findsNothing);
       expect(find.text(appDisplayName), findsOneWidget);
-      expect(find.text('wechef'), findsOneWidget);
-      final shortcuts = ['三餐搭配', '膳食计划', '厨房动态'];
-      final positions = shortcuts.map(
-        (label) => tester.getCenter(find.text(label)),
-      );
-      expect(positions.map((position) => position.dy).toSet(), hasLength(1));
 
-      await tester.tap(find.text('膳食计划'));
+      await tester.ensureVisible(find.text('膳食日历'));
+      await tester.tap(find.text('膳食日历'));
       await tester.pumpAndSettle();
       for (final meal in ['早餐', '午餐', '晚餐']) {
         expect(find.text(meal).hitTestable(), findsOneWidget);
@@ -263,7 +264,8 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('搜索菜谱、食材或菜名'));
+      await tester.ensureVisible(find.text('全部菜谱'));
+      await tester.tap(find.text('全部菜谱'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '西红柿');
       await tester.pumpAndSettle();
@@ -277,14 +279,19 @@ void main() {
       await tester.tap(find.text('早餐'));
       await tester.pumpAndSettle();
       expect(find.text('定制早餐'), findsOneWidget);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text('我的'),
-        ),
-      );
+      await tester.tap(find.text('我的'));
       await tester.pumpAndSettle();
       expect(find.text('定制厨具'), findsNothing);
+      expect(find.text('三菜示例'), findsNothing);
+      expect(find.text('三菜演练'), findsNothing);
+      final profileScroll = find.byType(Scrollable).last;
+      await tester.scrollUntilVisible(
+        find.text('自定义口味'),
+        180,
+        scrollable: profileScroll,
+      );
+      await tester.drag(profileScroll, const Offset(0, -140));
+      await tester.pumpAndSettle();
       expect(find.text('自定义口味'), findsOneWidget);
       expect(find.text('家用量具'), findsOneWidget);
       await tester.tap(find.text('自定义口味'));
@@ -292,24 +299,35 @@ void main() {
       expect(find.text('咸淡'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('家用量具'),
+        160,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, -140));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('家用量具'));
       await tester.pumpAndSettle();
       expect(find.textContaining('用量杯量出自家勺子'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('动态'));
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, 900));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('wechef-topics-btn')));
       await tester.pumpAndSettle();
       expect(find.text('记录我的一餐'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
       tester.view.physicalSize = const Size(320, 640);
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await tester.tap(find.text('首页'));
+      await tester.tap(find.text('餐桌'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('膳食计划'));
-      expect(find.text('膳食计划').hitTestable(), findsOneWidget);
-      await tester.tap(find.text('膳食计划'));
+      await tester.ensureVisible(find.text('膳食日历'));
+      expect(find.text('膳食日历').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('膳食日历'));
       await tester.pumpAndSettle();
       expect(find.text('晚餐').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -347,16 +365,20 @@ void main() {
   testWidgets(
     'Catalog and kitchen controls keep readable labels on narrow screens',
     (tester) async {
+      wechefMood.setMode(WechefMoodMode.day);
+      addTearDown(() => wechefMood.setMode(WechefMoodMode.auto));
       tester.view.physicalSize = const Size(320, 860);
       tester.view.devicePixelRatio = 1;
       tester.platformDispatcher.textScaleFactorTestValue = 1.4;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await _enterApp(tester);
+      await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('搜索菜谱、食材或菜名'));
-      await tester.tap(find.text('搜索菜谱、食材或菜名'));
+      await tester.tap(find.text('开始备餐'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('全部菜谱'));
+      await tester.tap(find.text('全部菜谱'));
       await tester.pumpAndSettle();
       Finder chip(String label) => find.widgetWithText(ChoiceChip, label);
       Color? labelColor(String label) {
@@ -368,13 +390,13 @@ void main() {
       }
 
       await tester.ensureVisible(chip('全部'));
-      expect(labelColor('全部'), const Color(0xFFFFFFFF));
-      expect(labelColor('主食'), const Color(0xFF1C1A18));
+      expect(labelColor('全部'), Colors.white);
+      expect(labelColor('主食'), const Color(0xFF1E1916));
       await tester.ensureVisible(chip('主食'));
       await tester.tap(chip('主食'));
       await tester.pumpAndSettle();
-      expect(labelColor('主食'), const Color(0xFFFFFFFF));
-      expect(labelColor('全部'), const Color(0xFF1C1A18));
+      expect(labelColor('主食'), Colors.white);
+      expect(labelColor('全部'), const Color(0xFF1E1916));
       await tester.pageBack();
       await tester.pumpAndSettle();
 
@@ -392,22 +414,55 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Home 自定义整桌排程 opens MealRequestPage from empty and selected table, and active cooking prioritizes resume',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // 1. From empty Home table -> directly opens MealRequestPage(forArrangement: true)
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('开始备餐'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home-custom-arrange-cta')), findsOneWidget);
+      expect(find.text('自定义整桌排程'), findsOneWidget);
+      expect(find.text('还没选菜'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('home-custom-arrange-cta')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('meal-pick-dishes')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // 2. Select dishes on Home -> shows real table composition & passes selected dishes to MealRequestPage
+      expect(find.text('吃点什么呢'), findsOneWidget);
+      expect(find.text('快搭灵感'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('home-quick-dish-0')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home-real-serve-time')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('home-custom-arrange-cta')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('meal-pick-dishes')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Future<void> _openMealForm(WidgetTester tester) async {
-  await _enterApp(tester);
+  await tester.pumpWidget(const MyApp());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('开始备餐'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('搭配'));
   await tester.pumpAndSettle();
+  await tester.tap(find.text('晚餐'));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('定制晚餐'));
-  await tester.pumpAndSettle();
-}
-
-Future<void> _enterApp(WidgetTester tester) async {
-  await tester.pumpWidget(const MyApp());
-  await tester.pumpAndSettle();
-  final guest = find.text('先逛逛，稍后再登录');
-  await tester.ensureVisible(guest);
-  await tester.tap(guest);
   await tester.pumpAndSettle();
 }

@@ -10,6 +10,7 @@ class KitchenStore extends ChangeNotifier {
   Map<String, dynamic> _data = {};
   Future<void>? _load;
   bool _ready = false;
+  int _pendingWrites = 0;
   Future<void> _writes = Future.value();
 
   Future<void> load() =>
@@ -38,7 +39,7 @@ class KitchenStore extends ChangeNotifier {
 
   Future<void> _mutate(void Function(Map<String, dynamic>) update) async {
     await load();
-    final write = _writes.then((_) async {
+    Future<void> run() async {
       final next = Map<String, dynamic>.of(_data);
       update(next);
       try {
@@ -50,8 +51,15 @@ class KitchenStore extends ChangeNotifier {
       }
       _data = next;
       notifyListeners();
-    });
-    _writes = write.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    }
+
+    final chained = _pendingWrites > 0;
+    _pendingWrites++;
+    final write = chained ? _writes.then((_) => run()) : run();
+    _writes = write.then<void>(
+      (_) => _pendingWrites--,
+      onError: (Object _, StackTrace _) => _pendingWrites--,
+    );
     await write;
   }
 

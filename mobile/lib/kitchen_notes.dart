@@ -3,14 +3,15 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import 'kitchen_editing.dart';
-
 import 'kitchen_store.dart';
 import 'meal_planner.dart';
-import 'recipe_cover.dart';
 import 'recipe_cooking.dart';
 import 'recipe_cooking_steps.dart';
+import 'recipe_cover.dart';
 import 'recipe_step_visual.dart';
 import 'taste_insights.dart';
+import 'wechef_atmosphere.dart';
+import 'wechef_theme.dart';
 
 const _safeRead = '用量和计时供备餐参考，实际熟度需检查。';
 
@@ -59,136 +60,304 @@ class _RecipePageState extends State<_RecipePage> {
   Dish get dish => widget.dish;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(dish.name)),
-    bottomNavigationBar: SafeArea(
-      minimum: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _GuideButton(
-            dish: dish,
-            people: widget.portionFactor == 1
-                ? _people
-                : _people * widget.portionFactor,
+  Widget build(BuildContext context) {
+    final p = WcPalette.of(context);
+    return WechefAtmosphereBackdrop(
+      isNight: p.isDark,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(title: Text(dish.name)),
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _GuideButton(
+                dish: dish,
+                people: widget.portionFactor == 1
+                    ? _people
+                    : _people * widget.portionFactor,
+              ),
+              if (widget.onPlan case final onPlan?)
+                TextButton(
+                  onPressed: () => onPlan(context, _people),
+                  child: Text(
+                    '查看这道菜的安排',
+                    style: TextStyle(
+                      fontFamily: Wc.fontSans,
+                      fontWeight: FontWeight.w600,
+                      color: p.accent,
+                    ),
+                  ),
+                ),
+            ],
           ),
-          if (widget.onPlan case final onPlan?)
-            TextButton(
-              onPressed: () => onPlan(context, _people),
-              child: const Text('查看这道菜的安排'),
+        ),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 660),
+            child: AnimatedBuilder(
+              animation: kitchen,
+              builder: (context, _) {
+                final saved = kitchen.favorites.contains(dish.id);
+                final less = kitchen.lessLiked.contains(dish.id);
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+                  children: [
+                    // 杂志级菜品封面图
+                    Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: Wc.heroShadow,
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(22),
+                        child: Stack(
+                          children: [
+                            RecipePhoto(dish: dish, height: 224),
+                            Positioned.fill(
+                              child: const IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Colors.transparent,
+                                        Color(0x28141210),
+                                        Color(0xBD141210),
+                                      ],
+                                      stops: [0.45, 0.7, 1.0],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              left: 16,
+                              right: 16,
+                              bottom: 14,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (dish.profile?.originLabel
+                                      case final String origin)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 4),
+                                      child: WcTag(
+                                        origin,
+                                        onDark: true,
+                                        positive: true,
+                                      ),
+                                    ),
+                                  Text(
+                                    widget.portionFactor == 1
+                                        ? '$_people 人份 · ${dish.kind}'
+                                        : '$_people 人共享 · ${dish.kind}',
+                                    style: Wc.serifTitle(
+                                      const Color(0xFFF9F5F0),
+                                      size: 21,
+                                    ).copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  if (dish.profile?.originalName
+                                      case final String name)
+                                    if (name != dish.name)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Text(
+                                          '（$name）',
+                                          style: const TextStyle(
+                                            fontFamily: Wc.fontSans,
+                                            fontSize: 12,
+                                            color: Color(0xFFD5CCC4),
+                                          ),
+                                        ),
+                                      ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    _CoverCredit(cover: recipeCover(dish)),
+                    const SizedBox(height: 8),
+
+                    // 份量调节与收藏动作条
+                    WcCard(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '用餐人数',
+                                  style: TextStyle(
+                                    fontFamily: Wc.fontSans,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.ink,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: '减少份量',
+                                onPressed: _people > 1
+                                    ? () => setState(() => _people--)
+                                    : null,
+                                icon: const Icon(Icons.remove_circle_outline),
+                              ),
+                              Container(
+                                constraints: const BoxConstraints(minWidth: 34),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  '$_people',
+                                  style: TextStyle(
+                                    fontFamily: Wc.fontSans,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
+                                    color: p.ink,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: '增加份量',
+                                onPressed: _people < 16
+                                    ? () => setState(() => _people++)
+                                    : null,
+                                icon: const Icon(Icons.add_circle_outline),
+                              ),
+                            ],
+                          ),
+                          if (widget.portionFactor != 1)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4, bottom: 6),
+                              child: Text(
+                                mealPortionLabel(
+                                  dish,
+                                  _people,
+                                  widget.portionFactor,
+                                  kitchen.recipePortionBases,
+                                ),
+                                style: TextStyle(
+                                  fontFamily: Wc.fontSans,
+                                  fontSize: 12,
+                                  color: p.inkSoft,
+                                ),
+                              ),
+                            ),
+                          Divider(height: 14, thickness: 0.6, color: p.line),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              OutlinedButton.icon(
+                                icon: Icon(
+                                  saved
+                                      ? Icons.bookmark_rounded
+                                      : Icons.bookmark_outline_rounded,
+                                  size: 18,
+                                  color: saved ? p.accent : p.ink,
+                                ),
+                                label: Text(saved ? '取消收藏' : '收藏这道菜'),
+                                onPressed: () async {
+                                  if (saved) {
+                                    await kitchen.remove('favorites', dish.id);
+                                  } else {
+                                    if (less) {
+                                      await kitchen.remove(
+                                        'less_liked',
+                                        dish.id,
+                                      );
+                                    }
+                                    await kitchen.upsert('favorites', {
+                                      'id': dish.id,
+                                      'title': dish.name,
+                                      'date': DateTime.now().toIso8601String(),
+                                    });
+                                  }
+                                },
+                              ),
+                              TextButton(
+                                onPressed: () async {
+                                  if (less) {
+                                    await kitchen.remove('less_liked', dish.id);
+                                  } else {
+                                    if (saved) {
+                                      await kitchen.remove(
+                                        'favorites',
+                                        dish.id,
+                                      );
+                                    }
+                                    await kitchen.upsert('less_liked', {
+                                      'id': dish.id,
+                                    });
+                                  }
+                                },
+                                child: Text(
+                                  less ? '撤销少推荐' : '少推荐这道菜',
+                                  style: TextStyle(
+                                    fontFamily: Wc.fontSans,
+                                    color: p.inkSoft,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    RecipeDetails(
+                      dish: dish,
+                      people: _people,
+                      portionFactor: widget.portionFactor,
+                      showGuideButton: false,
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _safeRead,
+                            style: TextStyle(
+                              fontFamily: Wc.fontSans,
+                              fontSize: 12,
+                              color: p.faint,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '如有过敏，核对所有食材、调料标签和交叉接触情况。',
+                            style: TextStyle(
+                              fontFamily: Wc.fontSans,
+                              fontSize: 12,
+                              color: p.faint,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
-        ],
+          ),
+        ),
       ),
-    ),
-    body: AnimatedBuilder(
-      animation: kitchen,
-      builder: (context, _) {
-        final saved = kitchen.favorites.contains(dish.id);
-        final less = kitchen.lessLiked.contains(dish.id);
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.portionFactor == 1
-                        ? '$_people 人份 · ${dish.kind}'
-                        : '$_people 人共享 · ${dish.kind}',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                ),
-                ...[
-                  IconButton(
-                    tooltip: '减少份量',
-                    onPressed: _people > 1
-                        ? () => setState(() => _people--)
-                        : null,
-                    icon: const Icon(Icons.remove_circle_outline),
-                  ),
-                  IconButton(
-                    tooltip: '增加份量',
-                    onPressed: _people < 16
-                        ? () => setState(() => _people++)
-                        : null,
-                    icon: const Icon(Icons.add_circle_outline),
-                  ),
-                ],
-              ],
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                icon: Icon(saved ? Icons.bookmark : Icons.bookmark_outline),
-                label: Text(saved ? '取消收藏' : '收藏这道菜'),
-                onPressed: () async {
-                  if (saved) {
-                    await kitchen.remove('favorites', dish.id);
-                  } else {
-                    if (less) await kitchen.remove('less_liked', dish.id);
-                    await kitchen.upsert('favorites', {
-                      'id': dish.id,
-                      'title': dish.name,
-                      'date': DateTime.now().toIso8601String(),
-                    });
-                  }
-                },
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () async {
-                  if (less) {
-                    await kitchen.remove('less_liked', dish.id);
-                  } else {
-                    if (saved) await kitchen.remove('favorites', dish.id);
-                    await kitchen.upsert('less_liked', {'id': dish.id});
-                  }
-                },
-                child: Text(less ? '撤销少推荐' : '少推荐这道菜'),
-              ),
-            ),
-            if (widget.portionFactor != 1)
-              Text(
-                mealPortionLabel(
-                  dish,
-                  _people,
-                  widget.portionFactor,
-                  kitchen.recipePortionBases,
-                ),
-              ),
-            const SizedBox(height: 16),
-            if (dish.profile?.originLabel case final String origin)
-              Text(origin, style: Theme.of(context).textTheme.titleSmall),
-            if (dish.profile?.originalName case final String name)
-              if (name != dish.name)
-                Padding(
-                  padding: const EdgeInsets.only(top: 3, bottom: 10),
-                  child: Text(
-                    '（$name）',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: RecipePhoto(dish: dish, height: 206),
-            ),
-            _CoverCredit(cover: recipeCover(dish)),
-            RecipeDetails(
-              dish: dish,
-              people: _people,
-              portionFactor: widget.portionFactor,
-              showGuideButton: false,
-            ),
-            const Text(_safeRead),
-            const Text('如有过敏，核对所有食材、调料标签和交叉接触情况。'),
-          ],
-        );
-      },
-    ),
-  );
+    );
+  }
 }
 
 class _CoverCredit extends StatelessWidget {
@@ -200,45 +369,53 @@ class _CoverCredit extends StatelessWidget {
       await kitchenDevice.invokeMethod<void>('recipeSource', {'url': url});
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('暂时无法打开图片来源。')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('暂时无法打开图片来源。')));
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 5, bottom: 8),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          [
-            cover.caption,
-            if (cover.author case final String author when author.isNotEmpty)
-              author,
-            if (cover.license case final String license) license,
-            if (cover.source != null) '已缩放，封面显示时裁切',
-          ].join(' · '),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        if (cover.source case final String source)
-          Wrap(
-            children: [
-              TextButton(
-                onPressed: () => _open(context, source),
-                child: Text('图片来源 · ${cover.title ?? 'Wikimedia Commons'}'),
-              ),
-              if (cover.licenseUrl case final String license)
-                TextButton(
-                  onPressed: () => _open(context, license),
-                  child: const Text('图片许可'),
-                ),
-            ],
+  Widget build(BuildContext context) {
+    final p = WcPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 4, left: 4, right: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            [
+              cover.caption,
+              if (cover.author case final String author when author.isNotEmpty)
+                author,
+              if (cover.license case final String license) license,
+              if (cover.source != null) '已缩放，封面显示时裁切',
+            ].join(' · '),
+            style: TextStyle(
+              fontFamily: Wc.fontSans,
+              fontSize: 11.5,
+              color: p.faint,
+            ),
           ),
-      ],
-    ),
-  );
+          if (cover.source case final String source)
+            Wrap(
+              children: [
+                TextButton(
+                  onPressed: () => _open(context, source),
+                  child: Text('图片来源 · ${cover.title ?? 'Wikimedia Commons'}'),
+                ),
+                if (cover.licenseUrl case final String license)
+                  TextButton(
+                    onPressed: () => _open(context, license),
+                    child: const Text('图片许可'),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _GuideButton extends StatelessWidget {
@@ -250,7 +427,8 @@ class _GuideButton extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: kitchen,
     builder: (context, _) => FilledButton.icon(
-      icon: const Icon(Icons.restaurant_menu_outlined),
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+      icon: const Icon(Icons.restaurant_menu_outlined, size: 19),
       label: Text(recipeCookingDraft(dish.id) == null ? '开始跟做' : '继续跟做'),
       onPressed: () => openRecipeCooking(context, dish, people),
     ),
@@ -273,12 +451,12 @@ class RecipeDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = WcPalette.of(context);
     final peopleForRecipe = portionFactor == 1
         ? people
         : people * portionFactor;
     final seasoning = recipeLiquidSeasonings[dish.id];
-    final mlPerSpoon = (kitchen.object('calibration')['ml'] as num?)
-        ?.toDouble();
+    final mlPerSpoon = (kitchen.object('calibration')['ml'] as num?)?.toDouble();
     final profile = dish.profile;
     if (profile != null) {
       return AnimatedBuilder(
@@ -296,32 +474,77 @@ class RecipeDetails extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           '食材',
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          style: Wc.serifTitle(
+            p.ink,
+            size: 19,
+          ).copyWith(fontWeight: FontWeight.w700),
         ),
-        for (final item in dish.ingredients)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(item.name),
-            trailing: Text(
-              recipeQuantity(item.grams * peopleForRecipe / 4, '克'),
-            ),
-          ),
-        if (seasoning != null)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text('${seasoning.name}（调味参考）'),
-            trailing: Text(
-              mlPerSpoon != null && mlPerSpoon > 0
-                  ? '${(seasoning.ml * peopleForRecipe / 4 / mlPerSpoon).toStringAsFixed(1)} 平勺'
-                  : recipeQuantity(seasoning.ml * peopleForRecipe / 4, 'mL'),
-            ),
-          ),
-        const Divider(),
-        const Text(
+        const SizedBox(height: 10),
+        WcGroup(
+          children: [
+            for (final item in dish.ingredients)
+              ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 2,
+                ),
+                title: Text(
+                  item.name,
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontWeight: FontWeight.w600,
+                    color: p.ink,
+                  ),
+                ),
+                trailing: Text(
+                  recipeQuantity(item.grams * peopleForRecipe / 4, '克'),
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontWeight: FontWeight.w700,
+                    color: p.accent,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            if (seasoning != null)
+              ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 2,
+                ),
+                title: Text(
+                  '${seasoning.name}（调味参考）',
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontWeight: FontWeight.w600,
+                    color: p.ink,
+                  ),
+                ),
+                trailing: Text(
+                  mlPerSpoon != null && mlPerSpoon > 0
+                      ? '${(seasoning.ml * peopleForRecipe / 4 / mlPerSpoon).toStringAsFixed(1)} 平勺'
+                      : recipeQuantity(seasoning.ml * peopleForRecipe / 4, 'mL'),
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontWeight: FontWeight.w700,
+                    color: p.brass,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Text(
           '做法',
-          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          style: Wc.serifTitle(
+            p.ink,
+            size: 19,
+          ).copyWith(fontWeight: FontWeight.w700),
         ),
         for (final (index, step) in recipeCookingSteps(
           dish,
@@ -331,7 +554,7 @@ class RecipeDetails extends StatelessWidget {
           _RecipeStepCard(dishId: dish.id, index: index, step: step),
         if (showGuideButton)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(top: 14),
             child: _GuideButton(dish: dish, people: peopleForRecipe),
           ),
         const SizedBox(height: 12),
@@ -356,7 +579,7 @@ class _ImportedRecipe extends StatelessWidget {
   final int? sourcePeople;
   final bool showGuideButton;
 
-  Widget _amount(RecipeAmount amount) {
+  Widget _amount(WcPalette p, RecipeAmount amount) {
     final label = amount.scaled(people, sourcePeople);
     final spoon =
         label != null &&
@@ -373,14 +596,36 @@ class _ImportedRecipe extends StatelessWidget {
     final subtitle = needsOriginal ? amount.raw ?? amount.name : spoon;
     return ListTile(
       dense: true,
-      contentPadding: EdgeInsets.zero,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
       title: Text(
-        label == null && !needsOriginal
-            ? amount.displayRaw
-            : amount.displayName,
+        label == null && !needsOriginal ? amount.displayRaw : amount.displayName,
+        style: TextStyle(
+          fontFamily: Wc.fontSans,
+          fontWeight: FontWeight.w600,
+          color: p.ink,
+        ),
       ),
-      subtitle: subtitle == null ? null : Text(subtitle),
-      trailing: label == null ? null : Text(label),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle,
+              style: TextStyle(
+                fontFamily: Wc.fontSans,
+                fontSize: 12,
+                color: p.inkSoft,
+              ),
+            ),
+      trailing: label == null
+          ? null
+          : Text(
+              label,
+              style: TextStyle(
+                fontFamily: Wc.fontSans,
+                fontWeight: FontWeight.w700,
+                color: p.accent,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
     );
   }
 
@@ -399,8 +644,9 @@ class _ImportedRecipe extends StatelessWidget {
     }
     final people = int.tryParse(value);
     if (people == null || people < 1 || people > 40) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('请填入 1–40 之间的原方人数。')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请填入 1–40 之间的原方人数。')));
       return;
     }
     await kitchen.upsert('recipe_portion_bases', {
@@ -411,70 +657,162 @@ class _ImportedRecipe extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = WcPalette.of(context);
     final tools = dish.steps.expand((step) => step.needs).toSet()
       ..removeAll({'cook', 'burner'});
-    final seasonings = profile.amounts.where((item) => item.seasoning);
-    final titleStyle = Theme.of(context).textTheme.titleLarge;
+    final mainItems = profile.amounts.where((item) => !item.seasoning).toList();
+    final seasonings = profile.amounts.where((item) => item.seasoning).toList();
+    final titleStyle = Wc.serifTitle(
+      p.ink,
+      size: 19,
+    ).copyWith(fontWeight: FontWeight.w700);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 12),
-        Text('开做前准备', style: titleStyle),
-        const SizedBox(height: 6),
-        Text(
-          '厨具 · ${tools.isEmpty ? '刀板、碗盘' : tools.map((tool) => kitchenResourceNames[tool]).join('、')}',
-        ),
-        Text('任务合计约 ${dish.estimatedMinutes} 分钟 · 排程估算'),
-        if (profile.servings == null) ...[
-          Text(
-            sourcePeople == null
-                ? '原谱未写适合几人。设定原方人数后即可换算。'
-                : '按你设置的原方 $sourcePeople 人份换算。',
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => _editPortionBase(context),
-              icon: const Icon(Icons.tune),
-              label: const Text('设置原方人数'),
-            ),
-          ),
-        ],
-        if (profile.amounts.any((amount) => amount.quantity == null))
-          const Text('适量、少许或无法明确换算的用量保留原方写法。'),
-        if (profile.originalName != null)
-          const Text('中文译文供参考，可展开核对原文。使用烤箱或处理生食时请核对原方。'),
-        const SizedBox(height: 18),
-        Text('主要食材', style: titleStyle),
-        for (final amount in profile.amounts.where((item) => !item.seasoning))
-          _amount(amount),
-        if (seasonings.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text('调味料', style: titleStyle),
-          for (final amount in seasonings) _amount(amount),
-        ],
-        if (profile.originalName != null)
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: const Text('查看英文食材原文'),
+        WcCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final amount in profile.amounts)
+              Text('开做前准备', style: titleStyle),
+              const SizedBox(height: 8),
+              Text(
+                '厨具 · ${tools.isEmpty ? '刀板、碗盘' : tools.map((tool) => kitchenResourceNames[tool]).join('、')}',
+                style: TextStyle(
+                  fontFamily: Wc.fontSans,
+                  fontSize: 13.5,
+                  color: p.ink,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '任务合计约 ${dish.estimatedMinutes} 分钟 · 排程估算',
+                style: TextStyle(
+                  fontFamily: Wc.fontSans,
+                  fontSize: 13,
+                  color: p.inkSoft,
+                ),
+              ),
+              if (profile.servings == null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  sourcePeople == null
+                      ? '原谱未写适合几人。设定原方人数后即可换算。'
+                      : '按你设置的原方 $sourcePeople 人份换算。',
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontSize: 12.5,
+                    color: p.inkSoft,
+                  ),
+                ),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Text(amount.raw ?? amount.name),
+                  child: TextButton.icon(
+                    onPressed: () => _editPortionBase(context),
+                    icon: const Icon(Icons.tune_rounded, size: 17),
+                    label: const Text('设置原方人数'),
+                  ),
+                ),
+              ],
+              if (profile.amounts.any((amount) => amount.quantity == null))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    '适量、少许或无法明确换算的用量保留原方写法。',
+                    style: TextStyle(
+                      fontFamily: Wc.fontSans,
+                      fontSize: 12,
+                      color: p.faint,
+                    ),
+                  ),
+                ),
+              if (profile.originalName != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    '中文译文供参考，可展开核对原文。使用烤箱或处理生食时请核对原方。',
+                    style: TextStyle(
+                      fontFamily: Wc.fontSans,
+                      fontSize: 12,
+                      color: p.faint,
+                    ),
                   ),
                 ),
             ],
           ),
-        const Divider(),
+        ),
+        const SizedBox(height: 18),
+        Text('主要食材', style: titleStyle),
+        const SizedBox(height: 10),
+        if (mainItems.isNotEmpty)
+          WcGroup(
+            children: [for (final amount in mainItems) _amount(p, amount)],
+          ),
+        if (seasonings.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Text('调味料', style: titleStyle),
+          const SizedBox(height: 10),
+          WcGroup(
+            children: [for (final amount in seasonings) _amount(p, amount)],
+          ),
+        ],
+        if (profile.originalName != null) ...[
+          const SizedBox(height: 12),
+          WcCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+            elevated: false,
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              shape: const Border(),
+              collapsedShape: const Border(),
+              title: Text(
+                '查看英文食材原文',
+                style: TextStyle(
+                  fontFamily: Wc.fontSans,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: p.inkSoft,
+                ),
+              ),
+              children: [
+                for (final amount in profile.amounts)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        amount.raw ?? amount.name,
+                        style: TextStyle(
+                          fontFamily: Wc.fontSans,
+                          fontSize: 12.5,
+                          color: p.inkSoft,
+                        ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 20),
         Text('一步一步做', style: titleStyle),
         const SizedBox(height: 6),
         if (!profile.illustrated &&
             sourcePeople != null &&
             sourcePeople != people)
-          const Text('按当前人数查看食材表用量。步骤中的温度、火候和时间沿用原方。'),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              '按当前人数查看食材表用量。步骤中的温度、火候和时间沿用原方。',
+              style: TextStyle(
+                fontFamily: Wc.fontSans,
+                fontSize: 12.5,
+                color: p.inkSoft,
+              ),
+            ),
+          ),
         for (final (index, step) in recipeCookingSteps(
           dish,
           people,
@@ -483,7 +821,7 @@ class _ImportedRecipe extends StatelessWidget {
           _RecipeStepCard(dishId: dish.id, index: index, step: step),
         if (showGuideButton)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(top: 14),
             child: _GuideButton(dish: dish, people: people),
           ),
         const SizedBox(height: 12),
@@ -503,41 +841,108 @@ class _RecipeStepCard extends StatelessWidget {
   final RecipeCookingStep step;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
+  Widget build(BuildContext context) {
+    final p = WcPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: WcCard(
+        padding: const EdgeInsets.all(15),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '${index + 1}. ${step.title}',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: p.accentSoft,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    (index + 1).toString().padLeft(2, '0'),
+                    style: TextStyle(
+                      fontFamily: Wc.fontSans,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: p.accent,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      '${index + 1}. ${step.title}',
+                      style: TextStyle(
+                        fontFamily: Wc.fontSans,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: p.ink,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             if (step.image case final int frame) ...[
-              RecipeImage(dishId, frame),
-              Text('制作示意图', style: Theme.of(context).textTheme.labelSmall),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: RecipeImage(dishId, frame),
+              ),
             ] else if (!isPublishedRecipe(dishId))
-              RecipeStepVisual(action: step.action),
-            const SizedBox(height: 8),
-            Text(step.originalOnly ? '中文操作提示\n${step.detail}' : step.detail),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: RecipeStepVisual(action: step.action),
+              ),
+            const SizedBox(height: 10),
+            Text(
+              step.originalOnly ? '中文操作提示\n${step.detail}' : step.detail,
+              style: TextStyle(
+                fontFamily: Wc.fontSans,
+                fontSize: 14,
+                height: 1.55,
+                color: p.inkSoft,
+              ),
+            ),
             if (step.original case final String original)
               ExpansionTile(
                 tilePadding: EdgeInsets.zero,
-                title: const Text('查看英文原文'),
+                shape: const Border(),
+                collapsedShape: const Border(),
+                title: Text(
+                  '查看英文原文',
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: p.faint,
+                  ),
+                ),
                 children: [
-                  Align(alignment: Alignment.centerLeft, child: Text(original)),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      original,
+                      style: TextStyle(
+                        fontFamily: Wc.fontSans,
+                        fontSize: 12.5,
+                        color: p.inkSoft,
+                      ),
+                    ),
+                  ),
                 ],
               ),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 Future<String?> editText(
@@ -595,8 +1000,9 @@ class _KitchenNotesPageState extends State<KitchenNotesPage> {
 
   void _toast(String message) {
     if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -772,182 +1178,392 @@ class _KitchenNotesPageState extends State<KitchenNotesPage> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('我的')),
-    body: AnimatedBuilder(
-      animation: kitchen,
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final name in ['偏好', '量具', '记录', '相册'])
-                ChoiceChip(
-                  label: Text(name),
-                  selected: _section == name,
-                  onSelected: (_) => setState(() => _section = name),
-                ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          if (_section == '偏好') ...[
-            const Text('下次搭配时会参考你确认的口味。'),
-            for (final name in ['咸淡', '辣度', '难度', '饮食目标', '忌口', '自定义口味'])
-              ListTile(
-                title: Text(name),
-                subtitle: Text(
-                  kitchen.object('preferences')[name]?.toString() ?? '未设置',
-                ),
-                onTap: () => _preference(name),
-                trailing: IconButton(
-                  tooltip: '移除$name',
-                  onPressed: kitchen.object('preferences').containsKey(name)
-                      ? () async {
-                          final prefs = kitchen.object('preferences')
-                            ..remove(name);
-                          await kitchen.put('preferences', prefs);
-                        }
-                      : null,
-                  icon: const Icon(Icons.clear),
-                ),
-              ),
-            const Divider(),
-            const TasteInsights(),
-          ],
-          if (_section == '量具') ...[
-            const Text('用量杯量出自家勺子一平勺水的毫升数，录入实测值。该换算用于液体。'),
-            const SizedBox(height: 12),
-            ListTile(
-              title: const Text('家用勺'),
-              subtitle: Text(
-                kitchen.object('calibration')['ml'] == null
-                    ? '尚未校准'
-                    : '每平勺 ${kitchen.object('calibration')['ml']} mL',
-              ),
-            ),
-            FilledButton(onPressed: _calibrate, child: const Text('录入实测容量')),
-            if (kitchen.object('calibration')['ml'] case final num capacity)
-              OutlinedButton(
-                onPressed: () => _convertSpoon(capacity.toDouble()),
-                child: const Text('液体调味换算'),
-              ),
-            if (kitchen.object('calibration').containsKey('ml'))
-              TextButton(
-                onPressed: () => kitchen.put('calibration', null),
-                child: const Text('移除校准'),
-              ),
-          ],
-          if (_section == '记录') ...[
-            FilledButton(onPressed: _recordMeal, child: const Text('新增饮食记录')),
-            for (final (key, name) in [
-              ('browsed', '浏览'),
-              ('favorites', '收藏'),
-              ('planned', '备餐计划'),
-              ('cooked', '已完成烹饪'),
-              ('eaten', '实际饮食'),
-              ('feedback', '反馈'),
-            ])
-              ExpansionTile(
-                title: Text('$name（${kitchen.rows(key).length}）'),
-                children: [
-                  for (final row in kitchen.rows(key))
-                    ListTile(
-                      title: Text(row['title']?.toString() ?? name),
-                      subtitle: Text(
-                        [
-                          dayLabel(row['date']?.toString() ?? ''),
-                          if (row['note'] != null) row['note'],
-                        ].join(' · '),
-                      ),
-                      onTap: key == 'favorites' || key == 'browsed'
-                          ? () {
-                              final dish = recipeById(row['id'].toString());
-                              if (dish != null) openRecipe(context, dish, 4);
-                            }
-                          : () async {
-                              final note = await editText(
-                                context,
-                                '纠正$name记录',
-                                row['title']?.toString() ?? '',
-                              );
-                              if (note != null && note.isNotEmpty) {
-                                await kitchen.upsert(key, {
-                                  ...row,
-                                  'title': note,
-                                });
-                              }
-                            },
-                      trailing: IconButton(
-                        tooltip: '移除$name记录',
-                        icon: const Icon(Icons.clear),
-                        onPressed: () =>
-                            kitchen.remove(key, row['id'] as String),
-                      ),
-                    ),
-                ],
-              ),
-          ],
-          if (_section == '相册') ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.icon(
-                  onPressed: () => _addPhoto(true),
-                  icon: const Icon(Icons.photo_camera_outlined),
-                  label: const Text('拍照'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _addPhoto(false),
-                  icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('从手机选择'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            if (kitchen.rows('photos').isEmpty)
-              const Text('添加成品照片后，会按日期和最近完成的烹饪整理。'),
-            for (final row
-                in kitchen.rows('photos')..sort(
-                  (a, b) =>
-                      (b['date'] as String).compareTo(a['date'] as String),
-                )) ...[
-              Text(
-                dayLabel(row['date'] as String),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 5),
-              GestureDetector(
-                onTap: () => _photoOptions(row),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.file(
-                    File(row['path'] as String),
-                    width: double.infinity,
-                    height: 176,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const SizedBox(
-                      height: 100,
-                      child: Center(child: Text('照片暂不可读')),
-                    ),
-                  ),
-                ),
-              ),
-              ListTile(
-                title: Text(row['title'] as String),
-                subtitle: Text(row['session'] == null ? '独立照片' : '已关联烹饪会话'),
-                trailing: IconButton(
-                  tooltip: '照片操作',
-                  onPressed: () => _photoOptions(row),
-                  icon: const Icon(Icons.more_horiz),
-                ),
-              ),
-            ],
-          ],
-        ],
+  Widget _sectionChip(WcPalette p, String name) {
+    final selected = _section == name;
+    return ChoiceChip(
+      label: Text(name),
+      selected: selected,
+      showCheckmark: false,
+      selectedColor: p.isDark ? p.accent : Wc.obsidian,
+      backgroundColor: p.surface,
+      side: BorderSide(color: selected ? Colors.transparent : p.line),
+      labelStyle: TextStyle(
+        fontFamily: Wc.fontSans,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: selected
+            ? (p.isDark ? const Color(0xFF0E0D0C) : Colors.white)
+            : (p.isDark ? p.ink : const Color(0xFF1E1916)),
       ),
-    ),
-  );
+      onSelected: (_) => setState(() => _section = name),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WcPalette.of(context);
+    return WechefAtmosphereBackdrop(
+      isNight: p.isDark,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(title: const Text('我的')),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: AnimatedBuilder(
+              animation: kitchen,
+              builder: (context, _) {
+                final completed = kitchen.rows('cooked');
+                final hasTasteInsights =
+                    kitchen.object('taste_clues').isNotEmpty ||
+                    cookingTasteClues(completed).isNotEmpty ||
+                    cookingHistoryFor(
+                      '不知道吃什么',
+                      completed,
+                    ).any((entry) => entry.meals >= 2);
+                return ListView(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final name in ['偏好', '量具', '记录', '相册'])
+                        _sectionChip(p, name),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  if (_section == '偏好') ...[
+                    WcGroup(
+                      children: [
+                        for (final name in [
+                          '咸淡',
+                          '辣度',
+                          '难度',
+                          '饮食目标',
+                          '忌口',
+                          '自定义口味',
+                        ])
+                          Builder(
+                            builder: (context) {
+                              final isSet = kitchen
+                                  .object('preferences')
+                                  .containsKey(name);
+                              return ListTile(
+                                title: Text(
+                                  name,
+                                  style: TextStyle(
+                                    fontFamily: Wc.fontSans,
+                                    fontWeight: FontWeight.w600,
+                                    color: p.ink,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  kitchen
+                                          .object('preferences')[name]
+                                          ?.toString() ??
+                                      '未设置',
+                                  style: TextStyle(
+                                    fontFamily: Wc.fontSans,
+                                    fontSize: 12.5,
+                                    color: isSet ? p.accent : p.faint,
+                                  ),
+                                ),
+                                onTap: () => _preference(name),
+                                trailing: isSet
+                                    ? IconButton(
+                                        tooltip: '移除$name',
+                                        onPressed: () async {
+                                          final prefs = kitchen.object(
+                                            'preferences',
+                                          )..remove(name);
+                                          await kitchen.put(
+                                            'preferences',
+                                            prefs,
+                                          );
+                                        },
+                                        icon: Icon(
+                                          Icons.clear_rounded,
+                                          size: 19,
+                                          color: p.inkSoft,
+                                        ),
+                                      )
+                                    : Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 20,
+                                        color: p.inkSoft,
+                                      ),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                    if (hasTasteInsights) ...[
+                      const SizedBox(height: 16),
+                      const WcCard(
+                        padding: EdgeInsets.all(16),
+                        child: TasteInsights(),
+                      ),
+                    ],
+                  ],
+                  if (_section == '量具') ...[
+                    WcHeroSurface(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '家用勺容量校准',
+                            style: Wc.microEyebrow(p.heroAccent),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            kitchen.object('calibration')['ml'] == null
+                                ? '尚未校准'
+                                : '${kitchen.object('calibration')['ml']} mL',
+                            style: Wc.heroClock(p.heroInk, size: 36),
+                          ),
+                          if (kitchen.object('calibration')['ml'] != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              '每平勺 ${kitchen.object('calibration')['ml']} mL',
+                              style: TextStyle(
+                                fontFamily: Wc.fontSans,
+                                fontSize: 13,
+                                color: p.heroMuted,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    WcCard(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            '用量杯量出自家勺子一平勺水的毫升数，录入实测值。该换算用于液体。',
+                            style: TextStyle(
+                              fontFamily: Wc.fontSans,
+                              fontSize: 13.5,
+                              height: 1.5,
+                              color: p.inkSoft,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: _calibrate,
+                            child: const Text('录入实测容量'),
+                          ),
+                          if (kitchen.object('calibration')['ml']
+                              case final num capacity) ...[
+                            const SizedBox(height: 10),
+                            OutlinedButton(
+                              onPressed: () =>
+                                  _convertSpoon(capacity.toDouble()),
+                              child: const Text('液体调味换算'),
+                            ),
+                          ],
+                          if (kitchen.object('calibration').containsKey('ml')) ...[
+                            const SizedBox(height: 4),
+                            TextButton(
+                              onPressed: () => kitchen.put('calibration', null),
+                              child: Text(
+                                '移除校准',
+                                style: TextStyle(color: p.danger),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (_section == '记录') ...[
+                    FilledButton.icon(
+                      onPressed: _recordMeal,
+                      icon: const Icon(Icons.add_rounded, size: 19),
+                      label: const Text('新增饮食记录'),
+                    ),
+                    const SizedBox(height: 14),
+                    for (final (key, name) in [
+                      ('browsed', '浏览'),
+                      ('favorites', '收藏'),
+                      ('planned', '备餐计划'),
+                      ('cooked', '已完成烹饪'),
+                      ('eaten', '实际饮食'),
+                      ('feedback', '反馈'),
+                    ]) ...[
+                      WcCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        child: ExpansionTile(
+                          shape: const Border(),
+                          collapsedShape: const Border(),
+                          title: Text(
+                            '$name（${kitchen.rows(key).length}）',
+                            style: TextStyle(
+                              fontFamily: Wc.fontSans,
+                              fontWeight: FontWeight.w700,
+                              color: p.ink,
+                            ),
+                          ),
+                          children: [
+                            for (final row in kitchen.rows(key))
+                              ListTile(
+                                title: Text(row['title']?.toString() ?? name),
+                                subtitle: Text(
+                                  [
+                                    dayLabel(row['date']?.toString() ?? ''),
+                                    if (row['note'] != null) row['note'],
+                                  ].join(' · '),
+                                ),
+                                onTap: key == 'favorites' || key == 'browsed'
+                                    ? () {
+                                        final dish = recipeById(
+                                          row['id'].toString(),
+                                        );
+                                        if (dish != null) {
+                                          openRecipe(context, dish, 4);
+                                        }
+                                      }
+                                    : () async {
+                                        final note = await editText(
+                                          context,
+                                          '纠正$name记录',
+                                          row['title']?.toString() ?? '',
+                                        );
+                                        if (note != null && note.isNotEmpty) {
+                                          await kitchen.upsert(key, {
+                                            ...row,
+                                            'title': note,
+                                          });
+                                        }
+                                      },
+                                trailing: IconButton(
+                                  tooltip: '移除$name记录',
+                                  icon: Icon(
+                                    Icons.clear_rounded,
+                                    size: 19,
+                                    color: p.inkSoft,
+                                  ),
+                                  onPressed: () =>
+                                      kitchen.remove(key, row['id'] as String),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
+                  if (_section == '相册') ...[
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: () => _addPhoto(true),
+                          icon: const Icon(Icons.photo_camera_outlined),
+                          label: const Text('拍照'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => _addPhoto(false),
+                          icon: const Icon(Icons.photo_library_outlined),
+                          label: const Text('从手机选择'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    if (kitchen.rows('photos').isEmpty)
+                      WcCard(
+                        padding: const EdgeInsets.all(20),
+                        child: Text(
+                          '暂无照片',
+                          style: TextStyle(
+                            fontFamily: Wc.fontSans,
+                            fontSize: 13.5,
+                            color: p.inkSoft,
+                          ),
+                        ),
+                      ),
+                    for (final row
+                        in kitchen.rows('photos')..sort(
+                          (a, b) => (b['date'] as String).compareTo(
+                            a['date'] as String,
+                          ),
+                        )) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6, left: 2),
+                        child: Text(
+                          dayLabel(row['date'] as String),
+                          style: Wc.serifTitle(
+                            p.ink,
+                            size: 17,
+                          ).copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      WcCard(
+                        padding: EdgeInsets.zero,
+                        onTap: () => _photoOptions(row),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(Wc.radius - 0.5),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Image.file(
+                                File(row['path'] as String),
+                                width: double.infinity,
+                                height: 184,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => SizedBox(
+                                  height: 108,
+                                  child: Center(
+                                    child: Text(
+                                      '照片暂不可读',
+                                      style: TextStyle(color: p.inkSoft),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              ListTile(
+                                title: Text(
+                                  row['title'] as String,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: p.ink,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  row['session'] == null ? '独立照片' : '已关联烹饪会话',
+                                ),
+                                trailing: IconButton(
+                                  tooltip: '照片操作',
+                                  onPressed: () => _photoOptions(row),
+                                  icon: Icon(
+                                    Icons.more_horiz_rounded,
+                                    color: p.inkSoft,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                  ],
+                ],
+              );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

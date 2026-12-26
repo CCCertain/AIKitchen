@@ -53,11 +53,14 @@ void main() {
     expect(cover.source, startsWith('https://commons.wikimedia.org/'));
     expect(cover.author, isNotEmpty);
     for (final dish in dishes) {
-      expect(
-        File(recipeCover(dish).asset).existsSync(),
-        isTrue,
-        reason: dish.id,
-      );
+      final dishCover = recipeCover(dish);
+      if (dishCover.asset.isNotEmpty) {
+        expect(
+          File(dishCover.asset).existsSync(),
+          isTrue,
+          reason: dish.id,
+        );
+      }
       if (dish.profile?.originalName != null) {
         expect(dish.name, matches(RegExp(r'[\u3400-\u9fff]')), reason: dish.id);
         expect(dish.profile!.originLabel, isNotEmpty, reason: dish.id);

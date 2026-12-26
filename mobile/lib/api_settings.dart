@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'meal_planner.dart';
 import 'model_connection.dart';
+import 'wechef_atmosphere.dart';
+import 'wechef_theme.dart';
 
 /// 手机端「API 配置」页：保存推荐服务地址与访问口令，并管理服务端模型 API 配置。
 class ApiSettingsPage extends StatefulWidget {
@@ -322,7 +324,7 @@ class _ApiSettingsPageState extends State<ApiSettingsPage> {
     };
   }
 
-  List<Widget> _statusRows(BuildContext context) {
+  List<Widget> _statusRows(BuildContext context, WcPalette p) {
     final config = _config;
     if (config == null) return const [];
     final sources = config['sources'] is Map
@@ -358,202 +360,274 @@ class _ApiSettingsPageState extends State<ApiSettingsPage> {
           padding: const EdgeInsets.only(top: 6),
           child: Text(
             warning,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+            style: TextStyle(
+              fontFamily: Wc.fontSans,
+              fontSize: 12.5,
+              color: p.danger,
+            ),
           ),
         ),
     ];
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('API 配置')),
-    body: Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-          children: [
-            Text(
-              '服务连接',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              key: const Key('api-address'),
-              controller: _address,
-              decoration: const InputDecoration(
-                labelText: '后端服务地址',
-                hintText: 'https://你的服务地址，或 http://127.0.0.1:8765',
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('api-token'),
-              controller: _token,
-              obscureText: _hideToken,
-              decoration: InputDecoration(
-                labelText: '访问口令',
-                hintText: '服务端的 KITCHEN_ACCESS_TOKEN',
-                border: const OutlineInputBorder(),
-                suffixIcon: IconButton(
-                  tooltip: _hideToken ? '显示口令' : '隐藏口令',
-                  icon: Icon(
-                    _hideToken
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                  ),
-                  onPressed: () => setState(() => _hideToken = !_hideToken),
-                ),
-              ),
-              autocorrect: false,
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+  Widget build(BuildContext context) {
+    final p = WcPalette.of(context);
+    return WechefAtmosphereBackdrop(
+      isNight: p.isDark,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(title: const Text('API 配置')),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 36),
               children: [
-                FilledButton(
-                  key: const Key('api-save-connection'),
-                  onPressed: _loading ? null : _saveConnection,
-                  child: const Text('保存并连接'),
-                ),
-                OutlinedButton(
-                  onPressed: _loading ? null : _testConnection,
-                  child: const Text('测试连接'),
-                ),
-              ],
-            ),
-            if (_loading) ...[
-              const SizedBox(height: 12),
-              const LinearProgressIndicator(),
-            ],
-            if (_message != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _message!,
-                style: TextStyle(
-                  color: _messageIsError
-                      ? Theme.of(context).colorScheme.error
-                      : Theme.of(context).colorScheme.primary,
-                ),
-              ),
-            ],
-            const SizedBox(height: 24),
-            Text(
-              '模型 API 管理',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            if (_config != null)
-              Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
+                WcCard(
+                  padding: const EdgeInsets.all(18),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: _statusRows(context),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '服务连接',
+                        style: Wc.serifTitle(
+                          p.ink,
+                          size: 20,
+                        ).copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        key: const Key('api-address'),
+                        controller: _address,
+                        decoration: const InputDecoration(
+                          labelText: '后端服务地址',
+                          hintText: 'https://你的服务地址，或 http://127.0.0.1:8765',
+                          border: OutlineInputBorder(),
+                        ),
+                        keyboardType: TextInputType.url,
+                        autocorrect: false,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const Key('api-token'),
+                        controller: _token,
+                        obscureText: _hideToken,
+                        decoration: InputDecoration(
+                          labelText: '访问口令',
+                          hintText: '服务端的 KITCHEN_ACCESS_TOKEN',
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            tooltip: _hideToken ? '显示口令' : '隐藏口令',
+                            icon: Icon(
+                              _hideToken
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
+                            onPressed: () =>
+                                setState(() => _hideToken = !_hideToken),
+                          ),
+                        ),
+                        autocorrect: false,
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton(
+                            key: const Key('api-save-connection'),
+                            onPressed: _loading ? null : _saveConnection,
+                            child: const Text('保存并连接'),
+                          ),
+                          OutlinedButton(
+                            onPressed: _loading ? null : _testConnection,
+                            child: const Text('测试连接'),
+                          ),
+                        ],
+                      ),
+                      if (_loading) ...[
+                        const SizedBox(height: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: const LinearProgressIndicator(),
+                        ),
+                      ],
+                      if (_message != null) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _messageIsError
+                                ? p.dangerSoft
+                                : p.successSoft,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: (_messageIsError ? p.danger : p.success)
+                                  .withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Text(
+                            _message!,
+                            style: TextStyle(
+                              fontFamily: Wc.fontSans,
+                              fontSize: 12.5,
+                              height: 1.45,
+                              fontWeight: FontWeight.w600,
+                              color: _messageIsError ? p.danger : p.success,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              )
-            else
-              const Padding(
-                padding: EdgeInsets.only(bottom: 12),
-                child: Text('保存服务连接后可读取和管理服务端模型 API 配置。'),
-              ),
-            TextField(
-              key: const Key('api-model'),
-              controller: _model,
-              decoration: const InputDecoration(
-                labelText: '模型名称',
-                hintText: 'deepseek-flash',
-                border: OutlineInputBorder(),
-              ),
-              autocorrect: false,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('api-base-url'),
-              controller: _baseUrl,
-              decoration: const InputDecoration(
-                labelText: '模型 API 地址',
-                hintText: 'https://api.deepseek.com/chat/completions',
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('api-key'),
-              controller: _apiKey,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: '新的 API Key（留空表示不修改）',
-                border: OutlineInputBorder(),
-              ),
-              autocorrect: false,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('api-hourly-limit'),
-              controller: _hourlyLimit,
-              decoration: const InputDecoration(
-                labelText: '每小时请求上限',
-                hintText: '60',
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton(
-                  key: const Key('api-save-model'),
-                  onPressed: _loading ? null : _saveModelConfig,
-                  child: const Text('保存 API 配置'),
+                const SizedBox(height: 16),
+                WcCard(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '模型 API 管理',
+                        style: Wc.serifTitle(
+                          p.ink,
+                          size: 20,
+                        ).copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_config != null)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 14),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: p.subtle,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: p.line),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: _statusRows(context, p),
+                          ),
+                        )
+                      else
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: Text(
+                            '保存服务连接后可读取和管理服务端模型 API 配置。',
+                            style: TextStyle(
+                              fontFamily: Wc.fontSans,
+                              fontSize: 13,
+                              color: p.inkSoft,
+                            ),
+                          ),
+                        ),
+                      TextField(
+                        key: const Key('api-model'),
+                        controller: _model,
+                        decoration: const InputDecoration(
+                          labelText: '模型名称',
+                          hintText: 'deepseek-flash',
+                          border: OutlineInputBorder(),
+                        ),
+                        autocorrect: false,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const Key('api-base-url'),
+                        controller: _baseUrl,
+                        decoration: const InputDecoration(
+                          labelText: '模型 API 地址',
+                          hintText: 'https://api.deepseek.com/chat/completions',
+                          border: OutlineInputBorder(),
+                        ),
+                        keyboardType: TextInputType.url,
+                        autocorrect: false,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const Key('api-key'),
+                        controller: _apiKey,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: '新的 API Key（留空表示不修改）',
+                          border: OutlineInputBorder(),
+                        ),
+                        autocorrect: false,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const Key('api-hourly-limit'),
+                        controller: _hourlyLimit,
+                        decoration: const InputDecoration(
+                          labelText: '每小时请求上限',
+                          hintText: '60',
+                          border: OutlineInputBorder(),
+                        ),
+                        keyboardType: TextInputType.number,
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton(
+                            key: const Key('api-save-model'),
+                            onPressed: _loading ? null : _saveModelConfig,
+                            child: const Text('保存 API 配置'),
+                          ),
+                          OutlinedButton(
+                            onPressed: _loading
+                                ? null
+                                : () {
+                                    final connection = _connectionFromForm();
+                                    if (connection == null) {
+                                      _show(
+                                        '请先填写并保存正确的服务地址和访问口令。',
+                                        error: true,
+                                      );
+                                      return;
+                                    }
+                                    _refreshConfig(connection);
+                                  },
+                            child: const Text('读取当前配置'),
+                          ),
+                          OutlinedButton(
+                            onPressed: _loading ? null : _clearApiKey,
+                            child: const Text('清除已保存的 Key'),
+                          ),
+                          OutlinedButton(
+                            onPressed: _loading ? null : _resetConfig,
+                            child: const Text('恢复默认配置'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-                OutlinedButton(
-                  onPressed: _loading
-                      ? null
-                      : () {
-                          final connection = _connectionFromForm();
-                          if (connection == null) {
-                            _show('请先填写并保存正确的服务地址和访问口令。', error: true);
-                            return;
-                          }
-                          _refreshConfig(connection);
-                        },
-                  child: const Text('读取当前配置'),
-                ),
-                OutlinedButton(
-                  onPressed: _loading ? null : _clearApiKey,
-                  child: const Text('清除已保存的 Key'),
-                ),
-                OutlinedButton(
-                  onPressed: _loading ? null : _resetConfig,
-                  child: const Text('恢复默认配置'),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    'API Key 仅保存在服务端，本机不显示明文。',
+                    style: TextStyle(
+                      fontFamily: Wc.fontSans,
+                      fontSize: 12,
+                      color: p.faint,
+                    ),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'API Key 只保存在服务端，不会在手机上显示完整内容。'
-              '运行时配置写入服务端本地文件；Render 等临时文件系统在重启后可能丢失，'
-              '长期使用建议同时在部署平台配置环境变量或挂载持久磁盘。',
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _InfoRow extends StatelessWidget {
@@ -562,19 +636,37 @@ class _InfoRow extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(width: 82, child: Text(label)),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w600),
+  Widget build(BuildContext context) {
+    final p = WcPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3.5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 82,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontFamily: Wc.fontSans,
+                fontSize: 12.5,
+                color: p.inkSoft,
+              ),
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontFamily: Wc.fontSans,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: p.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

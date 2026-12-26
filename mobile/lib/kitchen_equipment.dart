@@ -4,6 +4,7 @@ import 'kitchen_store.dart';
 import 'meal_planner.dart' show kitchenAppliances;
 import 'serving_plan.dart'
     show CookSkills, cookSkillKindNames, cookSkillTiers, cookSkillsFromTiers;
+import 'wechef_liquid_glass.dart';
 
 enum KitchenStove {
   gas('燃气灶'),
@@ -20,6 +21,43 @@ enum KitchenTableware {
 
   const KitchenTableware(this.label);
   final String label;
+}
+
+enum KitchenSkin {
+  creamOak(
+    '奶油原木',
+    '暖奶白与蜜糖橡木，日照光影温柔自然',
+    Color(0xFFF3ECE1),
+    Color(0xFFC99B6D),
+    Color(0xFFB44932),
+  ),
+  mistBlue(
+    '雾蓝清新',
+    '雾霾蓝格栅搭配绿植，明亮清新家居氛围',
+    Color(0xFF9BB6C7),
+    Color(0xFFD9B082),
+    Color(0xFFC84B31),
+  ),
+  walnutNight(
+    '胡桃木暗夜',
+    '深邃胡桃木与暖琥珀灯带，沉浸夜厨质感',
+    Color(0xFF4A3224),
+    Color(0xFFC4B6A4),
+    Color(0xFFE08B55),
+  );
+
+  const KitchenSkin(
+    this.label,
+    this.subtitle,
+    this.primarySwatch,
+    this.secondarySwatch,
+    this.accentSwatch,
+  );
+  final String label;
+  final String subtitle;
+  final Color primarySwatch;
+  final Color secondarySwatch;
+  final Color accentSwatch;
 }
 
 // Only explicit kitchen counts override the saved defaults. Diners, servings
@@ -76,6 +114,7 @@ class KitchenEquipment {
     this.microwaveCount = 1,
     this.stove = KitchenStove.gas,
     this.tableware = KitchenTableware.porcelain,
+    this.skin = KitchenSkin.creamOak,
     this.cookTiers = const {},
   });
 
@@ -85,8 +124,8 @@ class KitchenEquipment {
   factory KitchenEquipment.fromJson(Map<String, dynamic> data) {
     int count(String key) => ((data[key] as int?) ?? 1).clamp(1, 4);
     return KitchenEquipment(
-      cooks: data['cooks'] as int? ?? 1,
-      burners: data['burners'] as int? ?? 1,
+      cooks: ((data['cooks'] as int?) ?? 1).clamp(1, 8),
+      burners: ((data['burners'] as int?) ?? 1).clamp(0, 4),
       wok: data['wok'] as bool? ?? true,
       wokCount: count('wok_count'),
       steamer: data['steamer'] as bool? ?? true,
@@ -107,6 +146,11 @@ class KitchenEquipment {
               .where((style) => style.name == data['tableware'])
               .firstOrNull ??
           KitchenTableware.porcelain,
+      skin:
+          KitchenSkin.values
+              .where((style) => style.name == data['skin'])
+              .firstOrNull ??
+          KitchenSkin.creamOak,
       cookTiers: _readTiers(data['cook_tiers']),
     );
   }
@@ -141,6 +185,7 @@ class KitchenEquipment {
   final int microwaveCount;
   final KitchenStove stove;
   final KitchenTableware tableware;
+  final KitchenSkin skin;
 
   /// 每个备餐人在各类工序上的档位（擅长 / 一般 / 生疏）。空表表示不区分。
   final Map<String, Map<String, String>> cookTiers;
@@ -163,6 +208,9 @@ class KitchenEquipment {
     }
     return copyWith(cookTiers: next);
   }
+
+  /// 当前已启用、可摆上灶口的锅具总数（炒锅 + 蒸锅）。
+  int get stovetopPotCount => (wok ? wokCount : 0) + (steamer ? steamerCount : 0);
 
   /// 传给排程内核的厨具数量表；开关关闭时对应数量会被内核当作 0。
   Map<String, int> get toolQuantities => {
@@ -198,6 +246,7 @@ class KitchenEquipment {
     'microwave_count': microwaveCount,
     'stove': stove.name,
     'tableware': tableware.name,
+    'skin': skin.name,
     'cook_tiers': cookTiers,
   };
 
@@ -216,6 +265,7 @@ class KitchenEquipment {
     int? microwaveCount,
     KitchenStove? stove,
     KitchenTableware? tableware,
+    KitchenSkin? skin,
     Map<String, Map<String, String>>? cookTiers,
   }) => KitchenEquipment(
     cooks: cooks ?? this.cooks,
@@ -232,6 +282,7 @@ class KitchenEquipment {
     microwaveCount: microwaveCount ?? this.microwaveCount,
     stove: stove ?? this.stove,
     tableware: tableware ?? this.tableware,
+    skin: skin ?? this.skin,
     cookTiers: cookTiers ?? this.cookTiers,
   );
 }
@@ -239,6 +290,128 @@ class KitchenEquipment {
 /// 当前厨房配置里的技能系数表，供没有直接持有 [KitchenEquipment] 的页面使用
 /// （排程页、开始做饭入口等）。配置未加载时返回空表，排程行为不变。
 CookSkills savedCookSkills() => KitchenEquipment.saved().cookSkills;
+
+/// 草稿态灶口与锅具智能联动控制器。
+///
+/// 仅在个人厨房配置草稿中生效，保存前不会写入持久化存储，也不会修改正在进行中的烹饪会话。
+class KitchenEquipmentDraft {
+  const KitchenEquipmentDraft(
+    this.equipment, {
+    this.autoAddedWoks = 0,
+    this.autoEnabledWok = false,
+    this.manualCookwareTouched = false,
+    this.lastAutoAddedNotice,
+  });
+
+  final KitchenEquipment equipment;
+  final int autoAddedWoks;
+  final bool autoEnabledWok;
+  final bool manualCookwareTouched;
+  final String? lastAutoAddedNotice;
+
+  bool get canUndoAutoAddedWok => autoAddedWoks > 0;
+
+  KitchenEquipmentDraft apply(KitchenEquipment next) {
+    final current = equipment;
+    if (next.burners != current.burners) {
+      return _applyBurnerChange(next.burners.clamp(0, 3));
+    }
+    final cookwareChanged =
+        next.wok != current.wok ||
+        next.wokCount != current.wokCount ||
+        next.steamer != current.steamer ||
+        next.steamerCount != current.steamerCount;
+    if (cookwareChanged) {
+      return KitchenEquipmentDraft(
+        next,
+        autoAddedWoks: 0,
+        autoEnabledWok: false,
+        manualCookwareTouched: true,
+        lastAutoAddedNotice: null,
+      );
+    }
+    return KitchenEquipmentDraft(
+      next,
+      autoAddedWoks: autoAddedWoks,
+      autoEnabledWok: autoEnabledWok,
+      manualCookwareTouched: manualCookwareTouched,
+      lastAutoAddedNotice: lastAutoAddedNotice,
+    );
+  }
+
+  KitchenEquipmentDraft _applyBurnerChange(int targetBurners) {
+    final current = equipment;
+    var next = current.copyWith(burners: targetBurners);
+    var added = autoAddedWoks;
+    var enabledWok = autoEnabledWok;
+    String? notice;
+
+    if (targetBurners > current.burners) {
+      if (!manualCookwareTouched) {
+        final shortfall = targetBurners - next.stovetopPotCount;
+        if (shortfall > 0) {
+          var remaining = shortfall;
+          if (!next.wok) {
+            next = next.copyWith(wok: true, wokCount: 1);
+            enabledWok = true;
+            added += 1;
+            remaining -= 1;
+          }
+          if (remaining > 0 && next.wokCount < 4) {
+            final addNow = remaining.clamp(0, 4 - next.wokCount);
+            next = next.copyWith(wokCount: next.wokCount + addNow);
+            added += addNow;
+          }
+          if (added > autoAddedWoks) {
+            notice = '已自动补配炒锅（草稿）';
+          }
+        }
+      }
+    } else if (targetBurners < current.burners) {
+      final decrease = current.burners - targetBurners;
+      final retract = decrease.clamp(0, added);
+      if (retract > 0) {
+        added -= retract;
+        if (added == 0 && enabledWok && next.wokCount <= retract) {
+          next = next.copyWith(wok: false, wokCount: 1);
+          enabledWok = false;
+        } else {
+          final nextWokCount = (next.wokCount - retract).clamp(1, 4);
+          next = next.copyWith(wokCount: nextWokCount);
+        }
+      }
+      if (added > 0) {
+        notice = lastAutoAddedNotice;
+      }
+    }
+
+    return KitchenEquipmentDraft(
+      next,
+      autoAddedWoks: added,
+      autoEnabledWok: enabledWok,
+      manualCookwareTouched: manualCookwareTouched,
+      lastAutoAddedNotice: notice,
+    );
+  }
+
+  KitchenEquipmentDraft undoAutoAddedWoks() {
+    if (autoAddedWoks <= 0) return this;
+    final next = autoEnabledWok && equipment.wokCount <= autoAddedWoks
+        ? equipment.copyWith(wok: false, wokCount: 1)
+        : equipment.copyWith(
+            wokCount: (equipment.wokCount - autoAddedWoks).clamp(1, 4),
+          );
+    return KitchenEquipmentDraft(
+      next,
+      autoAddedWoks: 0,
+      autoEnabledWok: false,
+      manualCookwareTouched: true,
+      lastAutoAddedNotice: null,
+    );
+  }
+
+  KitchenEquipmentDraft savedBaseline() => KitchenEquipmentDraft(equipment);
+}
 
 class KitchenEquipmentFields extends StatelessWidget {
   const KitchenEquipmentFields({
@@ -269,9 +442,8 @@ class KitchenEquipmentFields extends StatelessWidget {
             min: 0,
             onChange: (burners) => onChange(value.copyWith(burners: burners)),
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('炒锅'),
+          WcLiquidSwitchTile(
+            title: '炒锅',
             value: value.wok,
             onChanged: (wok) => onChange(value.copyWith(wok: wok)),
           ),
@@ -284,9 +456,8 @@ class KitchenEquipmentFields extends StatelessWidget {
               onChange: (wokCount) =>
                   onChange(value.copyWith(wokCount: wokCount)),
             ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('蒸锅'),
+          WcLiquidSwitchTile(
+            title: '蒸锅',
             value: value.steamer,
             onChanged: (steamer) => onChange(value.copyWith(steamer: steamer)),
           ),
@@ -299,9 +470,8 @@ class KitchenEquipmentFields extends StatelessWidget {
               onChange: (steamerCount) =>
                   onChange(value.copyWith(steamerCount: steamerCount)),
             ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('电饭锅'),
+          WcLiquidSwitchTile(
+            title: '电饭锅',
             value: value.riceCooker,
             onChanged: (riceCooker) =>
                 onChange(value.copyWith(riceCooker: riceCooker)),
@@ -315,9 +485,8 @@ class KitchenEquipmentFields extends StatelessWidget {
               onChange: (riceCookerCount) =>
                   onChange(value.copyWith(riceCookerCount: riceCookerCount)),
             ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('烤箱'),
+          WcLiquidSwitchTile(
+            title: '烤箱',
             value: value.oven,
             onChanged: (oven) => onChange(value.copyWith(oven: oven)),
           ),
@@ -330,9 +499,8 @@ class KitchenEquipmentFields extends StatelessWidget {
               onChange: (ovenCount) =>
                   onChange(value.copyWith(ovenCount: ovenCount)),
             ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('微波炉'),
+          WcLiquidSwitchTile(
+            title: '微波炉',
             value: value.microwave,
             onChanged: (microwave) =>
                 onChange(value.copyWith(microwave: microwave)),

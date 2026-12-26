@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'kitchen_store.dart';
 import 'meal_planner.dart';
 import 'recipe_catalog.dart';
+import 'wechef_atmosphere.dart';
+import 'wechef_icons.dart';
+import 'wechef_theme.dart';
 
 enum MealSlot {
   breakfast('早餐'),
@@ -13,20 +16,16 @@ enum MealSlot {
   final String label;
 }
 
-typedef OpenArrangement = void Function(
-  BuildContext context,
-  List<String> ids,
-  MealSlot? slot, {
-  DateTime? day,
-});
+typedef OpenArrangement =
+    void Function(
+      BuildContext context,
+      List<String> ids,
+      MealSlot? slot, {
+      DateTime? day,
+    });
 
 String _entryId(DateTime day, MealSlot slot) =>
     '${dayLabel(day.toIso8601String())}-${slot.name}';
-
-List<String> _mealIds(DateTime day, MealSlot slot) =>
-    (calendarMeal(day, slot)['dish_ids'] as List? ?? const [])
-        .whereType<String>()
-        .toList();
 
 Map<String, dynamic> calendarMeal(DateTime day, MealSlot slot) =>
     kitchen
@@ -34,6 +33,11 @@ Map<String, dynamic> calendarMeal(DateTime day, MealSlot slot) =>
         .where((row) => row['id'] == _entryId(day, slot))
         .firstOrNull ??
     {};
+
+List<String> _mealIds(DateTime day, MealSlot slot) =>
+    (calendarMeal(day, slot)['dish_ids'] as List? ?? const [])
+        .whereType<String>()
+        .toList();
 
 Future<void> _saveMeal(
   DateTime day,
@@ -79,26 +83,61 @@ Future<void> addToMealCalendar(
   if (day == null || !context.mounted) return;
   final chosen = await showModalBottomSheet<MealSlot>(
     context: context,
-    builder: (sheet) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final option in MealSlot.values)
-            ListTile(
-              title: Text(option.label),
-              selected: option == slot,
-              onTap: () => Navigator.pop(sheet, option),
-            ),
-        ],
-      ),
-    ),
+    builder: (sheet) {
+      final p = WcPalette.of(sheet);
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+                child: Text(
+                  '加入 ${day.month}月${day.day}日 的哪一餐？',
+                  style: Wc.serifTitle(
+                    p.ink,
+                    size: 19,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              WcGroup(
+                children: [
+                  for (final option in MealSlot.values)
+                    ListTile(
+                      leading: WechefMealEmblem(
+                        slot: option,
+                        size: 20,
+                        color: option == slot ? p.accent : p.inkSoft,
+                      ),
+                      title: Text(
+                        option.label,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: option == slot ? p.accent : p.ink,
+                        ),
+                      ),
+                      selected: option == slot,
+                      trailing: option == slot
+                          ? Icon(Icons.check_rounded, color: p.accent, size: 19)
+                          : Icon(Icons.chevron_right_rounded, color: p.faint),
+                      onTap: () => Navigator.pop(sheet, option),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
   );
   if (chosen == null || !context.mounted) return;
   final merged = {..._mealIds(day, chosen), ...ids};
   if (merged.length > 8) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('这餐最多可安排 8 道菜，请先在膳食计划中调整。')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('这餐最多可安排 8 道菜，请先在膳食计划中调整。')),
+    );
     return;
   }
   await _saveMeal(
@@ -114,6 +153,12 @@ Future<void> addToMealCalendar(
     );
   }
 }
+
+Color _slotTone(WcPalette p, MealSlot slot) => switch (slot) {
+  MealSlot.breakfast => p.brass,
+  MealSlot.lunch => p.accent,
+  MealSlot.dinner => p.slate,
+};
 
 class MealCalendarPage extends StatefulWidget {
   const MealCalendarPage({super.key, required this.onArrange});
@@ -141,108 +186,131 @@ class _MealCalendarPageState extends State<MealCalendarPage> {
     _day = DateTime(_day.year, _day.month, _day.day + weeks * 7);
   });
 
+  bool _hasPlannedMeal(DateTime day) =>
+      MealSlot.values.any((slot) => _mealIds(day, slot).isNotEmpty);
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final p = WcPalette.of(context);
     final monday = DateTime(_day.year, _day.month, _day.day - _day.weekday + 1);
     final today = DateUtils.isSameDay(_day, DateTime.now());
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('膳食计划'),
-        actions: [
-          IconButton(
-            tooltip: '选择日期',
-            onPressed: _selectDate,
-            icon: const Icon(Icons.calendar_month_outlined),
-          ),
-          const SizedBox(width: 6),
-        ],
-      ),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: AnimatedBuilder(
-            animation: kitchen,
-            builder: (context, _) => ListView(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-              children: [
-                Material(
-                  color: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: theme.dividerColor),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            IconButton(
-                              tooltip: '上一周',
-                              onPressed: () => _moveWeek(-1),
-                              icon: const Icon(Icons.chevron_left),
-                            ),
-                            Expanded(
-                              child: Text(
-                                '${_day.year}年${_day.month}月',
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.titleSmall,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: '下一周',
-                              onPressed: () => _moveWeek(1),
-                              icon: const Icon(Icons.chevron_right),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            for (var index = 0; index < 7; index++)
-                              Expanded(
-                                child: _dayButton(
-                                  DateTime(
-                                    monday.year,
-                                    monday.month,
-                                    monday.day + index,
-                                  ),
+
+    return WechefAtmosphereBackdrop(
+      isNight: p.isDark,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('膳食计划'),
+          actions: [
+            IconButton(
+              tooltip: '选择日期',
+              onPressed: _selectDate,
+              icon: const Icon(Icons.calendar_month_outlined),
+            ),
+            const SizedBox(width: 6),
+          ],
+        ),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: AnimatedBuilder(
+              animation: kitchen,
+              builder: (context, _) {
+                final plannedCount = MealSlot.values
+                    .where((slot) => _mealIds(_day, slot).isNotEmpty)
+                    .length;
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
+                  children: [
+                    // 建筑感周历卡
+                    WcCard(
+                      radius: Wc.radiusLg,
+                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 14),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              IconButton(
+                                tooltip: '上一周',
+                                onPressed: () => _moveWeek(-1),
+                                icon: Icon(
+                                  Icons.chevron_left_rounded,
+                                  color: p.ink,
                                 ),
                               ),
-                          ],
+                              Expanded(
+                                child: Text(
+                                  '${_day.year}年${_day.month}月',
+                                  textAlign: TextAlign.center,
+                                  style: Wc.serifTitle(
+                                    p.ink,
+                                    size: 18,
+                                  ).copyWith(fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: '下一周',
+                                onPressed: () => _moveWeek(1),
+                                icon: Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: p.ink,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              for (var index = 0; index < 7; index++)
+                                Expanded(
+                                  child: _dayButton(
+                                    p,
+                                    DateTime(
+                                      monday.year,
+                                      monday.month,
+                                      monday.day + index,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+
+                    // 当日标题行
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${today ? '今天 · ' : ''}${_day.month}月${_day.day}日',
+                            style: Wc.serifTitle(
+                              p.ink,
+                              size: 22,
+                            ).copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        WcTag(
+                          plannedCount == 0
+                              ? '尚未安排'
+                              : '已排 $plannedCount 餐',
+                          positive: plannedCount > 0,
                         ),
                       ],
                     ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 17, bottom: 8),
-                  child: Text(
-                    '${today ? '今天 · ' : ''}${_day.month}月${_day.day}日',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Material(
-                  color: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: theme.dividerColor),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      for (final slot in MealSlot.values) ...[
-                        if (slot != MealSlot.breakfast)
-                          const Divider(height: 1, indent: 14, endIndent: 14),
-                        _slot(slot),
-                      ],
+                    const SizedBox(height: 14),
+
+                    // 三餐独立质感卡片
+                    for (final slot in MealSlot.values) ...[
+                      _slotCard(p, slot),
+                      const SizedBox(height: 12),
                     ],
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -250,11 +318,16 @@ class _MealCalendarPageState extends State<MealCalendarPage> {
     );
   }
 
-  Widget _dayButton(DateTime day) {
+  Widget _dayButton(WcPalette p, DateTime day) {
     final selected = DateUtils.isSameDay(_day, day);
-    final scheme = Theme.of(context).colorScheme;
+    final isToday = DateUtils.isSameDay(DateTime.now(), day);
+    final hasMeal = _hasPlannedMeal(day);
     final weekday = '一二三四五六日'[day.weekday - 1];
     void select() => setState(() => _day = day);
+
+    final activeBg = p.isDark ? p.accent : Wc.obsidian;
+    final activeFg = p.isDark ? const Color(0xFF141210) : Colors.white;
+
     return Semantics(
       selected: selected,
       button: true,
@@ -263,31 +336,54 @@ class _MealCalendarPageState extends State<MealCalendarPage> {
       excludeSemantics: true,
       child: InkWell(
         onTap: select,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(14),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(weekday, style: Theme.of(context).textTheme.labelSmall),
-              const SizedBox(height: 2),
-              Container(
-                constraints: const BoxConstraints(minWidth: 27, minHeight: 27),
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
-                decoration: BoxDecoration(
-                  color: selected ? scheme.primary : null,
-                  borderRadius: BorderRadius.circular(8),
+              Text(
+                weekday,
+                style: TextStyle(
+                  fontFamily: Wc.fontSans,
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? p.accent : p.faint,
                 ),
-                child: Align(
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  child: Text(
-                    '${day.day}',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: selected ? scheme.onPrimary : scheme.onSurface,
-                    ),
+              ),
+              const SizedBox(height: 5),
+              AnimatedContainer(
+                duration: Wc.fast,
+                curve: Wc.curve,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? activeBg
+                      : (isToday ? p.accentSoft : Colors.transparent),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '${day.day}',
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected
+                        ? activeFg
+                        : (isToday ? p.accent : p.ink),
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Container(
+                width: 4.5,
+                height: 4.5,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: hasMeal ? p.accent : Colors.transparent,
                 ),
               ),
             ],
@@ -297,48 +393,95 @@ class _MealCalendarPageState extends State<MealCalendarPage> {
     );
   }
 
-  Widget _slot(MealSlot slot) {
+  Widget _slotCard(WcPalette p, MealSlot slot) {
     final ids = _mealIds(_day, slot);
-    final names = ids.map((id) => recipeById(id)?.name).whereType<String>();
-    final theme = Theme.of(context);
-    final icon = switch (slot) {
-      MealSlot.breakfast => Icons.free_breakfast_outlined,
-      MealSlot.lunch => Icons.wb_sunny_outlined,
-      MealSlot.dinner => Icons.nights_stay_outlined,
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ListTile(
-          dense: true,
-          minTileHeight: 58,
-          minLeadingWidth: 24,
-          horizontalTitleGap: 10,
-          contentPadding: const EdgeInsets.only(left: 14, right: 6),
-          leading: Icon(icon, size: 22, color: theme.colorScheme.primary),
-          title: Text(
-            slot.label,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
+    final names = ids
+        .map((id) => recipeById(id)?.name)
+        .whereType<String>()
+        .toList();
+    final tone = _slotTone(p, slot);
+
+    return WcCard(
+      padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: tone.withValues(alpha: p.isDark ? 0.18 : 0.10),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: WechefMealEmblem(slot: slot, size: 20, color: tone),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      slot.label,
+                      style: TextStyle(
+                        fontFamily: Wc.fontSans,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: p.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      ids.isEmpty ? '还未安排' : names.join('、'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: Wc.fontSans,
+                        fontSize: 12.5,
+                        color: ids.isEmpty ? p.faint : p.inkSoft,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: ids.isEmpty ? '添加${slot.label}' : '编辑${slot.label}',
+                icon: Icon(
+                  ids.isEmpty ? Icons.add_rounded : Icons.edit_outlined,
+                  color: p.ink,
+                ),
+                onPressed: () => _edit(slot),
+              ),
+            ],
+          ),
+          if (ids.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, thickness: 0.6, color: p.line),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                WcTag('${ids.length} 道菜', tone: tone),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () =>
+                      widget.onArrange(context, ids, slot, day: _day),
+                  icon: Icon(Icons.timer_outlined, size: 17, color: p.accent),
+                  label: Text(
+                    '安排这餐',
+                    style: TextStyle(
+                      fontFamily: Wc.fontSans,
+                      fontWeight: FontWeight.w700,
+                      color: p.accent,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-          subtitle: Text(ids.isEmpty ? '还未安排' : names.join('、')),
-          trailing: IconButton(
-            tooltip: ids.isEmpty ? '添加${slot.label}' : '编辑${slot.label}',
-            icon: Icon(ids.isEmpty ? Icons.add : Icons.edit_outlined),
-            onPressed: () => _edit(slot),
-          ),
-        ),
-        if (ids.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(left: 38, bottom: 4),
-            child: TextButton.icon(
-              onPressed: () => widget.onArrange(context, ids, slot, day: _day),
-              icon: const Icon(Icons.timer_outlined),
-              label: const Text('安排这餐'),
-            ),
-          ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 }

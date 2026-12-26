@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'cooking_attention.dart';
+import 'wechef_theme.dart';
 
 const cookingStepLabels = ['现在做', '接下来', '再下一步'];
 
@@ -63,6 +66,8 @@ class CookingStepRow extends StatelessWidget {
     this.label,
     this.highlight,
     this.compact = false,
+    this.translucent = false,
+    this.progress,
   });
 
   final int number;
@@ -71,104 +76,262 @@ class CookingStepRow extends StatelessWidget {
   final String? label;
   final bool? highlight;
   final bool compact;
+  final bool translucent;
+  final double? progress;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final p = WcPalette.of(context);
     final current =
         (highlight ?? (number == 1 && label != null)) && label != null;
-    final tint = step.urgent && current
-        ? const Color(0xFFC12B1F)
+    final urgentActive = step.urgent && current;
+    final tint = urgentActive
+        ? p.danger
         : current
-        ? const Color(0xFF137D55)
-        : colors.onSurfaceVariant;
-    final background = step.urgent && current
-        ? const Color(0xFFFFF1EE)
-        : current
-        ? const Color(0xFFEFFAF5)
-        : Colors.white;
-    final shape = RoundedRectangleBorder(
-      side: BorderSide(
-        color: current ? tint.withValues(alpha: 0.42) : const Color(0x141E1916),
-        width: current ? 1.5 : 1,
-      ),
-      borderRadius: BorderRadius.circular(18),
-    );
+        ? p.accent
+        : p.inkSoft;
     final scale = MediaQuery.textScalerOf(context);
-    final titleSize = compact ? 13.0 : 15.0;
-    final captionSize = compact ? 11.0 : 12.0;
+    final titleSize = compact ? 14.0 : 15.5;
+    final captionSize = compact ? 11.5 : 12.5;
     final height =
-        (compact ? 12.0 : 16.0) +
-        2.5 +
-        2.5 * scale.scale(titleSize) +
+        (compact ? 14.0 : 18.0) +
+        4.0 +
+        2.3 * scale.scale(titleSize) +
         1.25 * scale.scale(captionSize);
-    final row = Padding(
-      padding: EdgeInsets.only(bottom: compact ? 4 : 7),
+    final radius = compact ? 18.0 : 22.0;
+
+    // 连续通透丝玻璃层：3D 厨房悬浮模式下进一步提高通透度，让厨具与灶台清晰透出
+    final cardDecoration = current
+        ? BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: translucent
+                  ? (p.isDark
+                        ? (urgentActive
+                              ? const [Color(0x6E3B2022), Color(0x5227171B)]
+                              : const [Color(0x66312531), Color(0x4C211A23)])
+                        : (urgentActive
+                              ? const [Color(0x8AFFF9F6), Color(0x6EFDEEE8)]
+                              : const [Color(0x8AFFFDFB), Color(0x6EFFF5EE)]))
+                  : (p.isDark
+                        ? (urgentActive
+                              ? const [Color(0x963B2022), Color(0x7A27171B)]
+                              : const [Color(0x8C312531), Color(0x74211A23)])
+                        : (urgentActive
+                              ? const [Color(0xECFFF9F6), Color(0xDCFDEEE8)]
+                              : const [Color(0xECFFFDFB), Color(0xDEFFF5EE)])),
+            ),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(
+              color: tint.withValues(alpha: p.isDark ? 0.42 : 0.30),
+              width: 0.9,
+            ),
+            boxShadow: translucent
+                ? null
+                : [
+                    BoxShadow(
+                      color: (p.isDark ? Colors.black : tint).withValues(
+                        alpha: p.isDark ? 0.22 : 0.06,
+                      ),
+                      blurRadius: 16,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+          )
+        : BoxDecoration(
+            color: translucent
+                ? (p.isDark
+                      ? const Color(0x401A1522)
+                      : const Color(0x52FFFFFF))
+                : p.glass.withValues(alpha: p.isDark ? 0.56 : 0.72),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(
+              color: translucent
+                  ? (p.isDark
+                        ? const Color(0x28FFE8D6)
+                        : const Color(0x70FFFFFF))
+                  : p.glassEdge,
+              width: 0.8,
+            ),
+          );
+    final ringSize = compact ? 38.0 : 42.0;
+    return Padding(
+      padding: EdgeInsets.only(bottom: (compact && translucent) ? 5 : compact ? 7 : 9),
       child: Semantics(
         button: true,
         onTap: onTap,
         liveRegion: current && step.urgent,
         label: '第 $number 步。${label ?? ''} ${step.title}。${step.caption}',
-        child: Material(
-          color: background,
-          shape: shape,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            excludeFromSemantics: true,
-            child: ExcludeSemantics(
-              child: SizedBox(
-                height: height,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 11),
-                  child: Row(
+        child: DecoratedBox(
+          decoration: cardDecoration,
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(radius),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              excludeFromSemantics: true,
+              child: ExcludeSemantics(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: height.clamp(52.0, 144.0),
+                  ),
+                  child: Stack(
                     children: [
-                      SizedBox(
-                        width: compact ? 32 : 38,
-                        child: Text(
-                          number.toString().padLeft(2, '0'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: tint,
-                            fontSize: compact ? 15 : 17,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              [label, step.caption].nonNulls.join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: tint,
-                                fontSize: captionSize,
-                                height: 1.2,
-                                fontWeight: FontWeight.w700,
+                      if (current)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: RadialGradient(
+                                  center: const Alignment(0.92, -0.85),
+                                  radius: 1.25,
+                                  colors: [
+                                    tint.withValues(
+                                      alpha: p.isDark
+                                          ? (urgentActive ? 0.18 : 0.14)
+                                          : (urgentActive ? 0.11 : 0.08),
+                                    ),
+                                    Colors.transparent,
+                                  ],
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              step.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: colors.onSurface,
-                                fontSize: titleSize,
-                                height: 1.2,
-                                fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: compact ? 12 : 14,
+                          vertical: compact ? 8 : 10,
+                        ),
+                        child: Row(
+                          children: [
+                            if (current)
+                              Container(
+                                width: ringSize,
+                                height: ringSize,
+                                margin: const EdgeInsets.only(right: 12),
+                                child: CustomPaint(
+                                  painter: _StepTimepieceRingPainter(
+                                    progress:
+                                        progress ?? (urgentActive ? 1.0 : 0.72),
+                                    activeColor: tint,
+                                    accentEnd: urgentActive
+                                        ? p.danger
+                                        : (p.isDark ? Wc.copper : Wc.brass),
+                                    trackColor: (p.isDark
+                                            ? Colors.white
+                                            : tint)
+                                        .withValues(
+                                          alpha: p.isDark ? 0.14 : 0.14,
+                                        ),
+                                    innerFill: (p.isDark
+                                            ? Colors.white
+                                            : Colors.white)
+                                        .withValues(
+                                          alpha: p.isDark ? 0.05 : 0.62,
+                                        ),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      number.toString().padLeft(2, '0'),
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontFamily: Wc.fontSans,
+                                        color: p.ink,
+                                        fontSize: compact ? 12.5 : 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              Container(
+                                width: compact ? 30 : 34,
+                                height: compact ? 30 : 34,
+                                margin: const EdgeInsets.only(right: 10),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: number == 2
+                                      ? p.accentSoft
+                                      : p.subtle,
+                                  border: Border.all(
+                                    color: number == 2
+                                        ? p.accent.withValues(alpha: 0.24)
+                                        : p.glassEdge,
+                                    width: 0.85,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  number.toString().padLeft(2, '0'),
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontFamily: Wc.fontSans,
+                                    color: number == 2 ? p.accent : p.inkSoft,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
                               ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    [label, step.caption].nonNulls.join(' · '),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: Wc.fontSans,
+                                      color: current ? tint : p.inkSoft,
+                                      fontSize: captionSize,
+                                      height: 1.25,
+                                      fontWeight: current
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                      letterSpacing: current ? 0.15 : 0,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2.5),
+                                  Text(
+                                    step.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: Wc.fontSans,
+                                      color: p.ink,
+                                      fontSize: titleSize,
+                                      height: 1.28,
+                                      fontWeight: current
+                                          ? FontWeight.w700
+                                          : FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: current ? tint.withValues(alpha: 0.72) : p.faint,
+                              size: 19,
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      Icon(Icons.chevron_right, color: tint, size: 20),
                     ],
                   ),
                 ),
@@ -178,15 +341,64 @@ class CookingStepRow extends StatelessWidget {
         ),
       ),
     );
-    if (!current || MediaQuery.disableAnimationsOf(context)) return row;
-    return TweenAnimationBuilder<double>(
-      key: ValueKey(step.id),
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) =>
-          Transform.translate(offset: Offset(0, (1 - value) * 7), child: child),
-      child: row,
-    );
   }
+}
+
+class _StepTimepieceRingPainter extends CustomPainter {
+  const _StepTimepieceRingPainter({
+    required this.progress,
+    required this.activeColor,
+    required this.accentEnd,
+    required this.trackColor,
+    required this.innerFill,
+  });
+
+  final double progress;
+  final Color activeColor;
+  final Color accentEnd;
+  final Color trackColor;
+  final Color innerFill;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) - 4.0) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    // 温润瓷釉内底
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()..color = innerFill,
+    );
+    // 极细瓷环底轨
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+    // 柔和火候弧光
+    final sweep = (progress.clamp(0.08, 1.0)) * math.pi * 2;
+    final arcPaint = Paint()
+      ..shader = SweepGradient(
+        startAngle: -math.pi / 2,
+        endAngle: math.pi * 1.5,
+        colors: [accentEnd, activeColor, activeColor],
+      ).createShader(rect)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, -math.pi / 2, sweep, false, arcPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _StepTimepieceRingPainter old) =>
+      old.progress != progress ||
+      old.activeColor != activeColor ||
+      old.accentEnd != accentEnd ||
+      old.trackColor != trackColor ||
+      old.innerFill != innerFill;
 }

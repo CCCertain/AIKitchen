@@ -150,4 +150,88 @@ void main() {
     expect(changed?.cookTiers, isNotEmpty);
     expect(changed!.cookSkills, isNotEmpty);
   });
+
+  test(
+    'Burner coupling 0->1->2->3->1 auto-adds wok, retracts safely, respects manual disable and never duplicates independent appliances',
+    () {
+      // Start with 0 burners, wok enabled(1), steamer disabled, 1 rice cooker, 1 oven enabled
+      const base = KitchenEquipment(
+        burners: 0,
+        wok: true,
+        wokCount: 1,
+        steamer: false,
+        steamerCount: 1,
+        riceCooker: true,
+        riceCookerCount: 1,
+        oven: true,
+        ovenCount: 1,
+        microwave: true,
+        microwaveCount: 1,
+      );
+      var draft = const KitchenEquipmentDraft(base);
+
+      // 0 -> 1 burner: existing 1 wok covers it -> no auto-added wok
+      draft = draft.apply(draft.equipment.copyWith(burners: 1));
+      expect(draft.equipment.burners, 1);
+      expect(draft.equipment.wokCount, 1);
+      expect(draft.autoAddedWoks, 0);
+
+      // 1 -> 2 burners: shortfall 1 -> auto-adds 1 wok (wokCount=2)
+      draft = draft.apply(draft.equipment.copyWith(burners: 2));
+      expect(draft.equipment.burners, 2);
+      expect(draft.equipment.wokCount, 2);
+      expect(draft.autoAddedWoks, 1);
+      expect(draft.canUndoAutoAddedWok, isTrue);
+
+      // 2 -> 3 burners: shortfall 1 -> auto-adds 1 more wok (wokCount=3)
+      draft = draft.apply(draft.equipment.copyWith(burners: 3));
+      expect(draft.equipment.burners, 3);
+      expect(draft.equipment.wokCount, 3);
+      expect(draft.autoAddedWoks, 2);
+      // Independent appliances NEVER duplicated!
+      expect(draft.equipment.riceCookerCount, 1);
+      expect(draft.equipment.ovenCount, 1);
+      expect(draft.equipment.microwaveCount, 1);
+
+      // 3 -> 1 burner: retracts 2 auto-added woks, user-owned wokCount=1 preserved!
+      draft = draft.apply(draft.equipment.copyWith(burners: 1));
+      expect(draft.equipment.burners, 1);
+      expect(draft.equipment.wokCount, 1);
+      expect(draft.equipment.wok, isTrue);
+      expect(draft.autoAddedWoks, 0);
+
+      // 1 -> 0 burners: user-owned wok is NEVER deleted!
+      draft = draft.apply(draft.equipment.copyWith(burners: 0));
+      expect(draft.equipment.burners, 0);
+      expect(draft.equipment.wok, isTrue);
+      expect(draft.equipment.wokCount, 1);
+      expect(draft.equipment.appliances['burner'], isEmpty);
+
+      // Manual disable of wok is respected when burners increase
+      var manualDraft = const KitchenEquipmentDraft(
+        KitchenEquipment(burners: 1, wok: true, steamer: false),
+      );
+      manualDraft = manualDraft.apply(
+        manualDraft.equipment.copyWith(wok: false),
+      );
+      expect(manualDraft.manualCookwareTouched, isTrue);
+      manualDraft = manualDraft.apply(
+        manualDraft.equipment.copyWith(burners: 3),
+      );
+      expect(manualDraft.equipment.burners, 3);
+      expect(manualDraft.equipment.wok, isFalse);
+      expect(manualDraft.autoAddedWoks, 0);
+
+      // Undo auto-added wok reverts cleanly and marks manual override
+      var undoDraft = const KitchenEquipmentDraft(
+        KitchenEquipment(burners: 1, wok: true, wokCount: 1, steamer: false),
+      );
+      undoDraft = undoDraft.apply(undoDraft.equipment.copyWith(burners: 3));
+      expect(undoDraft.equipment.wokCount, 3);
+      undoDraft = undoDraft.undoAutoAddedWoks();
+      expect(undoDraft.equipment.wokCount, 1);
+      expect(undoDraft.autoAddedWoks, 0);
+      expect(undoDraft.manualCookwareTouched, isTrue);
+    },
+  );
 }

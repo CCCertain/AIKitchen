@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'wechef_theme.dart';
+
 const _dishes = {
   'rice': '米饭',
   'tomato_egg': '西红柿炒鸡蛋',
@@ -52,22 +54,43 @@ class _SampleMealPageState extends State<SampleMealPage> {
         }
 
         final end = steps.last.end;
+        final p = WcPalette.of(context);
         return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
           children: [
             const _SampleNotice('固定演示菜单。你的需求已留在上一页。'),
-            const SizedBox(height: 24),
-            Text('这顿饭做什么', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 8),
+            const SizedBox(height: 20),
+            Text('这顿饭做什么', style: Wc.serifDisplay(p.ink, size: 24)),
+            const SizedBox(height: 12),
             for (final id in ['tomato_egg', 'greens', 'rice'])
-              Card(
+              WcCard(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 child: ListTile(
-                  leading: const Icon(Icons.restaurant),
-                  title: Text(_dishes[id]!),
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: p.accentSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(Icons.restaurant_rounded, color: p.accent, size: 19),
+                  ),
+                  title: Text(
+                    _dishes[id]!,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: p.ink,
+                    ),
+                  ),
                 ),
               ),
-            const SizedBox(height: 16),
-            const Text('示例厨房：1人、1个灶口、1口炒锅、1个电饭锅'),
+            const SizedBox(height: 8),
+            Text(
+              '示例厨房：1人、1个灶口、1口炒锅、1个电饭锅',
+              style: TextStyle(fontSize: 13, color: p.inkSoft),
+            ),
             const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: () => Navigator.of(context).push(
@@ -75,7 +98,7 @@ class _SampleMealPageState extends State<SampleMealPage> {
                   builder: (_) => _SampleTimeline(steps: steps, end: end),
                 ),
               ),
-              icon: const Icon(Icons.schedule),
+              icon: const Icon(Icons.schedule_rounded, size: 19),
               label: const Text('查看示例时间线'),
             ),
           ],
@@ -92,44 +115,66 @@ class _SampleTimeline extends StatelessWidget {
   final int end;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('示例时间线')),
-    body: ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-      children: [
-        const _SampleNotice('人工编排的测试数据，仅用于展示流程。'),
-        const SizedBox(height: 20),
-        Text(
-          '预计开饭 · 开始后 ${_minutes(end)}',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 8),
-        const Text('煮饭等待和备菜可同时进行。两道炒菜共用炒锅，中间留出清洗时间。'),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => _SampleExecution(steps: steps),
+  Widget build(BuildContext context) {
+    final p = WcPalette.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('示例时间线')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        children: [
+          const _SampleNotice('人工编排的测试数据，仅用于展示流程。'),
+          const SizedBox(height: 14),
+          WcHeroSurface(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('三菜并行预演', style: Wc.microEyebrow(p.heroAccent)),
+                const SizedBox(height: 6),
+                Text(
+                  '预计开饭 · 开始后 ${_minutes(end)}',
+                  style: Wc.serifTitle(p.heroInk, size: 22),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '煮饭等待和备菜可同时进行。两道炒菜共用炒锅，中间留出清洗时间。',
+                  style: TextStyle(fontSize: 13.5, color: p.heroMuted, height: 1.45),
+                ),
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => _SampleExecution(steps: steps),
+                    ),
+                  ),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                  label: const Text('开始模拟做饭'),
+                ),
+              ],
             ),
           ),
-          icon: const Icon(Icons.play_arrow),
-          label: const Text('开始模拟做饭'),
-        ),
-        const SizedBox(height: 16),
-        for (final step in steps)
-          Card(
-            child: ListTile(
-              title: Text(step.name),
-              subtitle: Text(
-                '${_minutes(step.start)} – ${_minutes(step.end)}'
-                '\n${_dishes[step.dishId]} · ${step.resourceLabels}',
+          const SizedBox(height: 16),
+          for (final step in steps)
+            WcCard(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  step.name,
+                  style: TextStyle(fontWeight: FontWeight.w700, color: p.ink),
+                ),
+                subtitle: Text(
+                  '${_minutes(step.start)} – ${_minutes(step.end)}'
+                  '\n${_dishes[step.dishId]} · ${step.resourceLabels}',
+                  style: TextStyle(color: p.inkSoft, height: 1.4),
+                ),
+                isThreeLine: true,
               ),
-              isThreeLine: true,
             ),
-          ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _SampleNotice extends StatelessWidget {
@@ -138,14 +183,29 @@ class _SampleNotice extends StatelessWidget {
   final String message;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.secondaryContainer,
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Text(message),
-  );
+  Widget build(BuildContext context) {
+    final p = WcPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: p.subtle,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.line),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline_rounded, size: 16, color: p.inkSoft),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(fontSize: 13, color: p.inkSoft, height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SampleStep {
@@ -234,35 +294,56 @@ class _SampleExecutionState extends State<_SampleExecution> {
       if (step.end > originalServeAt) originalServeAt = step.end;
     }
     final overrun = serveAt - originalServeAt;
+    final p = WcPalette.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('模拟做饭')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _done.length == widget.steps.length
-                      ? '全部步骤已完成'
-                      : '已完成 ${_done.length} / ${widget.steps.length} 步',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 8),
-                Text('预计开饭 · 开始后 ${_minutes(serveAt)}'),
-                if (overrun > 0)
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: WcHeroSurface(
+              padding: const EdgeInsets.all(16),
+              radius: 22,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    '比原计划晚 ${_minutes(overrun)}',
-                    key: const Key('serve-delay'),
+                    _done.length == widget.steps.length
+                        ? '全部步骤已完成'
+                        : '已完成 ${_done.length} / ${widget.steps.length} 步',
+                    style: Wc.serifTitle(p.heroInk, size: 20),
                   ),
-              ],
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '预计开饭 · 开始后 ${_minutes(serveAt)}',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: p.heroMuted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      if (overrun > 0)
+                        WcTag(
+                          '比原计划晚 ${_minutes(overrun)}',
+                          key: const Key('serve-delay'),
+                          onDark: true,
+                          tone: const Color(0xFFFF8D75),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -280,6 +361,7 @@ class _SampleExecutionState extends State<_SampleExecution> {
   }
 
   Widget _stepCard(_SampleStep step, ({int start, int end}) window) {
+    final p = WcPalette.of(context);
     final done = _done.contains(step.id);
     final active = _active.contains(step.id);
     final ready = _done.containsAll(_prerequisites[step.id]!);
@@ -292,19 +374,49 @@ class _SampleExecutionState extends State<_SampleExecution> {
         : '等待前置步骤';
     return Card(
       key: ValueKey(step.id),
+      margin: const EdgeInsets.only(bottom: 10),
+      color: p.surface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Wc.radius),
+        side: BorderSide(
+          color: active ? p.accent : p.line,
+          width: active ? 1.4 : 1.0,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(step.name, style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              step.name,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: p.ink,
+              ),
+            ),
+            const SizedBox(height: 4),
             Text(
               '${_minutes(window.start)} – ${_minutes(window.end)} · $status',
+              style: TextStyle(
+                fontSize: 13,
+                color: active ? p.accent : p.inkSoft,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-            Text(step.resourceLabels),
-            if (active)
+            const SizedBox(height: 2),
+            Text(
+              step.resourceLabels,
+              style: TextStyle(fontSize: 12.5, color: p.faint),
+            ),
+            if (active) ...[
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
+                runSpacing: 6,
                 children: [
                   FilledButton(
                     onPressed: () => setState(() {
@@ -324,12 +436,14 @@ class _SampleExecutionState extends State<_SampleExecution> {
                     child: const Text('延误5分钟'),
                   ),
                 ],
-              )
-            else if (ready && !done)
+              ),
+            ] else if (ready && !done) ...[
+              const SizedBox(height: 6),
               TextButton(
                 onPressed: () => setState(() => _active.add(step.id)),
                 child: const Text('开始'),
               ),
+            ],
           ],
         ),
       ),

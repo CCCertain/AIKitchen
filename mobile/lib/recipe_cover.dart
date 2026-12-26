@@ -3,17 +3,61 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import 'meal_planner.dart';
-import 'recipe_step_visual.dart';
 import 'wechef_brand.dart';
+import 'wechef_icons.dart';
 
 const recipeCoverAsset = 'assets/recipe_covers.json';
 const featuredRecipes = [
   'kung_pao',
-  'htc_92f286f58f84ff0a18',
-  'htc_414f79bd9c044d7a0e',
-  'htc_65d4c06a5b4800be6a',
+  'htc_8b9856cd204710449a',
+  'htc_4a879c3b12a8a4efaf',
+  'htc_26f2457ef559816ffd',
 ];
-const _legacyFeatured = ['egg', 'fish', 'noodle', 'cucumber'];
+const _legacyFeatured = {'egg', 'fish', 'noodle', 'cucumber'};
+const _builtinRecipeCovers = {
+  'rice',
+  'pan_fish',
+  'chicken',
+  'ribs',
+  'beef',
+  'tofu',
+  'greens',
+  'broccoli',
+  'steamed_broccoli',
+  'corn',
+  'peanut',
+  'cold_tofu',
+  'shrimp',
+  'soup',
+  'steam_egg',
+  'snow_chicken',
+  'eggplant',
+  'veg_spinach',
+  'golden_tofu',
+  'corn_soup',
+  'veg_cabbage',
+  'carrot_potato',
+  'vegetable_congee',
+  'veg_mushroom',
+};
+const _verifiedDesktopCovers = {
+  'kung_pao',
+  'htc_61ffbcb05ceb03ee31', // 白灼虾
+  'htc_4a879c3b12a8a4efaf', // 蒜蓉虾
+  'htc_26f2457ef559816ffd', // 皮蛋豆腐
+  'wk_52988b29d8cd7c59', // 白灼菜心
+  'wk_ad19ef128cd3b3ce', // 麻婆豆腐
+  'htc_65d4c06a5b4800be6a', // 煮锅蒸米饭
+  'htc_cf3dabc066de2aa054', // 电饭煲蒸米饭
+  'htc_92f286f58f84ff0a18', // 蒜蓉西兰花
+  'htc_0f850528c9848307d3', // 牛奶燕麦
+  'htc_c75ae014f76e19cdf4', // 茶叶蛋
+  'htc_f5e44764c05423961b', // 凉拌黄瓜
+  'htc_414f79bd9c044d7a0e', // 西红柿鸡蛋汤
+  'htc_8b9856cd204710449a', // 炒青菜
+  'htc_515e68668fde39090e', // 燕麦鸡蛋饼
+  'htc_40b2e9e9786833ec95', // 鸡蛋三明治
+};
 
 class RecipeCover {
   const RecipeCover(
@@ -66,8 +110,11 @@ void installRecipeCovers(String payload, {String? published}) {
 RecipeCover recipeCover(Dish dish) {
   if (_publishedCovers[dish.id] case final Map info) {
     return info['text_only'] == true
-        ? const RecipeCover('', '文字菜谱')
+        ? const RecipeCover('', '器皿示意')
         : RecipeCover('$desktopAssetDirectory/${dish.id}-0.jpg', 'AI 成品示意');
+  }
+  if (isPublishedRecipe(dish.id) || _verifiedDesktopCovers.contains(dish.id)) {
+    return RecipeCover('$desktopAssetDirectory/${dish.id}-0.jpg', 'AI 成品示意');
   }
   if (dish.profile?.illustrated == true) {
     return RecipeCover('assets/recipe_steps/${dish.id}-0.jpg', 'AI 成品示意');
@@ -75,16 +122,14 @@ RecipeCover recipeCover(Dish dish) {
   if (_legacyFeatured.contains(dish.id)) {
     return RecipeCover('assets/recipe-${dish.id}.jpg', '成品示意');
   }
-  return _covers[dish.id] ?? _operationCover(dish);
-}
-
-RecipeCover _operationCover(Dish dish) {
-  final steps = dish.profile?.directions;
-  final step = steps?.firstOrNull;
-  final action = step == null
-      ? RecipeAction.measure
-      : recipeAction(step.title, step.detail, step.needs);
-  return RecipeCover('assets/recipe_actions/${action.asset}.jpg', '操作示意');
+  if (_covers[dish.id] case final RecipeCover found) {
+    return found;
+  }
+  if (_builtinRecipeCovers.contains(dish.id)) {
+    return RecipeCover('assets/recipe_covers/${dish.id}.jpg', '成品示意');
+  }
+  // 缺图时返回空资源，由 RecipePhoto 渲染原创陶瓷器皿图形，绝不用洗菜/切菜图充当成菜
+  return const RecipeCover('', '器皿示意');
 }
 
 class RecipeThumbnail extends StatelessWidget {
@@ -107,15 +152,10 @@ class RecipePhoto extends StatelessWidget {
   Widget build(BuildContext context) {
     final cover = recipeCover(dish);
     if (cover.asset.isEmpty) {
-      return SizedBox(
-        width: double.infinity,
+      return WechefDishVessel(
+        kind: dish.kind,
+        dishName: dish.name,
         height: height,
-        child: const ColoredBox(
-          color: Color(0xFFF3EADC),
-          child: Center(
-            child: Icon(Icons.menu_book_outlined, color: Color(0xFF6E5A49)),
-          ),
-        ),
       );
     }
     return Image.asset(
@@ -125,16 +165,11 @@ class RecipePhoto extends StatelessWidget {
       fit: BoxFit.cover,
       cacheWidth: height == null ? 240 : 640,
       semanticLabel: '${dish.name}${cover.caption}',
-      errorBuilder: (_, _, _) {
-        final fallback = _operationCover(dish);
-        return Image.asset(
-          fallback.asset,
-          width: double.infinity,
-          height: height,
-          fit: BoxFit.cover,
-          semanticLabel: fallback.caption,
-        );
-      },
+      errorBuilder: (_, _, _) => WechefDishVessel(
+        kind: dish.kind,
+        dishName: dish.name,
+        height: height,
+      ),
     );
   }
 }

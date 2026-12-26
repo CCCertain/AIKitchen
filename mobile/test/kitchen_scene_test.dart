@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zhiwei_kitchen/cooking_session.dart';
 import 'package:zhiwei_kitchen/kitchen_equipment.dart';
 import 'package:zhiwei_kitchen/kitchen_hub.dart';
+import 'package:zhiwei_kitchen/kitchen_scene.dart';
 import 'package:zhiwei_kitchen/kitchen_store.dart';
 import 'package:zhiwei_kitchen/meal_planner.dart';
 
@@ -41,6 +42,8 @@ void main() {
       expect(find.byKey(const Key('kitchen-3d-canvas')), findsOneWidget);
       await tester.tap(find.text('青瓷'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('skin-walnutNight')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('电磁灶'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('增加灶口数量'));
@@ -55,6 +58,7 @@ void main() {
       expect(saved.burners, 2);
       expect(saved.stove, KitchenStove.induction);
       expect(saved.tableware, KitchenTableware.celadon);
+      expect(saved.skin, KitchenSkin.walnutNight);
       expect(tester.takeException(), isNull);
 
       final menu = dishes
@@ -154,20 +158,20 @@ void main() {
       expect(canvas.width, 480);
       expect(canvas.height, greaterThan(1200));
       expect(find.text('整桌工序列表'), findsNothing);
-      const yaw = -.23, pitch = .39, x = 2.96, y = 2.53, z = -2.12;
+      const yaw = -.18, pitch = .46, x = 2.96, y = 2.53, z = -2.12;
       final across = x * math.cos(yaw) - z * math.sin(yaw);
       final toward = x * math.sin(yaw) + z * math.cos(yaw);
       final depth = toward * math.cos(pitch) + y * math.sin(pitch);
       final scale =
           math.min(canvas.width / 7.6, canvas.height / 5.55) *
-          .94 *
+          .92 *
           17 /
           (17 - depth);
       await tester.tapAt(
         Offset(
           canvas.center.dx + across * scale,
           canvas.top +
-              canvas.height * .52 +
+              canvas.height * .39 +
               (toward * math.sin(pitch) - y * math.cos(pitch)) * scale,
         ),
       );
@@ -217,6 +221,134 @@ void main() {
       expect(find.text('已确认完成'), findsWidgets);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'Multi-instance burners 0->1->2->3->1, woks 1->2->3->1 and rice cookers 1->2->3->1 expose unique stations and independent selection',
+    (tester) async {
+      tester.view.physicalSize = const Size(480, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      List<KitchenStation> stationsFor(KitchenEquipment eq) => [
+        const KitchenStation(preparationStation, 'prep', StationUse.idle),
+        for (final entry in eq.appliances.entries)
+          for (final lane in entry.value)
+            KitchenStation(lane, entry.key, StationUse.idle),
+        const KitchenStation(platingStation, 'plate', StationUse.idle),
+      ];
+
+      Future<void> pumpEquipment(
+        KitchenEquipment eq, {
+        ValueChanged<String>? onSelect,
+      }) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: KitchenScene(
+                  equipment: eq,
+                  stations: stationsFor(eq),
+                  stationDetails: (station) {
+                    onSelect?.call(station.id);
+                    return Text('SELECTED:${station.id}');
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      // 1. Burners 0 -> 1 -> 2 -> 3 -> 1
+      for (final b in [0, 1, 2, 3, 1]) {
+        final eq = KitchenEquipment(
+          burners: b,
+          wok: true,
+          wokCount: 1,
+          steamer: false,
+          riceCooker: true,
+          riceCookerCount: 1,
+        );
+        await pumpEquipment(eq);
+        for (var i = 1; i <= 3; i++) {
+          final finder = find.byKey(ValueKey('station-灶口 $i'));
+          expect(
+            finder,
+            i <= b ? findsOneWidget : findsNothing,
+            reason: 'burners=$b expected 灶口 $i presence=${i <= b}',
+          );
+        }
+        expect(find.byKey(const ValueKey('station-炒锅')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+
+      // 2. Woks 1 -> 2 -> 3 -> 1 with independent selection hits
+      String? picked;
+      for (final w in [1, 2, 3, 1]) {
+        final eq = KitchenEquipment(
+          burners: 2,
+          wok: true,
+          wokCount: w,
+          steamer: false,
+          riceCooker: true,
+          riceCookerCount: 1,
+        );
+        await pumpEquipment(eq, onSelect: (id) => picked = id);
+        expect(find.byKey(const ValueKey('station-炒锅')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('station-炒锅 2')),
+          w >= 2 ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('station-炒锅 3')),
+          w >= 3 ? findsOneWidget : findsNothing,
+        );
+        if (w == 3) {
+          for (final id in ['炒锅', '炒锅 2', '炒锅 3']) {
+            final chip = find.byKey(ValueKey('station-$id'));
+            await tester.ensureVisible(chip);
+            await tester.tap(chip);
+            await tester.pump();
+            expect(picked, id);
+          }
+        }
+      }
+
+      // 3. Rice cookers 1 -> 2 -> 3 -> 1 with independent selection hits
+      for (final r in [1, 2, 3, 1]) {
+        final eq = KitchenEquipment(
+          burners: 1,
+          wok: true,
+          wokCount: 1,
+          steamer: false,
+          riceCooker: true,
+          riceCookerCount: r,
+        );
+        await pumpEquipment(eq, onSelect: (id) => picked = id);
+        expect(find.byKey(const ValueKey('station-电饭锅')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('station-电饭锅 2')),
+          r >= 2 ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('station-电饭锅 3')),
+          r >= 3 ? findsOneWidget : findsNothing,
+        );
+        if (r == 3) {
+          for (final id in ['电饭锅 2', '电饭锅 3']) {
+            final chip = find.byKey(ValueKey('station-$id'));
+            await tester.ensureVisible(chip);
+            await tester.tap(chip);
+            await tester.pump();
+            expect(picked, id);
+          }
+        }
+      }
+      expect(tester.takeException(), isNull);
     },
   );
 }

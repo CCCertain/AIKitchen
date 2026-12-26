@@ -35,6 +35,7 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:
@@ -72,6 +73,10 @@ flutter:
     - assets/recipe-fish.jpg
     - assets/recipe-noodle.jpg
     - assets/recipe-cucumber.jpg
+    - assets/kitchen_3d/
+
+  shaders:
+    - shaders/wechef_atmosphere.frag
 
   # To add assets to your application, add an assets section, like this:
   # assets:

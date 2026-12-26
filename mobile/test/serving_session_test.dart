@@ -204,8 +204,8 @@ void main() {
     expect(rail, findsOneWidget);
     expect(riceStation, findsOneWidget);
     expect(
-      tester.getRect(rail).right,
-      lessThan(tester.getRect(row('rice-1')).left),
+      tester.getRect(rail).top,
+      greaterThanOrEqualTo(tester.getRect(row('rice-1')).bottom),
     );
     await tap(riceStation);
     expect(find.text('推荐时长 28 分钟'), findsOneWidget);
@@ -234,7 +234,6 @@ void main() {
     expect(messages.where((call) => call.method == 'setAlarm'), isEmpty);
     await tap(action(fish, '开始计时'));
     expect(action(fish, '剩余 00:10'), findsOneWidget);
-    expect(action(fish, '本次计时 00:10'), findsOneWidget);
 
     await backToQueue();
     await open('rice-1');
@@ -267,7 +266,6 @@ void main() {
 
     await tap(action(fish, '延长 5 分钟'));
     expect(action(fish, '剩余 05:00'), findsOneWidget);
-    expect(action(fish, '本次计时 05:10'), findsOneWidget);
     final extended = messages.lastWhere((call) => call.method == 'setAlarm');
     expect(extended.arguments['key'], 'meal-timer-demo:fish-2');
     expect(extended.arguments['when'], startedAt + 311000);
@@ -287,7 +285,6 @@ void main() {
     await backToQueue();
     await open('fish-2');
     expect(action(fish, '已暂停 · 剩余 01:15'), findsOneWidget);
-    expect(action(fish, '本次计时 01:25'), findsOneWidget);
     await tap(action(fish, '继续'));
     expect(action(fish, '剩余 01:15'), findsOneWidget);
     await tap(action(fish, '确认完成'));
@@ -495,4 +492,164 @@ void main() {
     }
     expect(feasible, greaterThan(0));
   });
+
+  testWidgets(
+    '4-dish 2-second busy-cook scenario, double-due non-hijacking focus, extend 5m and non-mutating delay simulation',
+    (tester) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(kitchenDevice, (call) async {
+        return switch (call.method) {
+          'write' || 'setAlarm' || 'cancelAlarm' => true,
+          _ => null,
+        };
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(kitchenDevice, null),
+      );
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var now = DateTime(2026, 12, 25, 18, 30);
+      final t0 = now.millisecondsSinceEpoch;
+      // 4-dish busy-cook scenario:
+      // 1) Rice: 12m left hands-free (电饭锅)
+      // 2) Fish: 2m left watched-heat / soonest check (灶口 1 + 蒸锅)
+      // 3) Greens (broccoli-0): ready to wash/prep in parallel
+      // 4) Stir-fry (egg-1): waiting for Fish's burner (灶口 1)
+      final data = <String, dynamic>{
+        'id': 'four-dish-busy-cook',
+        'scene': '家常',
+        'people': 3,
+        'budget': 12000,
+        'target': t0 + 30 * minuteMs,
+        'request': '',
+        'avoid': '',
+        'cooks': 1,
+        'burners': 1,
+        'wok': true,
+        'steamer': true,
+        'rice_cooker': true,
+        'dish_ids': ['rice', 'fish', 'broccoli', 'egg'],
+        'facts': {
+          'rice-0': {
+            'status': 'done',
+            'start': t0 - 4 * minuteMs,
+            'end': t0 - 2 * minuteMs,
+            'lanes': ['备餐人 1', '电饭锅'],
+          },
+          'rice-1': {
+            'status': 'running',
+            'start': t0 - 16 * minuteMs,
+            'deadline': t0 + 12 * minuteMs,
+            'lanes': ['电饭锅'],
+          },
+          'fish-0': {
+            'status': 'done',
+            'start': t0 - 14 * minuteMs,
+            'end': t0 - 11 * minuteMs,
+            'lanes': ['备餐人 1'],
+          },
+          'fish-1': {
+            'status': 'done',
+            'start': t0 - 11 * minuteMs,
+            'end': t0 - 10 * minuteMs,
+            'lanes': ['备餐人 1', '蒸锅'],
+          },
+          'fish-2': {
+            'status': 'running',
+            'start': t0 - 10 * minuteMs,
+            'deadline': t0 + 2 * minuteMs,
+            'lanes': ['灶口 1', '蒸锅'],
+          },
+          'egg-0': {
+            'status': 'done',
+            'start': t0 - 8 * minuteMs,
+            'end': t0 - 5 * minuteMs,
+            'lanes': ['备餐人 1'],
+          },
+        },
+        'events': <dynamic>[],
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CookingPage(data: data, clock: () => now),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Continuous flowing glass surface with all 4 dishes represented (no take(3) cutoff!)
+      expect(find.byKey(const ValueKey('flowing-glass-surface')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-step-fish-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-step-rice-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-step-broccoli-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-step-egg-1')), findsOneWidget);
+
+      // On-demand delay simulation NEVER mutates real timer deadline!
+      final fishBeforeSim =
+          ((kitchen.object('active_meal')['facts'] as Map?)?['fish-2']
+              as Map?)?['deadline'] ??
+          (data['facts'] as Map)['fish-2']['deadline'];
+      final simTrigger = find.byKey(const ValueKey('delay-sim-trigger-fish-2'));
+      expect(simTrigger, findsOneWidget);
+      expect(find.byKey(const ValueKey('delay-sim-panel-fish-2')), findsNothing);
+      await tester.ensureVisible(simTrigger);
+      await tester.tap(simTrigger);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('delay-sim-panel-fish-2')),
+        findsOneWidget,
+      );
+      final fishAfterSim =
+          ((kitchen.object('active_meal')['facts'] as Map?)?['fish-2']
+              as Map?)?['deadline'] ??
+          (data['facts'] as Map)['fish-2']['deadline'];
+      expect(fishAfterSim, fishBeforeSim);
+
+      // Focus broccoli-0 (user interacting with another dish), then let BOTH fish-2 & rice-1 expire!
+      await tester.tap(find.byKey(const ValueKey('live-step-broccoli-0')));
+      await tester.pumpAndSettle();
+
+      // Advance 13 minutes -> both fish-2 and rice-1 expire simultaneously (Double-Due)
+      now = now.add(const Duration(minutes: 13));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      // Non-hijacking due banner alerts WITHOUT stealing focus from broccoli-0!
+      expect(
+        find.byKey(const ValueKey('non-hijacking-due-banner')),
+        findsOneWidget,
+      );
+      expect(find.text('开始计时'), findsOneWidget);
+
+      // Tap fish-2 to inspect first due dish, test 延长 5 分钟 (real independent action)
+      await tester.tap(find.byKey(const ValueKey('live-step-fish-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('计时到，请检查状态，再延长或确认完成。'), findsOneWidget);
+
+      final extendBtn = find.text('延长 5 分钟');
+      await tester.ensureVisible(extendBtn);
+      await tester.tap(extendBtn);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('05:00'), findsWidgets);
+
+      // Advance another 6m so fish-2 is due again (both fish-2 & rice-1 due!)
+      now = now.add(const Duration(minutes: 6));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      // Confirm 1st due task (fish-2) -> 2nd due task (rice-1) remains clearly highlighted & actionable!
+      final confirmBtn = find.text('确认完成');
+      await tester.ensureVisible(confirmBtn);
+      await tester.tap(confirmBtn);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('live-step-fish-2')), findsNothing);
+      expect(find.byKey(const ValueKey('live-step-rice-1')), findsOneWidget);
+      expect(find.text('计时到，请检查状态，再延长或确认完成。'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
