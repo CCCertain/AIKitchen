@@ -307,6 +307,11 @@ Map<String, Object?> _summary(Dish dish) {
         ? null
         : 'recipe_covers/' + dish.id + '.jpg',
     'tags': dish.tags,
+    'category': dish.category,
+    'catalogFilters': [
+      for (final term in ['减脂', '减脂餐', '非减脂', '非减脂餐', '低卡', '低热量', '素食', '素食餐'])
+        if (dish.matchesCatalogFilter(term) == true) term,
+    ],
     'searchNames': dish.amounts
         .take(12)
         .map((item) => item.displayName)

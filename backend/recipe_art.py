@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 
+from backend.recipe_tags import apply_tags
 from data.recipe_timing import source_step
 
 
@@ -58,7 +59,7 @@ def updated_ids(entries, additions=()):
 
 
 @lru_cache(maxsize=9)
-def _merged_bytes(base, base_modified, manifest, manifest_modified, additions_modified):
+def _merged_bytes(base, base_modified, manifest, manifest_modified, additions_modified, tag_versions):
     document = json.loads(base.read_text(encoding="utf-8"))
     entries = json.loads(manifest.read_text(encoding="utf-8"))
     additions = additional_recipes(manifest)
@@ -72,6 +73,8 @@ def _merged_bytes(base, base_modified, manifest, manifest_modified, additions_mo
         for recipe in document["recipes"]:
             recipe["steps"] = [source_step(s) for s in recipe["steps"]]
         document = apply_recipe_art(document, entries)
+        if tag_versions:
+            apply_tags(document, base.parents[1])
     elif base.name == "recipe_covers.json":
         document = {
             recipe_id: {"generated": True, "team_updated": True} for recipe_id in sorted(illustrated)
@@ -83,12 +86,17 @@ def _merged_bytes(base, base_modified, manifest, manifest_modified, additions_mo
     return json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode()
 
 
-def merged_asset(base, manifest):
+def merged_asset(base, manifest, *, enrich=True):
     if base.name not in {"recipe_library.json", "recipe_covers.json", "recipe_localizations.json"} or not manifest.is_file():
         return None
     additions = manifest.with_name("additional_recipes.json")
+    versions = ()
+    if enrich and base.name == "recipe_library.json":
+        files = [base.parents[1] / name for name in ("recipe_tags.json", "recipe_cuisines.json")]
+        if any(f.is_file() for f in files):
+            versions = tuple(f.stat().st_mtime_ns for f in files)
     return _merged_bytes(base, base.stat().st_mtime_ns, manifest, manifest.stat().st_mtime_ns,
-                         additions.stat().st_mtime_ns if additions.is_file() else None)
+                         additions.stat().st_mtime_ns if additions.is_file() else None, versions)
 
 
 def check_updated_menu(payload, manifest):

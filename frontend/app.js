@@ -292,15 +292,17 @@ get('wheel-dish').addEventListener('click', () => {
 
 function renderLibrary({ previousLimit = 0 } = {}) {
   const term = get('search').value.trim().toLowerCase();
+  const exact = ['减脂', '减脂餐', '非减脂', '非减脂餐', '低卡', '低热量', '素食', '素食餐'].includes(term);
   const filtered = libraryCatalog.filter((dish) => {
     const category = recipeFilter === '全部' ||
-      (recipeFilter === '收藏' ? state.favorites.includes(dish.id) : dish.kind === recipeFilter);
-    return category && [dish.name, dish.originalName, dish.kind, dish.origin,
+      (recipeFilter === '收藏' ? state.favorites.includes(dish.id) : (dish.category || dish.kind) === recipeFilter);
+    if (exact) return category && dish.catalogFilters.includes(term);
+    return category && [dish.name, dish.originalName, dish.category || dish.kind, dish.origin,
       ...dish.tags, ...(dish.searchNames || [])].join(' ').toLowerCase().includes(term);
   });
   const filters = get('library-filters');
   if (!filters.children.length) {
-    filters.replaceChildren(...['全部', '主食', '蔬菜', '主菜', '热菜', '凉菜', '汤', '收藏']
+    filters.replaceChildren(...['全部', '主食', '荤菜', '素菜', '汤', '甜点', '饮品', '收藏']
       .map((filter) => button(filter, () => {
         if (recipeFilter === filter) return;
         recipeFilter = filter;

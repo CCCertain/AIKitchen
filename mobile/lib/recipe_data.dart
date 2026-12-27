@@ -6,6 +6,7 @@ import 'recipe_portions.dart' show parseRecipeAmount;
 
 const recipeDataAsset = 'assets/recipe_library.json';
 const recipeLocalizationAsset = 'assets/recipe_localizations.json';
+final _calorieLabel = RegExp(r'^约?\s*\d+\s*大卡$');
 
 List<Dish> readRecipeData(String payload, {String? localization}) {
   final translations = localization == null
@@ -195,9 +196,14 @@ List<Dish> readRecipeData(String payload, {String? localization}) {
         translation?['name'] as String? ?? name,
         row['kind'] as String,
         row['priceForFour'] as int? ?? 0,
-        (row['tags'] as List? ?? [collection]).whereType<String>().toList(),
+        (row['tags'] as List? ?? const [])
+            .whereType<String>()
+            .where((tag) => tag != collection && !_calorieLabel.hasMatch(tag))
+            .toSet()
+            .toList(),
         const [],
         steps,
+        caloriesKcal: row['caloriesKcal'] as int?,
         profile: RecipeProfile(
           collection,
           source,

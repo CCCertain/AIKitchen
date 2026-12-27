@@ -35,7 +35,7 @@ class _RecipeCatalogPageState extends State<RecipeCatalogPage> {
     final results = _searchDishes(_search.text)
         .where(
           (dish) =>
-              (_kind == '全部' || _kind == dish.kind) &&
+              (_kind == '全部' || _kind == dish.category) &&
               (_collection == '全部' ||
                   _collection == (dish.profile?.collection ?? 'Wechef 精选')),
         )
@@ -119,7 +119,7 @@ class _RecipeCatalogPageState extends State<RecipeCatalogPage> {
                       const SizedBox(height: 14),
                       Builder(
                         builder: (context) {
-                          final allKinds = dishes.map((d) => d.kind).toSet();
+                          final allKinds = dishes.map((d) => d.category).toSet();
                           final orderedKinds = <String>[
                             '全部',
                             if (allKinds.contains('主食')) '主食',
@@ -213,7 +213,7 @@ class _RecipeCatalogPageState extends State<RecipeCatalogPage> {
                       final meta = [
                         if (dish.profile?.originLabel case final String origin)
                           origin,
-                        dish.kind,
+                        dish.category,
                         '约 ${dish.estimatedMinutes} 分钟',
                         if (isPublishedRecipe(dish.id) &&
                             recipeCover(dish).asset.isEmpty)
@@ -557,7 +557,7 @@ class _DishPickerState extends State<_DishPicker> {
                               ),
                             ),
                             subtitle: Text(
-                              dish.profile?.originLabel ?? dish.kind,
+                              dish.profile?.originLabel ?? dish.category,
                               style: TextStyle(
                                 fontFamily: Wc.fontSans,
                                 fontSize: 12,
@@ -613,7 +613,9 @@ Iterable<Dish> _searchDishes(String phrase) {
   final named = recipeRequest(query).dishes.toSet();
   return dishes.where(
     (dish) =>
-        named.contains(dish) ||
+        dish.matchesCatalogFilter(query) ??
+        (named.contains(dish) ||
+        dish.matchesCatalogTag(query) ||
         dish.name.toLowerCase().contains(query) ||
         (dish.profile?.originalName?.toLowerCase().contains(query) ?? false) ||
         (dish.profile?.originLabel?.contains(query) ?? false) ||
@@ -623,6 +625,6 @@ Iterable<Dish> _searchDishes(String phrase) {
             false) ||
         dish.ingredientNames.any(
           (name) => normalizeFood(name.toLowerCase()).contains(query),
-        ),
+        )),
   );
 }

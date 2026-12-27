@@ -948,7 +948,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
                                           ),
                                         ),
                                         Text(
-                                          '${dish.kind} · 约 ${_dishMinutes(dish)} 分钟',
+                                          '${dish.category} · 约 ${_dishMinutes(dish)} 分钟',
                                           style: TextStyle(
                                             fontFamily: Wc.fontSans,
                                             fontSize: 12,
@@ -1407,7 +1407,7 @@ Future<ModelMenu> _proposeWithModel(
         {
           'id': dish.id,
           'name': dish.name,
-          'kind': dish.kind,
+          'kind': dish.category,
           'course': dish.mealCourse.label,
           'table_role': dish.tableRole.label,
           'animal_flesh': dish.containsAnimalFlesh || dish.usesUnverifiedStock,
@@ -1417,7 +1417,7 @@ Future<ModelMenu> _proposeWithModel(
             0,
             (sum, step) => sum + step.minutes,
           ),
-          'tags': dish.tags,
+          'tags': dish.recommendationTags,
           'tastes': recipeTastes(dish).toList(),
           'ingredient_names': dish.amounts
               .map((amount) => amount.displayName)
@@ -2479,7 +2479,7 @@ class _MenuPageState extends State<_MenuPage> {
                     ),
                     subtitle: Text(
                       dishTiming == null
-                          ? '${dish.kind} · ${_dishPrice(dish, _brief.people)}'
+                          ? '${dish.category} · ${_dishPrice(dish, _brief.people)}'
                           : '${_clock(dishTiming.start)} 开做 → ${_clock(dishTiming.served)} 出菜 · ${_dishPrice(dish, _brief.people)}',
                       style: const TextStyle(
                         fontFeatures: [FontFeature.tabularFigures()],

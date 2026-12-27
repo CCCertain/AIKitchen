@@ -466,11 +466,11 @@ class MealWorkspace {
         'index': index + 1,
         'id': dish.id,
         'name': dish.name,
-        'kind': dish.kind,
+        'kind': dish.category,
         'table_role': dish.tableRole.name,
         'minutes': dish.estimatedMinutes,
         'cost_cents': dish.costCents(_brief.people),
-        'tags': dish.tags,
+        'tags': dish.recommendationTags,
         'selected': dish.id == _selectedDishId,
       },
   ];
@@ -548,10 +548,11 @@ class MealWorkspace {
       final name = dish.name.toLowerCase();
       var score = 0;
       if (query.isNotEmpty) {
+        if (dish.matchesCatalogFilter(query) == false) continue;
         if (dish.id.toLowerCase() == query || name == query) score += 200;
         if (name.contains(query)) score += 80;
-        if (dish.kind.toLowerCase().contains(query)) score += 30;
-        if (dish.tags.any((tag) => tag.toLowerCase().contains(query))) {
+        if (dish.category.toLowerCase().contains(query)) score += 30;
+        if (dish.matchesCatalogTag(query)) {
           score += 20;
         }
         if (dish.ingredientNames.any(
@@ -587,11 +588,11 @@ class MealWorkspace {
           {
             'id': dish.id,
             'name': dish.name,
-            'kind': dish.kind,
+            'kind': dish.category,
             'table_role': dish.tableRole.name,
             'minutes': dish.estimatedMinutes,
             'cost_cents': dish.costCents(_brief.people),
-            'tags': dish.tags,
+            'tags': dish.recommendationTags,
           },
       ],
     });

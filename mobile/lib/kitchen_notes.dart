@@ -154,8 +154,8 @@ class _RecipePageState extends State<_RecipePage> {
                                     ),
                                   Text(
                                     widget.portionFactor == 1
-                                        ? '$_people 人份 · ${dish.kind}'
-                                        : '$_people 人共享 · ${dish.kind}',
+                                        ? '$_people 人份 · ${dish.category}'
+                                        : '$_people 人共享 · ${dish.category}',
                                     style: Wc.serifTitle(
                                       const Color(0xFFF9F5F0),
                                       size: 21,

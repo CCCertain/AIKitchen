@@ -1512,7 +1512,7 @@ class _MagazineDishCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2.5),
                       Text(
-                        dish.kind,
+                        dish.category,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -2843,7 +2843,7 @@ class _ProfileContentPreview extends StatelessWidget {
                 ),
               ),
               subtitle: Text(
-                '${dish.kind} · 约 ${dish.estimatedMinutes} 分钟',
+                '${dish.category} · 约 ${dish.estimatedMinutes} 分钟',
                 style: TextStyle(fontSize: 11.5, color: p.inkSoft),
               ),
               trailing: Icon(Icons.chevron_right_rounded, color: p.faint),
