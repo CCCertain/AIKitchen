@@ -114,6 +114,16 @@ class KitchenStore extends ChangeNotifier {
     return true;
   });
 
+  bool _mayWriteMeal(Map<String, dynamic> data, String id, bool allowAdopt) {
+    final current = data['active_meal'];
+    if (current is Map && current['id'] == id) return true;
+    final empty = current == null || (current is Map && current.isEmpty);
+    if (!allowAdopt || !empty) return false;
+    return !(data['cooked'] as List? ?? const []).any(
+      (row) => row is Map && row['id'] == id,
+    );
+  }
+
   /// 仅当队列执行时当前活动餐次仍是 [expectedMealId]（或非绑定测试态允许首次接管）且 [guard] 有效，才原子更新进度。
   Future<bool> updateActiveMealIfMatches(
     String expectedMealId,
@@ -121,12 +131,7 @@ class KitchenStore extends ChangeNotifier {
     bool allowAdopt = false,
     bool Function()? guard,
   }) => _mutateChecked<bool>((data) {
-    final current = data['active_meal'];
-    final matches = current is Map && current['id'] == expectedMealId;
-    final empty = current == null || (current is Map && current.isEmpty);
-    if (!matches && !(allowAdopt && empty)) return false;
-    if (!matches && (data['cooked'] as List? ?? const []).any(
-        (row) => row is Map && row['id'] == expectedMealId)) return false;
+    if (!_mayWriteMeal(data, expectedMealId, allowAdopt)) return false;
     if (guard != null && !guard()) return false;
     data['active_meal'] = Map<String, dynamic>.of(updatedMeal);
     return true;
@@ -140,12 +145,7 @@ class KitchenStore extends ChangeNotifier {
     bool allowAdopt = false,
     bool Function()? guard,
   }) => _mutateChecked<bool>((data) {
-    final current = data['active_meal'];
-    final matches = current is Map && current['id'] == expectedMealId;
-    final empty = current == null || (current is Map && current.isEmpty);
-    if (!matches && !(allowAdopt && empty)) return false;
-    if (!matches && (data['cooked'] as List? ?? const []).any(
-        (row) => row is Map && row['id'] == expectedMealId)) return false;
+    if (!_mayWriteMeal(data, expectedMealId, allowAdopt)) return false;
     if (guard != null && !guard()) return false;
     if (cookedRow != null) {
       final existing = ((data['cooked'] as List?) ?? const [])
@@ -209,6 +209,47 @@ class KitchenStore extends ChangeNotifier {
   Future<void> remove(String key, String id) => _mutate((data) {
     data[key] = rows(key)..removeWhere((row) => row['id'] == id);
   });
+
+  /// 在同一条写队列里验证帖子仍存在，避免发评论与删帖并发时留下孤立记录。
+  Future<bool> addKitchenComment(
+    Map<String, dynamic> comment, {
+    required bool example,
+  }) => _mutateChecked<bool>((data) {
+    final id = comment['post_id'];
+    if (!example && !rows('kitchen_posts').any((post) => post['id'] == id)) {
+      return false;
+    }
+    final content = comment['content'];
+    if (content is! String || content.trim().isEmpty) return false;
+    final comments = rows('kitchen_comments');
+    if (comments.any((row) => row['id'] == comment['id'])) return false;
+    data['kitchen_comments'] = [...comments, comment];
+    return true;
+  });
+
+  Future<bool> removeKitchenComment(String id, String accountKey) =>
+      _mutateChecked<bool>((data) {
+        final comments = rows('kitchen_comments');
+        final count = comments.length;
+        comments.removeWhere((row) =>
+            row['id'] == id && row['author_key'] == accountKey);
+        if (comments.length == count) return false;
+        data['kitchen_comments'] = comments;
+        return true;
+      });
+
+  Future<bool> removeKitchenPost(String id, String accountKey) =>
+      _mutateChecked<bool>((data) {
+        final posts = rows('kitchen_posts');
+        final count = posts.length;
+        posts.removeWhere((row) => row['id'] == id &&
+            (row['author_key'] == null || row['author_key'] == accountKey));
+        if (posts.length == count) return false;
+        data['kitchen_posts'] = posts;
+        data['kitchen_comments'] = rows('kitchen_comments')
+          ..removeWhere((row) => row['post_id'] == id);
+        return true;
+      });
 
   Map<String, int> get recipePortionBases => {
     for (final row in rows('recipe_portion_bases'))

@@ -4,7 +4,6 @@ part of 'cooking_session.dart';
 /// CookingPage 执行，组件只保留各人的查看位置与放大状态。
 class SharedCooking extends StatefulWidget {
   const SharedCooking._({
-    super.key,
     required this.tasks,
     required this.graph,
     required this.menu,
@@ -19,10 +18,10 @@ class SharedCooking extends StatefulWidget {
     required this.openTask,
     required this.openSettings,
     required this.openSchedule,
-    required this.state,
+    required _PanelState state,
     required this.cookNames,
     required this.cooks,
-  });
+  }) : _state = state;
 
   final List<DishTask> tasks;
   final TableCooking graph;
@@ -40,7 +39,7 @@ class SharedCooking extends StatefulWidget {
   final VoidCallback openSchedule;
   final Map<int, String> cookNames;
   final int cooks;
-  final _PanelState state;
+  final _PanelState _state;
 
   @override
   State<SharedCooking> createState() => _SharedCookingState();
@@ -60,9 +59,9 @@ class _PanelState {
 }
 
 class _SharedCookingState extends State<SharedCooking> {
-  Map<int, String> get _selected => widget.state.selected;
-  Map<String, int> get _frame => widget.state.frame;
-  Set<String> get _zoom => widget.state.zoom;
+  Map<int, String> get _selected => widget._state.selected;
+  Map<String, int> get _frame => widget._state.frame;
+  Set<String> get _zoom => widget._state.zoom;
 
   String name(int side) => widget.cookNames[side] ?? '备餐人 $side';
   String dishId(DishTask t) => widget.graph.dishIds(t).first;

@@ -85,8 +85,9 @@ void main() {
         disk = call.arguments['json'] as String;
         commits++;
       }
-      if (call.method == 'cancelAlarm')
+      if (call.method == 'cancelAlarm') {
         alarms.add(call.arguments['key'] as String);
+      }
       return true;
     });
     await install(meal());

@@ -85,16 +85,27 @@ class MainActivity : FlutterActivity() {
             }
             "sharePost" -> {
                 val text = call.argument<String>("text") ?: error("Missing share text")
-                val photo = call.argument<String>("path")?.let { File(it).canonicalFile }
                 val folder = File(filesDir, "meal_photos").canonicalFile
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
+                val paths = call.argument<List<String>>("paths").orEmpty()
+                    .ifEmpty { listOfNotNull(call.argument<String>("path")) }
+                val uris = paths.distinct().take(6)
+                    .map { File(it).canonicalFile }
+                    .filter { it.parentFile == folder && it.isFile }
+                    .map { FileProvider.getUriForFile(this, "$packageName.mealphotos", it) }
+                val multiple = uris.size > 1
+                val send = Intent(if (multiple) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).apply {
                     putExtra(Intent.EXTRA_TEXT, text)
-                    if (photo != null && photo.parentFile == folder && photo.isFile) {
-                        val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.mealphotos", photo)
-                        type = contentResolver.getType(uri) ?: "image/*"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        clipData = android.content.ClipData.newUri(contentResolver, "餐桌照片", uri)
+                    type = "text/plain"
+                    if (uris.isNotEmpty()) {
+                        type = if (multiple) "image/*" else contentResolver.getType(uris.first()) ?: "image/*"
+                        if (multiple) {
+                            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                        } else {
+                            putExtra(Intent.EXTRA_STREAM, uris.first())
+                        }
+                        clipData = android.content.ClipData.newUri(contentResolver, "餐桌照片", uris.first()).also { clip ->
+                            uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
+                        }
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                 }

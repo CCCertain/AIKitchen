@@ -320,7 +320,7 @@ class _EditorialMasthead extends StatelessWidget {
             button: true,
             label: '厨房动态',
             child: InkWell(
-              key: const ValueKey('wechef-topics-btn'),
+              key: const ValueKey('wechef-topics-shortcut'),
               onTap: onOpenTopics,
               borderRadius: BorderRadius.circular(20),
               child: Container(
@@ -2352,7 +2352,7 @@ class _ProfileStageState extends State<_ProfileStage> {
                 height: coverHeight,
               ),
             ),
-            // 顶栏浮层操作区（编辑主页 + 厨房动态 + 日夜切换）
+            // 顶栏编辑入口
             Positioned(
               top: topSafe + 10,
               left: 18,
@@ -2365,13 +2365,6 @@ class _ProfileStageState extends State<_ProfileStage> {
                     label: '编辑主页',
                     onTap: () =>
                         showProfileEditorSheet(context, initial: profile),
-                  ),
-                  const Spacer(),
-                  _ProfileGlassCircle(
-                    key: const ValueKey('wechef-topics-btn'),
-                    icon: WechefIconKind.topics,
-                    semanticLabel: '厨房动态',
-                    onTap: widget.onOpenTopics,
                   ),
                 ],
               ),
@@ -2541,6 +2534,41 @@ class _ProfileStageState extends State<_ProfileStage> {
         ),
 
         const SizedBox(height: 16),
+
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+          child: WcCard(
+            key: const ValueKey('wechef-topics-btn'),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            onTap: widget.onOpenTopics,
+            child: Row(
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: p.accentSoft,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: WechefIcon(WechefIconKind.topics, size: 26, color: p.accent),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('厨房动态', style: Wc.serifTitle(p.ink, size: 19)),
+                      const SizedBox(height: 3),
+                      Text('晒一桌好菜，聊聊做饭心得', style: TextStyle(color: p.inkSoft, fontSize: 13)),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: p.accent),
+              ],
+            ),
+          ),
+        ),
 
         // ========== 2. 真实数据栏 + 4 格液态玻璃快捷功能坞 ==========
         Padding(
@@ -2754,45 +2782,6 @@ class _ProfileGlassPill extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileGlassCircle extends StatelessWidget {
-  const _ProfileGlassCircle({
-    super.key,
-    required this.icon,
-    required this.semanticLabel,
-    required this.onTap,
-  });
-
-  final WechefIconKind icon;
-  final String semanticLabel;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = WcPalette.of(context);
-    return Semantics(
-      button: true,
-      label: semanticLabel,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          width: 34,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: p.isDark
-                ? const Color(0x9E191522)
-                : const Color(0xCCFFFFFF),
-            shape: BoxShape.circle,
-            border: Border.all(color: p.glassEdge, width: 0.9),
-          ),
-          child: WechefIcon(icon, size: 15, color: p.inkSoft),
         ),
       ),
     );

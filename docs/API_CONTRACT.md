@@ -46,3 +46,13 @@ HTTP 层负责身份校验、请求与响应。业务模块提供菜单提议、
 例如两人晚餐可提交 `meal: {people: 2, dish_count: 2, budget_mode: "soft", request_text: "预算80元，番茄，少辣", locked_ids: []}`（旧网页端传入的 `budget_cents` 字段仍可选兼容），其中保留本次从做饭表单读到的 `resources` 和 `excluded`。具体 `eligible_ids` 由前端筛选后提交。手机继续调用现有的 `/demo/menu/propose` 与 `/demo/requirement/parse`。
 
 移动端在需求解析根对象、菜单推荐的 meal 和做饭助手的 context.brief 传入 `budget_mode: "soft"`。保留用户原话，包括金额、食材数量与时间。模型结合候选食材和人数推断相对经济性与标签外偏好，不承诺实际费用。服务端忽略旧结构化费用字段，客户端不按估价淘汰菜品。离线规划不保证满足消费偏好。旧版 `ignore_budget: true` 仍清理金额，旧网页显式预算仍参与硬校验。
+
+## Android 厨房动态与本机分享
+
+本轮采用本机动态墙。发帖、评论、看图、删除和完餐均不调用 HTTP 接口，不上传本机照片、账号键或评论。持久化示例见 [数据结构](DATA_SCHEMA.md)。推荐和排程沿用原有请求，移动端继续使用 `budget_mode: "soft"`。
+
+仅用户点击分享时，客户端经 `zhiwei/kitchen` 的 `sharePost` 通道打开系统选择器。兼容旧版的 `path` 单图及纯文本参数，多图按 `paths` 的顺序传递。只授权接收方读取所选图片，不分享作者账号键或评论。
+
+```json
+{"text":"周末晚餐\n\n两道菜一起出锅。","path":"/app/photos/a.jpg","paths":["/app/photos/a.jpg","/app/photos/b.jpg"]}
+```
