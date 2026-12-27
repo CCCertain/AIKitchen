@@ -80,11 +80,12 @@ class MyApp extends StatelessWidget {
           onDesign: (page, slot) => Navigator.of(page).push<void>(
             MaterialPageRoute(builder: (_) => MealRequestPage(slot: slot)),
           ),
-          onArrange: (page, ids, slot, {day}) => Navigator.of(page).push<void>(
+          onArrange: (page, ids, slot, {day, people}) => Navigator.of(page).push<void>(
             MaterialPageRoute(
               builder: (_) => MealRequestPage(
                 forArrangement: true,
                 initialDishes: ids,
+                initialPeople: people,
                 slot: slot,
                 day: day,
               ),
@@ -103,11 +104,13 @@ class MealRequestPage extends StatefulWidget {
     this.day,
     this.forArrangement = false,
     this.initialDishes = const [],
+    this.initialPeople,
   });
   final MealSlot? slot;
   final DateTime? day;
   final bool forArrangement;
   final List<String> initialDishes;
+  final int? initialPeople;
 
   @override
   State<MealRequestPage> createState() => _MealRequestPageState();
@@ -212,6 +215,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
   int get _effectivePeople =>
       _manualPeople ??
       _mealContext(_request.text).people ??
+      widget.initialPeople ??
       (widget.forArrangement && _request.text.trim().isEmpty ? 2 : 4);
 
   List<CookMember> get _effectiveCrew {
@@ -451,6 +455,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
           _manualPeople ??
           intent?.people ??
           (parsed == null ? inferred.people : null) ??
+          widget.initialPeople ??
           (widget.forArrangement && description.isEmpty ? 2 : 4);
       final scene = intent?.scene ?? (parsed == null ? inferred.scene : '家常');
       final historyRequest = parsed == null

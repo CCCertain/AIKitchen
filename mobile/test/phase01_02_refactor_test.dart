@@ -291,7 +291,7 @@ void main() {
         MaterialApp(
           home: KitchenHub(
             onDesign: (_, _) {},
-            onArrange: (_, _, _, {day}) {},
+            onArrange: (_, _, _, {day, people}) {},
           ),
         ),
       );
@@ -330,7 +330,7 @@ void main() {
         MaterialApp(
           home: KitchenHub(
             onDesign: (_, _) {},
-            onArrange: (_, _, _, {day}) {},
+            onArrange: (_, _, _, {day, people}) {},
           ),
         ),
       );
@@ -367,7 +367,7 @@ void main() {
         MaterialApp(
           home: KitchenHub(
             onDesign: (_, _) {},
-            onArrange: (_, _, _, {day}) {},
+            onArrange: (_, _, _, {day, people}) {},
           ),
         ),
       );
@@ -749,7 +749,7 @@ void main() {
         MaterialApp(
           home: KitchenHub(
             onDesign: (_, _) {},
-            onArrange: (_, _, _, {day}) {},
+            onArrange: (_, _, _, {day, people}) {},
           ),
         ),
       );

@@ -3,7 +3,7 @@ part of 'cooking_session.dart';
 /// 同一餐的智能与自主分工共用一套操作。计时、占用、交接全部由
 /// CookingPage 执行，组件只保留各人的查看位置与放大状态。
 class SharedCooking extends StatefulWidget {
-  const SharedCooking._({
+  const SharedCooking._(this._state, {
     required this.tasks,
     required this.graph,
     required this.menu,
@@ -18,10 +18,9 @@ class SharedCooking extends StatefulWidget {
     required this.openTask,
     required this.openSettings,
     required this.openSchedule,
-    required _PanelState state,
     required this.cookNames,
     required this.cooks,
-  }) : _state = state;
+  });
 
   final List<DishTask> tasks;
   final TableCooking graph;

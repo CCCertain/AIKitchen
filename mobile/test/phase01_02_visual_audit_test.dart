@@ -225,7 +225,7 @@ void main() {
               home: KitchenHub(
                 clock: () => now,
                 onDesign: (_, _) {},
-                onArrange: (_, _, _, {day}) {},
+                onArrange: (_, _, _, {day, people}) {},
               ),
             ),
           ),
@@ -336,7 +336,7 @@ void main() {
               home: KitchenHub(
                 clock: () => now,
                 onDesign: (_, _) {},
-                onArrange: (_, _, _, {day}) {},
+                onArrange: (_, _, _, {day, people}) {},
               ),
             ),
           ),

@@ -2613,6 +2613,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                   top: false,
                   bottom: false,
                   child: SharedCooking._(
+                    _panelState,
                     tasks: ordered,
                     graph: _graph ?? (TableCooking()..tasks.addAll(tasks)),
                     menu: menu,
@@ -2629,7 +2630,6 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                     openTask: focusTask,
                     openSettings: toggleSettingsPanel,
                     openSchedule: openSchedule,
-                    state: _panelState,
                   ),
                 )
               : SafeArea(

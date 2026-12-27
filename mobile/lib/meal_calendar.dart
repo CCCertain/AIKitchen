@@ -22,6 +22,7 @@ typedef OpenArrangement =
       List<String> ids,
       MealSlot? slot, {
       DateTime? day,
+      int? people,
     });
 
 String _entryId(DateTime day, MealSlot slot) =>

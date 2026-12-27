@@ -234,7 +234,7 @@ void main() {
           home: KitchenHub(
             clock: () => now,
             onDesign: (_, _) {},
-            onArrange: (_, _, _, {day}) => arranged = true,
+            onArrange: (_, _, _, {day, people}) => arranged = true,
           ),
         ),
       );
@@ -390,7 +390,7 @@ void main() {
             home: KitchenHub(
               clock: () => fixedClock,
               onDesign: (_, _) {},
-              onArrange: (_, _, _, {day}) {},
+              onArrange: (_, _, _, {day, people}) {},
             ),
           ),
         ),
@@ -493,7 +493,7 @@ void main() {
             home: KitchenHub(
               clock: () => DateTime(2026, 12, 25, 18, 10),
               onDesign: (_, _) {},
-              onArrange: (_, _, _, {day}) {},
+              onArrange: (_, _, _, {day, people}) {},
             ),
           ),
         ),
@@ -690,7 +690,7 @@ void main() {
             home: KitchenHub(
               clock: () => fixedEvening,
               onDesign: (_, _) {},
-              onArrange: (_, _, _, {day}) {},
+              onArrange: (_, _, _, {day, people}) {},
             ),
           ),
         ),
@@ -792,7 +792,7 @@ void main() {
             home: KitchenHub(
               clock: () => clock0915,
               onDesign: (_, _) {},
-              onArrange: (_, _, _, {day}) {},
+              onArrange: (_, _, _, {day, people}) {},
             ),
           ),
         ),
@@ -886,7 +886,7 @@ void main() {
             home: KitchenHub(
               clock: () => DateTime(2026, 12, 24, 9, 30),
               onDesign: (_, _) {},
-              onArrange: (_, _, _, {day}) {},
+              onArrange: (_, _, _, {day, people}) {},
             ),
           ),
         ),

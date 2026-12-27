@@ -10,6 +10,7 @@ import 'kitchen_store.dart';
 import 'kitchen_topics.dart';
 import 'meal_calendar.dart';
 import 'meal_planner.dart';
+import 'meal_presets.dart';
 import 'personal_kitchen.dart';
 import 'recipe_catalog.dart';
 import 'serving_plan.dart';
@@ -1840,80 +1841,20 @@ class _MealDesignStage extends StatefulWidget {
 }
 
 class _MealDesignStageState extends State<_MealDesignStage> {
-  final Map<MealSlot, List<String>> _slotMenus = {};
-  final Set<MealSlot> _editedSlots = {};
+  final _selected = <MealSlot, int>{};
+  final _edits = <String, List<String>>{};
 
-  static ({
-    String title,
-    String heroId,
-    List<String> ids,
-    List<String> fallbackIds,
-  })
-  _defaultsFor(MealSlot slot) => switch (slot) {
-    MealSlot.breakfast => (
-      title: '燕麦与茶叶蛋',
-      heroId: 'htc_c75ae014f76e19cdf4',
-      ids: const [
-        'htc_0f850528c9848307d3',
-        'htc_c75ae014f76e19cdf4',
-        'htc_f5e44764c05423961b',
-      ],
-      fallbackIds: const ['noodle', 'steam_egg', 'cucumber'],
-    ),
-    MealSlot.lunch => (
-      title: '宫保鸡丁套餐',
-      heroId: 'kung_pao',
-      ids: const [
-        'kung_pao',
-        'htc_8b9856cd204710449a',
-        'rice',
-      ],
-      fallbackIds: const ['chicken', 'broccoli', 'rice'],
-    ),
-    MealSlot.dinner => (
-      title: '白灼虾与时蔬',
-      heroId: 'htc_61ffbcb05ceb03ee31',
-      ids: const [
-        'htc_61ffbcb05ceb03ee31',
-        'htc_8b9856cd204710449a',
-        'rice',
-      ],
-      fallbackIds: const ['shrimp', 'greens', 'rice'],
-    ),
-  };
+  List<String> _idsFor(MealPreset preset) => _edits[preset.title] ?? preset.ids;
 
-  List<String> _defaultIdsFor(MealSlot slot) {
-    final spec = _defaultsFor(slot);
-    final resolved = spec.ids.where((id) => recipeById(id) != null).toList();
-    if (resolved.isNotEmpty) return resolved;
-    return spec.fallbackIds.where((id) => recipeById(id) != null).toList();
-  }
-
-  List<String> _idsFor(MealSlot slot) =>
-      _slotMenus.putIfAbsent(slot, () => List.of(_defaultIdsFor(slot)));
-
-  Future<void> _editSlotDishes(MealSlot slot) async {
-    final current = _idsFor(slot);
-    final picked = await pickDishes(context, current);
+  Future<void> _editDishes(MealPreset preset) async {
+    final picked = await pickDishes(context, List.of(_idsFor(preset)));
     if (!mounted || picked == null) return;
-    setState(() {
-      _slotMenus[slot] = picked.take(8).toList();
-      _editedSlots.add(slot);
-    });
+    setState(() => _edits[preset.title] = picked.take(8).toList());
   }
 
-  void _removeDish(MealSlot slot, String dishId) {
+  void _removeDish(MealPreset preset, String dishId) {
     setState(() {
-      final list = _idsFor(slot);
-      list.remove(dishId);
-      _editedSlots.add(slot);
-    });
-  }
-
-  void _resetSlot(MealSlot slot) {
-    setState(() {
-      _slotMenus[slot] = List.of(_defaultIdsFor(slot));
-      _editedSlots.remove(slot);
+      _edits[preset.title] = List.of(_idsFor(preset))..remove(dishId);
     });
   }
 
@@ -1921,10 +1862,16 @@ class _MealDesignStageState extends State<_MealDesignStage> {
   Widget build(BuildContext context) {
     final p = WcPalette.of(context);
     final slot = widget.slot;
-    final spec = _defaultsFor(slot);
-    final currentIds = _idsFor(slot);
+    final options = availablePresets(slot);
+    final index = (_selected[slot] ?? 0).clamp(0, options.length - 1);
+    final spec = options[index];
+    final currentIds = _idsFor(spec);
     final example = currentIds.map(recipeById).whereType<Dish>().toList();
-    final isEdited = _editedSlots.contains(slot);
+    final flavor = presetFlavor(example);
+    final isEdited = _edits.containsKey(spec.title);
+    void arrange() => widget.onArrange(
+      context, List.of(currentIds), slot, people: spec.people,
+    );
     final heroDish = isEdited
         ? example.firstOrNull
         : (recipeById(spec.heroId) ?? example.firstOrNull);
@@ -1933,20 +1880,25 @@ class _MealDesignStageState extends State<_MealDesignStage> {
         : spec.title;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(20, 6, 20, 118 + bottomSafe),
+    return Column(
       children: [
-        // 液态玻璃三餐分段切换（手动选择优先，主题切换绝不改动）
-        WcLiquidSegmented(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+          child: WcLiquidSegmented(
           key: const ValueKey('pairing-slot-segmented'),
           options: [for (final s in MealSlot.values) s.label],
           index: MealSlot.values.indexOf(slot),
           height: 40,
           radius: 22,
           accentActiveText: true,
-          onChanged: (i) => widget.onSlotChanged(MealSlot.values[i]),
+            onChanged: (i) => widget.onSlotChanged(MealSlot.values[i]),
+          ),
         ),
-        const SizedBox(height: 14),
+        Expanded(
+          child: ListView(
+            key: ValueKey('pairing-body-${slot.name}'),
+            padding: EdgeInsets.fromLTRB(20, 6, 20, 118 + bottomSafe),
+            children: [
         Row(
           children: [
             Expanded(
@@ -1981,6 +1933,63 @@ class _MealDesignStageState extends State<_MealDesignStage> {
         ),
         const SizedBox(height: 18),
 
+        Row(
+          children: [
+            Expanded(child: Text('整桌套餐', style: Wc.serifTitle(p.ink, size: 18))),
+            Text('${index + 1} / ${options.length}',
+              style: TextStyle(color: p.inkSoft, fontSize: 13)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SingleChildScrollView(
+          key: PageStorageKey('pairing-sets-${slot.name}'),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final (i, option) in options.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Semantics(
+                    selected: i == index,
+                    button: true,
+                    child: WcCard(
+                      key: ValueKey('pairing-set-${slot.name}-$i'),
+                      radius: 16,
+                      elevated: false,
+                      padding: const EdgeInsets.fromLTRB(10, 9, 14, 9),
+                      color: i == index ? p.accentSoft : p.glass,
+                      borderColor: i == index ? p.accent : p.glassEdge,
+                      onTap: () => setState(() => _selected[slot] = i),
+                      child: Row(
+                        children: [
+                          if (recipeById(option.heroId) case final cover?) ...[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: SizedBox.square(dimension: 42,
+                                child: RecipePhoto(dish: cover)),
+                            ),
+                            const SizedBox(width: 9),
+                          ],
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(option.scene, style: TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 14,
+                                color: i == index ? p.accent : p.ink)),
+                              const SizedBox(height: 3),
+                              Text('${option.people} 人 · ${_idsFor(option).length} 道菜',
+                                style: TextStyle(fontSize: 12, color: p.inkSoft)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
         // 餐次专属套餐卡：左上仅放置独特餐次纹章轮廓（零重复标题、零固定角标）
         WcCard(
           padding: EdgeInsets.zero,
@@ -2013,6 +2022,16 @@ class _MealDesignStageState extends State<_MealDesignStage> {
                             ),
                           ),
                         ),
+                        Positioned(
+                          top: 10,
+                          right: 12,
+                          child: FilledButton.icon(
+                            key: const ValueKey('pairing-load-set'),
+                            onPressed: arrange,
+                            icon: const Icon(Icons.restaurant_menu, size: 17),
+                            label: const Text('用这套'),
+                          ),
+                        ),
                         // 封面左上独特餐次纹章轮廓（仅图形，不重复打印标题）
                         Positioned(
                           top: 12,
@@ -2042,12 +2061,17 @@ class _MealDesignStageState extends State<_MealDesignStage> {
                           left: 16,
                           right: 16,
                           bottom: 14,
-                          child: Text(
-                            coverTitle,
-                            style: Wc.serifTitle(
-                              Colors.white,
-                              size: 21,
-                            ).copyWith(fontWeight: FontWeight.w700),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(coverTitle, maxLines: 2, overflow: TextOverflow.ellipsis,
+                                style: Wc.serifTitle(Colors.white, size: 21)
+                                  .copyWith(fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 3),
+                              Text(['${spec.people} 人用餐', if (flavor.isNotEmpty) flavor].join(' · '),
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white, fontSize: 13)),
+                            ],
                           ),
                         ),
                       ],
@@ -2083,7 +2107,7 @@ class _MealDesignStageState extends State<_MealDesignStage> {
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 foregroundColor: p.faint,
                               ),
-                              onPressed: () => _resetSlot(slot),
+                              onPressed: () => setState(() => _edits.remove(spec.title)),
                               child: const Text(
                                 '恢复默认',
                                 style: TextStyle(fontSize: 12),
@@ -2099,7 +2123,7 @@ class _MealDesignStageState extends State<_MealDesignStage> {
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               foregroundColor: p.accent,
                             ),
-                            onPressed: () => _editSlotDishes(slot),
+                            onPressed: () => _editDishes(spec),
                             icon: const Icon(Icons.edit_outlined, size: 15),
                             label: const Text(
                               '增减菜品',
@@ -2172,9 +2196,9 @@ class _MealDesignStageState extends State<_MealDesignStage> {
                                 color: p.faint,
                               ),
                               onPressed: () =>
-                                  _removeDish(slot, example[i].id),
+                                  _removeDish(spec, example[i].id),
                             ),
-                            onTap: () => openRecipe(context, example[i], 2),
+                            onTap: () => openRecipe(context, example[i], spec.people),
                           ),
                         ],
                       const SizedBox(height: 12),
@@ -2187,8 +2211,7 @@ class _MealDesignStageState extends State<_MealDesignStage> {
                                   horizontal: 12,
                                 ),
                               ),
-                              onPressed: () =>
-                                  widget.onArrange(context, currentIds, slot),
+                              onPressed: currentIds.isEmpty ? null : arrange,
                               child: const FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text('安排这餐', maxLines: 1),
@@ -2206,8 +2229,9 @@ class _MealDesignStageState extends State<_MealDesignStage> {
                                 ? null
                                 : () => addToMealCalendar(
                                       context,
-                                      currentIds,
+                                      List.of(currentIds),
                                       slot: slot,
+                                      people: spec.people,
                                     ),
                             child: const FittedBox(
                               fit: BoxFit.scaleDown,
@@ -2221,6 +2245,9 @@ class _MealDesignStageState extends State<_MealDesignStage> {
                 ),
               ],
             ),
+          ),
+        ),
+            ],
           ),
         ),
       ],

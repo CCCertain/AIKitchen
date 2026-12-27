@@ -85,7 +85,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: MealCalendarPage(
-            onArrange: (context, selected, slot, {day}) {
+            onArrange: (context, selected, slot, {day, people}) {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => MealRequestPage(

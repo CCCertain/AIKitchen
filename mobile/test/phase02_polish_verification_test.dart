@@ -935,7 +935,7 @@ void main() {
             home: KitchenHub(
               clock: () => fixedNow,
               onDesign: (_, _) {},
-              onArrange: (_, _, _, {day}) {},
+              onArrange: (_, _, _, {day, people}) {},
             ),
           ),
         ),

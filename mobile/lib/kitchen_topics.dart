@@ -632,7 +632,10 @@ class _CommentsState extends State<_Comments> {
                   if (_sendError case final error?)
                     Semantics(
                       liveRegion: true,
-                      child: Text(error, style: TextStyle(color: p.danger, fontSize: 13)),
+                      child: Text(
+                        error,
+                        style: TextStyle(color: p.danger, fontSize: 13),
+                      ),
                     ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 6, 10, 8),

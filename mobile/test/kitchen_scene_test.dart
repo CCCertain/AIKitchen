@@ -33,7 +33,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: KitchenHub(onDesign: (_, _) {}, onArrange: (_, _, _, {day}) {}),
+          home: KitchenHub(onDesign: (_, _) {}, onArrange: (_, _, _, {day, people}) {}),
         ),
       );
       await tester.pumpAndSettle();
