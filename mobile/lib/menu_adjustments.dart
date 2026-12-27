@@ -85,10 +85,6 @@ List<MenuAdjustment> calculateAdjustments(
   final clock = Stopwatch()..start();
   final baseScore = _quality(input.baseline);
   final baseMix = menuMixPenalty(input.brief, input.menu);
-  final cost = input.menu.fold(
-    0,
-    (sum, dish) => sum + dish.costCents(input.brief.people),
-  );
 
   void consider(
     AdjustmentKind kind,
@@ -132,7 +128,6 @@ List<MenuAdjustment> calculateAdjustments(
         input.prepared.contains('${current.id}-0')) {
       continue;
     }
-    final remaining = cost - current.costCents(input.brief.people);
     final alternatives = byDuration.where(
       (dish) => dish.family != current.family,
     );
@@ -148,8 +143,6 @@ List<MenuAdjustment> calculateAdjustments(
       if (clock.elapsedMilliseconds >= 180) break search;
       if (option == current ||
           !input.brief.allowsIngredients(option) ||
-          remaining + option.costCents(input.brief.people) >
-              input.brief.budgetCents ||
           input.menu.any(
             (dish) => dish != current && dish.family == option.family,
           )) {
@@ -252,9 +245,7 @@ List<String>? findTimedPair(
             ..[j] = b;
           if (trial.map((d) => d.family).toSet().length != menu.length ||
               menuMixPenalty(brief, trial) > mix ||
-              !trial.map((d) => d.mealCourse).toSet().containsAll(coverage) ||
-              trial.fold<int>(0, (sum, d) => sum + d.costCents(brief.people)) >
-                  brief.budgetCents) {
+              !trial.map((d) => d.mealCourse).toSet().containsAll(coverage)) {
             continue;
           }
           pairs.add((

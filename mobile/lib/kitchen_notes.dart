@@ -9,6 +9,7 @@ import 'recipe_cooking.dart';
 import 'recipe_cooking_steps.dart';
 import 'recipe_cover.dart';
 import 'recipe_step_visual.dart';
+import 'step_title_formatter.dart';
 import 'taste_insights.dart';
 import 'wechef_atmosphere.dart';
 import 'wechef_theme.dart';
@@ -877,7 +878,7 @@ class _RecipeStepCard extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: Text(
-                      '${index + 1}. ${step.title}',
+                      formatStepTitle(step.title),
                       style: TextStyle(
                         fontFamily: Wc.fontSans,
                         fontSize: 15.5,
@@ -1419,8 +1420,11 @@ class _KitchenNotesPageState extends State<KitchenNotesPage> {
                                 subtitle: Text(
                                   [
                                     dayLabel(row['date']?.toString() ?? ''),
+                                    if (row['cook_names'] is Map &&
+                                        (row['cook_names'] as Map).isNotEmpty)
+                                      '备餐：${((row['cook_names'] as Map).entries.toList()..sort((a, b) => (int.tryParse('${a.key}') ?? 0).compareTo(int.tryParse('${b.key}') ?? 0))).map((e) => '${e.value}').join('、')}',
                                     if (row['note'] != null) row['note'],
-                                  ].join(' · '),
+                                  ].where((s) => '$s'.isNotEmpty).join(' · '),
                                 ),
                                 onTap: key == 'favorites' || key == 'browsed'
                                     ? () {

@@ -398,7 +398,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-custom-arrange-cta')), findsOneWidget);
-    expect(find.text('自定义整桌排程'), findsOneWidget);
+    expect(find.text('定制一桌菜'), findsOneWidget);
     expect(find.text('吃点什么呢'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-rising-bubbles')), findsOneWidget);
     expect(find.text('还没选菜'), findsOneWidget);
@@ -825,8 +825,8 @@ void main() {
       expect(find.text('恢复默认'), findsNothing);
       expect(find.text('早餐搭配'), findsNothing);
 
-      // Toggle Day -> Night while on Lunch: MUST stay Lunch!
-      await tester.tap(find.byKey(const ValueKey('wechef-mood-toggle')));
+      // Toggle Day -> Night from Home while Lunch is selected: MUST stay Lunch!
+      wechefMood.toggleDayNight(clock0915);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('pairing-title-lunch')), findsOneWidget);
       expect(find.text('午餐搭配'), findsOneWidget);
@@ -964,94 +964,13 @@ void main() {
       await tester.tap(find.text('我的'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('profile-cover-canvas')), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('profile-glass-style-segmented')),
-        220,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('profile-glass-style-segmented')),
-        findsOneWidget,
-      );
-
-      // 3. WechefGlassStyle switcher (柔和 / 微光 / 晶莹) via tap & horizontal drag
-      final styleFinder = find.byKey(
-        const ValueKey('profile-glass-style-segmented'),
-      );
-      expect(styleFinder, findsOneWidget);
-      expect(wechefMood.glassStyle, WechefGlassStyle.soft);
-
-      await tester.tap(find.text('微光'));
-      await tester.pumpAndSettle();
+      // 外观设置已简化：全局固定微光，移除「显示与动效」及反光/动效设置控件
+      expect(find.text('显示与动效'), findsNothing);
+      expect(find.byKey(const ValueKey('profile-glass-style-segmented')), findsNothing);
+      expect(find.byKey(const ValueKey('profile-glass-gloss-slider')), findsNothing);
+      expect(find.byKey(const ValueKey('profile-reduce-motion-switch')), findsNothing);
       expect(wechefMood.glassStyle, WechefGlassStyle.subtle);
-      expect(tester.takeException(), isNull);
-
-      final styleRect = tester.getRect(styleFinder);
-      final styleSegW = styleRect.width / 3;
-      await smoothDrag(
-        Offset(styleRect.left + styleSegW * 1.5, styleRect.center.dy),
-        Offset(styleRect.left + styleSegW * 2.5, styleRect.center.dy),
-      );
-      expect(wechefMood.glassStyle, WechefGlassStyle.crystal);
-      expect(tester.takeException(), isNull);
-
-      await tester.tap(find.text('柔和'));
-      await tester.pumpAndSettle();
-      expect(wechefMood.glassStyle, WechefGlassStyle.soft);
-      expect(tester.takeException(), isNull);
-
-      // 4. WcLiquidSlider: drag updates glassGloss cleanly
-      final sliderFinder = find.byKey(
-        const ValueKey('profile-glass-gloss-slider'),
-      );
-      await tester.ensureVisible(sliderFinder);
-      await tester.pumpAndSettle();
-      expect(sliderFinder, findsOneWidget);
-      final sliderRect = tester.getRect(sliderFinder);
-      final beforeGloss = wechefMood.glassGloss;
-      await smoothDrag(
-        Offset(sliderRect.left + 24, sliderRect.center.dy),
-        Offset(sliderRect.right - 20, sliderRect.center.dy),
-      );
-      expect(wechefMood.glassGloss, greaterThan(beforeGloss));
-      expect(tester.takeException(), isNull);
-
-      // 5. WcLiquidSwitch: tap + horizontal drag toggle cleanly
-      final switchTileFinder = find.byKey(
-        const ValueKey('profile-reduce-motion-switch'),
-      );
-      await tester.ensureVisible(switchTileFinder);
-      await tester.pumpAndSettle();
-      final liquidSwitchFinder = find.descendant(
-        of: switchTileFinder,
-        matching: find.byType(WcLiquidSwitch),
-      );
-      expect(liquidSwitchFinder, findsOneWidget);
-      expect(wechefMood.reduceMotion, isFalse);
-
-      // Tap toggle false -> true
-      await tester.tap(liquidSwitchFinder);
-      await tester.pumpAndSettle();
-      expect(wechefMood.reduceMotion, isTrue);
-
-      // Drag left true -> false
-      final swRect = tester.getRect(liquidSwitchFinder);
-      await smoothDrag(
-        Offset(swRect.right - 8, swRect.center.dy),
-        Offset(swRect.left + 8, swRect.center.dy),
-      );
-      expect(wechefMood.reduceMotion, isFalse);
-
-      // Drag right false -> true, then tap back to false
-      await smoothDrag(
-        Offset(swRect.left + 8, swRect.center.dy),
-        Offset(swRect.right - 8, swRect.center.dy),
-      );
-      expect(wechefMood.reduceMotion, isTrue);
-
-      await tester.tap(liquidSwitchFinder);
-      await tester.pumpAndSettle();
+      expect(wechefMood.glassGloss, WechefGlassStyle.subtle.defaultGloss);
       expect(wechefMood.reduceMotion, isFalse);
       expect(tester.takeException(), isNull);
     },

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'meal_planner.dart' show recipeById, isPublishedRecipe;
 import 'recipe_step_visual.dart' show RecipeImage;
 import 'serving_plan.dart';
+import 'step_title_formatter.dart';
 import 'table_cooking.dart';
 import 'wechef_theme.dart';
 
@@ -65,7 +66,7 @@ String cookingAction(
   final first = guide == null
       ? null
       : _actions(guide).elementAtOrNull(index) ?? guide.firstOrNull;
-  if (first == null) return fallback;
+  if (first == null) return formatStepTitle(fallback);
   if (!const {
     '用锅烹调',
     '备菜与处理',
@@ -75,10 +76,10 @@ String cookingAction(
     '混合拌匀',
     '电饭锅烹调',
   }.contains(first.title)) {
-    return first.title;
+    return formatStepTitle(first.title);
   }
   final line = first.detail.trim().split(RegExp('[。；\\n]')).first.trim();
-  return line.isEmpty ? fallback : line;
+  return line.isEmpty ? formatStepTitle(fallback) : formatStepTitle(line);
 }
 
 String cookClock(int millis) {
@@ -124,6 +125,19 @@ class CookAssignments extends StatelessWidget {
         .where((job) => job.inProgress || job.ready)
         .toList();
     if (visibleWaits.isEmpty && waits.isNotEmpty) visibleWaits.add(waits.first);
+    final orderedCooks = List<String>.of(cooks);
+    if (preview) {
+      // 预览「每个人从哪一步开始」时，把最早开工的备餐人排在最前，确保当前立即可开工的步骤第一时间可见。
+      orderedCooks.sort((a, b) {
+        final aStart = groups[a]?.firstOrNull?.window.start;
+        final bStart = groups[b]?.firstOrNull?.window.start;
+        if (aStart == null && bStart == null) return 0;
+        if (aStart == null) return 1;
+        if (bStart == null) return -1;
+        final cmp = aStart.compareTo(bStart);
+        return cmp != 0 ? cmp : cooks.indexOf(a).compareTo(cooks.indexOf(b));
+      });
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -139,7 +153,7 @@ class CookAssignments extends StatelessWidget {
               ),
             ),
           ),
-        for (final lane in cooks)
+        for (final lane in orderedCooks)
           if (groups[lane] case final work?)
             _card(
               p,
@@ -513,7 +527,7 @@ class _CookingDirectionsState extends State<CookingDirections> {
                   action.title != '用锅烹调' &&
                   action.title != '备菜与处理')
                 Text(
-                  action.title,
+                  formatStepTitle(action.title),
                   style: TextStyle(fontWeight: FontWeight.w700, color: p.ink),
                 ),
               Padding(

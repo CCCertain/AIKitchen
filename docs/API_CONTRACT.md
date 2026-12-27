@@ -41,6 +41,8 @@ HTTP 层负责身份校验、请求与响应。业务模块提供菜单提议、
 
 两个推荐入口均可接收可选布尔字段 `meal.meatless` 与 `meal.vegan`。例如「今天不想吃肉」由客户端发送 `meatless: true`。新版候选使用 `table_role` 区分荤菜、素菜、蛋豆类、主食和汤，使用 `animal_flesh` 和 `egg_dairy` 检查材料。需要对应饮食限制时，候选缺少分类依据也会被排除。两端还会用同一组规则复核整桌搭配。
 
-成功时返回 `dish_ids`、`reason`、`evidence` 和 `candidate_count`。`evidence` 每行含 `recipe_id` 及来自库内记录的 `facts`，依据由后端按模型返回的菜谱编号读取，字段来自本机菜谱记录。模型输出校验人数相关预算、指定菜数、保留菜和同类菜冲突，浏览器照常按本餐份量和真实厨具生成、校验排程。模型不可用、返回错误或候选无法执行时，使用本机方案。
+成功时返回 `dish_ids`、`reason`、`evidence` 和 `candidate_count`。`evidence` 每行含 `recipe_id` 及来自库内记录的 `facts`，依据由后端按模型返回的菜谱编号读取，字段来自本机菜谱记录。模型输出校验指定菜数、保留菜和同类菜冲突；若旧客户端显式传入正整数 `budget_cents` 仍兼容校验，移动端通过 budget_mode=soft 表达费用偏好，浏览器与移动端照常按本餐份量和真实厨具生成、校验排程。模型不可用、返回错误或候选无法执行时，使用本机方案。
 
-例如两人晚餐可提交 `meal: {people: 2, dish_count: 2, budget_cents: 5000, request_text: "番茄，少辣", locked_ids: []}`，其中保留本次从做饭表单读到的 `resources` 和 `excluded`。具体 `eligible_ids` 由前端筛选后提交。手机继续调用现有的 `/demo/menu/propose`，兼容原字段。
+例如两人晚餐可提交 `meal: {people: 2, dish_count: 2, budget_mode: "soft", request_text: "预算80元，番茄，少辣", locked_ids: []}`（旧网页端传入的 `budget_cents` 字段仍可选兼容），其中保留本次从做饭表单读到的 `resources` 和 `excluded`。具体 `eligible_ids` 由前端筛选后提交。手机继续调用现有的 `/demo/menu/propose` 与 `/demo/requirement/parse`。
+
+移动端在需求解析根对象、菜单推荐的 meal 和做饭助手的 context.brief 传入 `budget_mode: "soft"`。保留用户原话，包括金额、食材数量与时间。模型结合候选食材和人数推断相对经济性与标签外偏好，不承诺实际费用。服务端忽略旧结构化费用字段，客户端不按估价淘汰菜品。离线规划不保证满足消费偏好。旧版 `ignore_budget: true` 仍清理金额，旧网页显式预算仍参与硬校验。

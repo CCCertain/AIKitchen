@@ -1,7 +1,13 @@
 part of 'cooking_session.dart';
 
-const _teamColors = [Color(0xffefb893), Color(0xffb2d9c5)];
-const _teamNames = ['我', '搭档'];
+const _teamColors = [
+  Color(0xffefb893),
+  Color(0xffb2d9c5),
+  Color(0xffb8c2ef),
+  Color(0xffe5c07b),
+  Color(0xffe0a8b8),
+  Color(0xffa6d8e6),
+];
 
 class SharedCooking extends StatefulWidget {
   const SharedCooking({
@@ -16,6 +22,8 @@ class SharedCooking extends StatefulWidget {
     required this.ready,
     required this.act,
     required this.exit,
+    this.cookNames = const {},
+    this.cooks = 2,
   });
   final List<DishTask> tasks;
   final TableCooking graph;
@@ -27,6 +35,8 @@ class SharedCooking extends StatefulWidget {
   final bool Function(DishTask) ready;
   final void Function(DishTask, String) act;
   final VoidCallback exit;
+  final Map<int, String> cookNames;
+  final int cooks;
   @override
   State<SharedCooking> createState() => _SharedCookingState();
 }
@@ -35,8 +45,25 @@ class _SharedCookingState extends State<SharedCooking> {
   final _selected = <int, String>{};
   final _frame = <String, int>{};
   final _zoom = <String>{};
+  String _cookName(int side) {
+    final named = widget.cookNames[side]?.trim();
+    if (named != null && named.isNotEmpty) return named;
+    return '备餐人 $side';
+  }
+
+  Color _cookColor(int side) =>
+      _teamColors[(side - 1).clamp(0, 99) % _teamColors.length];
+
+  List<int> get _sides {
+    final total = math.max(
+      widget.cooks,
+      widget.owners.values.fold<int>(2, math.max),
+    );
+    return [for (var i = 1; i <= total; i++) i];
+  }
+
   String dishId(DishTask t) => widget.graph.dishIds(t).first;
-  int owner(DishTask t) => widget.owners[dishId(t)]!;
+  int owner(DishTask t) => widget.owners[dishId(t)] ?? 1;
   Map? fact(DishTask t) => widget.facts[t.id] as Map?;
   bool active(DishTask t) =>
       const ['running', 'paused'].contains(fact(t)?['status']);
@@ -55,12 +82,12 @@ class _SharedCookingState extends State<SharedCooking> {
   List<DishTask> queue(int side) =>
       widget.tasks.where((t) => owner(t) == side && !finished(t)).toList();
   Widget panel(int side) {
-    final color = _teamColors[side - 1];
+    final color = _cookColor(side);
     final list = queue(side);
     if (list.isEmpty) {
       return Center(
         child: Text(
-          '${_teamNames[side - 1]} · 已完成',
+          '${_cookName(side)} · 已完成',
           style: TextStyle(color: color, fontSize: 20),
         ),
       );
@@ -133,7 +160,7 @@ class _SharedCookingState extends State<SharedCooking> {
         ? '开始 · ${task.recipe.minutes} 分钟'
         : blocking == null
         ? '等待前一步'
-        : '等待${_teamNames[owner(blocking) - 1]}完成';
+        : '等待${_cookName(owner(blocking))}完成';
     final heads = <String, DishTask>{};
     for (final t in list) {
       heads.putIfAbsent(dishId(t), () => t);
@@ -161,7 +188,7 @@ class _SharedCookingState extends State<SharedCooking> {
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: Text(
-                    _teamNames[side - 1],
+                    _cookName(side),
                     style: TextStyle(color: color, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -285,7 +312,9 @@ class _SharedCookingState extends State<SharedCooking> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            preview ? '预览 · ${action.title}' : action.title,
+                            preview
+                                ? '预览 · ${formatStepTitle(action.title)}'
+                                : formatStepTitle(action.title),
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
@@ -407,7 +436,7 @@ class _SharedCookingState extends State<SharedCooking> {
     final current = users.firstOrNull;
     final tint = current == null
         ? Colors.white60
-        : _teamColors[owner(current) - 1];
+        : _cookColor(owner(current));
     return Expanded(
       child: InkWell(
         onTap: () {
@@ -430,7 +459,7 @@ class _SharedCookingState extends State<SharedCooking> {
                     title,
                     if (users.isEmpty) lanes.isEmpty ? '未配置' : '空闲',
                     for (final t in users)
-                      '${_teamNames[owner(t) - 1]} · ${t.dish} ${clock(t)}',
+                      '${_cookName(owner(t))} · ${t.dish} ${clock(t)}',
                     if (next != null) '下一道 ${next.dish}',
                   ].join('  '),
                 ),
@@ -460,7 +489,7 @@ class _SharedCookingState extends State<SharedCooking> {
                           ? lanes.isEmpty
                                 ? '未配置'
                                 : '空闲'
-                          : '${_teamNames[owner(current) - 1]} · ${fact(current)?['status'] == 'paused' ? '暂停' : clock(current)}',
+                          : '${_cookName(owner(current))} · ${fact(current)?['status'] == 'paused' ? '暂停' : clock(current)}',
                       style: TextStyle(fontSize: 12, color: tint),
                     ),
                   ),
@@ -476,6 +505,7 @@ class _SharedCookingState extends State<SharedCooking> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final sides = _sides;
     return Scaffold(
       backgroundColor: const Color(0xff1c1b18),
       body: SafeArea(
@@ -485,9 +515,11 @@ class _SharedCookingState extends State<SharedCooking> {
               child: Flex(
                 direction: wide ? Axis.horizontal : Axis.vertical,
                 children: [
-                  Expanded(child: panel(1)),
-                  SizedBox(width: wide ? 1 : null, height: wide ? null : 1),
-                  Expanded(child: panel(2)),
+                  for (var i = 0; i < sides.length; i++) ...[
+                    if (i > 0)
+                      SizedBox(width: wide ? 1 : null, height: wide ? null : 1),
+                    Expanded(child: panel(sides[i])),
+                  ],
                 ],
               ),
             ),

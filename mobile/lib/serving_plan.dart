@@ -990,6 +990,11 @@ MealSchedule scheduleForServing(
 
   // Starting a timer should not silently replace the schedule the user
   // reviewed. Reject stale or partial snapshots before considering reuse.
+  // Confirmed slots use 1-minute granularity: a slot starting in the same
+  // minute as [from] (e.g. 15:11:00 when entering cooking at 15:11:01.079)
+  // is still active and valid, whereas crossing into the next minute
+  // (from - slot.start >= minuteMs or slot.start < minuteFloor(from))
+  // marks the snapshot expired and triggers a fresh replan.
   bool canReuse() {
     if (confirmed.isEmpty ||
         confirmed.length != pending.length ||
@@ -998,11 +1003,13 @@ MealSchedule scheduleForServing(
         unscaled.isNotEmpty) {
       return false;
     }
+    final reuseFloor = (from ~/ minuteMs) * minuteMs;
     final busy = <String, List<ActualWindow>>{};
     for (final task in pending) {
       final slot = confirmed[task.id];
       if (slot == null ||
-          slot.start < from ||
+          slot.start < reuseFloor ||
+          from - slot.start >= minuteMs ||
           slot.end - slot.start !=
               taskMinutesFor(task, slot.lanes, cookSkills) * minuteMs ||
           !laneOptions[task.id]!.any(

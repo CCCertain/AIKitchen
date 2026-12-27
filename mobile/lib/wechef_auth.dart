@@ -106,7 +106,7 @@ class _WechefAuthPageState extends State<WechefAuthPage> {
     if (saved.nickname != WechefProfile.defaultNickname) {
       _name.text = saved.nickname;
     }
-    if (saved.signature != WechefProfile.defaultSignature) {
+    if (saved.hasSignature) {
       _signature.text = saved.signature;
     }
     _avatarPresetId = saved.avatarPresetId;
@@ -119,8 +119,7 @@ class _WechefAuthPageState extends State<WechefAuthPage> {
             loaded.nickname != WechefProfile.defaultNickname) {
           _name.text = loaded.nickname;
         }
-        if (_signature.text.isEmpty &&
-            loaded.signature != WechefProfile.defaultSignature) {
+        if (_signature.text.isEmpty && loaded.hasSignature) {
           _signature.text = loaded.signature;
         }
         _avatarPresetId = loaded.avatarPresetId;
@@ -182,21 +181,34 @@ class _WechefAuthPageState extends State<WechefAuthPage> {
     });
 
     // 团队账号 API 接入点：这里仅演示提交状态，不发送或保存任何密码；
-    // 同步保存用户设置的头像、用户名与个性签名到本机资料库。
+    // 按账号独立保存并加载头像、用户名与个性签名，不同账号互不覆盖。
     await Future<void>.delayed(const Duration(milliseconds: 520));
-    final current = WechefProfile.saved();
+    final previous = WechefProfile.saved();
+    final byAccount = kitchen.object('user_profiles_by_account');
+    byAccount[previous.accountKey] = previous.toJson();
+    await kitchen.put('user_profiles_by_account', byAccount);
+
     final account = _account.text.trim();
     final maskedAccount = account.length >= 7
         ? '${account.substring(0, 3)}****${account.substring(account.length - 3)}'
         : account;
+    final target = WechefProfile.savedForAccount(
+      account,
+      accountLabel: maskedAccount,
+      signedIn: true,
+    );
     final chosenName = _name.text.trim();
-    final chosenSig = _signature.text.trim();
-    final nextProfile = current.copyWith(
-      nickname: chosenName.isNotEmpty ? chosenName : current.nickname,
-      signature: chosenSig.isNotEmpty ? chosenSig : current.signature,
+    final chosenSig = WechefProfile.normalizeSignature(_signature.text);
+    final nextProfile = target.copyWith(
+      nickname: chosenName.isNotEmpty ? chosenName : target.nickname,
+      signature: _register
+          ? chosenSig
+          : (chosenSig.isNotEmpty ? chosenSig : target.signature),
+      signatureCustomized: true,
       avatarPresetId: _avatarPresetId,
       avatarPhotoPath: _avatarPhotoPath,
       signedIn: true,
+      accountId: account,
       accountLabel: maskedAccount,
     );
     await nextProfile.save();
@@ -255,43 +267,6 @@ class _WechefAuthPageState extends State<WechefAuthPage> {
     );
   }
 
-  Widget _buildMoodToggle(WcPalette p, bool isNight) => Semantics(
-    button: true,
-    label: isNight ? '切换为日间丝瓷模式' : '切换为夜间暮色模式',
-    child: InkWell(
-      onTap: () => wechefMood.toggleDayNight(),
-      borderRadius: BorderRadius.circular(22),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: p.glass,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: p.glassEdge, width: 0.9),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            WechefIcon(
-              isNight ? WechefIconKind.night : WechefIconKind.day,
-              size: 14,
-              color: isNight ? p.accent : p.inkSoft,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              isNight ? '夜间' : '日间',
-              style: TextStyle(
-                fontFamily: Wc.fontSans,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: p.ink,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-
   Widget _buildWelcomeView(WcPalette p, bool isNight, WechefCopy copy) {
     final screenW = MediaQuery.sizeOf(context).width;
     final compact = screenW < 360;
@@ -323,7 +298,7 @@ class _WechefAuthPageState extends State<WechefAuthPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 极简顶部栏：纯宋体 Wechef 标识 + 轻透日夜切换胶囊
+                  // 极简顶部栏：纯宋体 Wechef 标识（昼夜切换统一收口在首页右上角）
                   Row(
                     children: [
                       Expanded(
@@ -341,8 +316,6 @@ class _WechefAuthPageState extends State<WechefAuthPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      _buildMoodToggle(p, isNight),
                     ],
                   ),
                   const Spacer(flex: 2),
@@ -486,18 +459,7 @@ class _WechefAuthPageState extends State<WechefAuthPage> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                WcCard(
-                  radius: 20,
-                  padding: const EdgeInsets.all(9),
-                  elevated: false,
-                  borderColor: p.isDark ? p.line : Wc.lineStrong,
-                  onTap: () => wechefMood.toggleDayNight(),
-                  child: WechefIcon(
-                    isNight ? WechefIconKind.night : WechefIconKind.day,
-                    size: 18,
-                    color: isNight ? p.accent : p.ink,
-                  ),
-                ),
+                const SizedBox(width: 38),
               ],
             ),
             const SizedBox(height: 22),
@@ -578,6 +540,27 @@ class _WechefAuthPageState extends State<WechefAuthPage> {
                       style: TextStyle(fontSize: 13.5),
                     ),
                   ),
+                  if (WechefProfile.saved().signedIn) ...[
+                    const SizedBox(height: 8),
+                    TextButton(
+                      key: const ValueKey('auth-sign-out-btn'),
+                      onPressed: _loading
+                          ? null
+                          : () async {
+                              await WechefProfile.signOut();
+                              if (!mounted) return;
+                              widget.onEntered();
+                            },
+                      child: Text(
+                        '退出当前账号（保留本地记录）',
+                        style: TextStyle(
+                          fontFamily: Wc.fontSans,
+                          fontSize: 12.5,
+                          color: p.inkSoft,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'kitchen_store.dart';
 import 'meal_calendar.dart' show MealSlot;
 
 /// Wechef 全局日夜氛围模式：自动跟随本机时间，或手动切换日间丝瓷 / 夜间暖曜石。
@@ -32,15 +34,17 @@ enum WechefGlassStyle {
 }
 
 class WechefMoodController extends ChangeNotifier {
+  static const _storageKey = 'appearance';
+
+  /// 液态玻璃反光档位全局固定为「微光」，日间与夜间所有页面统一生效。
+  static const WechefGlassStyle fixedGlassStyle = WechefGlassStyle.subtle;
+
   WechefMoodMode _mode = WechefMoodMode.auto;
-  WechefGlassStyle _glassStyle = WechefGlassStyle.soft;
-  double _glassGloss = WechefGlassStyle.soft.defaultGloss;
-  bool _reduceMotion = false;
 
   WechefMoodMode get mode => _mode;
-  WechefGlassStyle get glassStyle => _glassStyle;
-  double get glassGloss => _glassGloss;
-  bool get reduceMotion => _reduceMotion;
+  WechefGlassStyle get glassStyle => fixedGlassStyle;
+  double get glassGloss => fixedGlassStyle.defaultGloss;
+  bool get reduceMotion => false;
 
   bool isNightFor(DateTime now) => switch (_mode) {
     WechefMoodMode.day => false,
@@ -51,37 +55,56 @@ class WechefMoodController extends ChangeNotifier {
   ThemeMode themeModeFor(DateTime now) =>
       isNightFor(now) ? ThemeMode.dark : ThemeMode.light;
 
+  /// 从本地存储恢复主题偏好（仅恢复日间/夜间/自动模式；任何历史保存的非微光反光档位均统一忽略并锁定为「微光」）。
+  void hydrateFromStore() {
+    final stored = kitchen.object(_storageKey);
+    final rawMode =
+        (stored['theme_mode'] ?? stored['mood_mode'] ?? stored['mode'])
+            as String?;
+    final parsed = switch (rawMode) {
+      'day' => WechefMoodMode.day,
+      'night' => WechefMoodMode.night,
+      'auto' => WechefMoodMode.auto,
+      _ => null,
+    };
+    if (parsed != null && _mode != parsed) {
+      _mode = parsed;
+      notifyListeners();
+    }
+  }
+
   void toggleDayNight([DateTime? now]) {
     final current = isNightFor(now ?? DateTime.now());
-    _mode = current ? WechefMoodMode.day : WechefMoodMode.night;
-    notifyListeners();
+    setMode(current ? WechefMoodMode.day : WechefMoodMode.night);
   }
 
-  void setMode(WechefMoodMode next) {
-    if (_mode == next) return;
-    _mode = next;
-    notifyListeners();
-  }
-
-  void setGlassStyle(WechefGlassStyle next) {
-    if (_glassStyle == next && (_glassGloss - next.defaultGloss).abs() < 0.001) {
-      return;
+  void setMode(WechefMoodMode next, {bool persist = true}) {
+    if (_mode != next) {
+      _mode = next;
+      notifyListeners();
     }
-    _glassStyle = next;
-    _glassGloss = next.defaultGloss;
-    notifyListeners();
+    if (persist) {
+      unawaited(
+        kitchen.put(_storageKey, {
+          'theme_mode': _mode.name,
+          'glass_style': fixedGlassStyle.name,
+        }),
+      );
+    }
   }
 
-  void setGlassGloss(double value) {
-    final clamped = value.clamp(0.2, 1.0);
-    if ((_glassGloss - clamped).abs() < 0.002) return;
-    _glassGloss = clamped;
-    notifyListeners();
-  }
+  /// 保留兼容方法签名但不允许偏离「微光」档位。
+  void setGlassStyle(WechefGlassStyle _) {}
 
-  void setReduceMotion(bool value) {
-    if (_reduceMotion == value) return;
-    _reduceMotion = value;
+  /// 保留兼容方法签名但不允许偏离「微光」折射光泽。
+  void setGlassGloss(double _) {}
+
+  /// 保留兼容方法签名；原有页面动效按项目现有实现与系统无障碍设置运行。
+  void setReduceMotion(bool _) {}
+
+  @visibleForTesting
+  void resetForTest() {
+    _mode = WechefMoodMode.auto;
     notifyListeners();
   }
 }

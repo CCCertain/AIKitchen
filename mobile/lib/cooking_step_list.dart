@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'cooking_attention.dart';
+import 'step_title_formatter.dart';
 import 'wechef_theme.dart';
 
 const cookingStepLabels = ['现在做', '接下来', '再下一步'];
@@ -307,7 +308,7 @@ class CookingStepRow extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 2.5),
                                   Text(
-                                    step.title,
+                                    formatStepTitle(step.title),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(

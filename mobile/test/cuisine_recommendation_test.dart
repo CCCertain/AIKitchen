@@ -36,13 +36,15 @@ void main() {
     toolQuantities: const {'wok': 1, 'steamer': 1, 'rice_cooker': 1},
   );
   final start = brief.serveAt.subtract(const Duration(minutes: 117));
-  test('Missing prices never render as a free meal', () {
+  test('Price-free candidate pool seamlessly includes missing-price dishes', () {
     final known = catalog.firstWhere((d) => d.hasPrice);
     final unknown = catalog.firstWhere((d) => !d.hasPrice);
-    expect(menuPriceSummary([unknown], brief), contains('全桌暂无价格'));
-    expect(menuPriceSummary([unknown], brief), isNot(contains('¥0')));
-    expect(menuPriceSummary([known, unknown], brief), contains('1 道缺价'));
-    expect(menuPriceSummary([known], brief), isNot(contains('缺价')));
+    final noBudgetBrief = brief.copyWith(budgetCents: 0);
+    final pool = noBudgetBrief.candidates();
+    expect(pool.any((d) => d.id == unknown.id), isTrue);
+    expect(pool.any((d) => d.id == known.id), isTrue);
+    final menu = chooseMenu(noBudgetBrief, pool);
+    expect(menu, hasLength(4));
   });
   test('Timed search preserves locks, candidate pool, cuisine and midnight deadline', () {
     final pool = brief.candidates();
@@ -76,7 +78,7 @@ void main() {
   });
 
   testWidgets(
-    'A form budget takes priority and strict mode only shows priced dishes',
+    'Natural language request with no budget or mentioned budget recommends smoothly without price prompts',
     (tester) async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
@@ -87,59 +89,39 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('meal-description')),
-        '三个人吃，做两道菜，预算1元，两个小时后开饭',
+        '三个人吃，做两道菜，不吃香菜',
       );
-      await tester.ensureVisible(find.text('补充人数、预算和食材'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('补充人数、预算和食材'));
-      await tester.pumpAndSettle();
-      final field = find.byKey(const Key('budget'));
-      await tester.ensureVisible(field);
-      await tester.enterText(field, '120');
+      expect(find.byKey(const Key('budget')), findsNothing);
       final button = find.text('离线搭配');
       await tester.ensureVisible(button);
       await tester.tap(button);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('预算 ¥120。'), findsOneWidget);
-      await tester.tap(find.text('只用有价菜'));
       await waitForMenu(tester);
-      expect(find.text('常规份量估算 ¥75 / 预算 ¥120'), findsOneWidget);
+      expect(find.textContaining('预算'), findsNothing);
+      expect(find.textContaining('缺价'), findsNothing);
+      expect(find.textContaining('¥'), findsNothing);
     },
   );
 
-  testWidgets('Explicit budget requires a choice before using missing prices', (
-    tester,
-  ) async {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          kitchenDevice,
-          (call) async => call.method == 'read' ? '{}' : true,
-        );
-    await tester.pumpWidget(const MaterialApp(home: MealRequestPage()));
-    await tester.pumpAndSettle();
-    final field = find.byKey(const Key('meal-description'));
-    const raw = '三个人吃，二人下厨，两个灶，想吃湖南家常菜，做四道菜，预算120元，117分钟后开饭';
-    await tester.enterText(field, raw);
-    Future<void> request() async {
+  testWidgets(
+    'Missing-price regional dishes recommend directly without price dialogs',
+    (tester) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            kitchenDevice,
+            (call) async => call.method == 'read' ? '{}' : true,
+          );
+      await tester.pumpWidget(const MaterialApp(home: MealRequestPage()));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key('meal-description'));
+      const raw = '三个人吃，二人下厨，两个灶，想吃湖南家常菜，做四道菜';
+      await tester.enterText(field, raw);
       final button = find.text('离线搭配');
       await tester.ensureVisible(button);
       await tester.tap(button);
-      await tester.pumpAndSettle();
-      expect(find.text('部分菜品没有价格'), findsOneWidget);
-    }
-
-    await request();
-    await tester.tap(find.text('返回修改'));
-    await tester.pumpAndSettle();
-    expect(find.text(raw), findsOneWidget);
-    await request();
-    await tester.tap(find.text('只用有价菜'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('只有 2 道有价菜'), findsOneWidget);
-    await request();
-    await tester.tap(find.text('允许缺价菜'));
-    await waitForMenu(tester);
-    expect(find.textContaining('全桌暂无价格'), findsOneWidget);
-    expect(find.textContaining('满足出菜窗口'), findsOneWidget);
-  });
+      await waitForMenu(tester);
+      expect(find.text('部分菜品没有价格'), findsNothing);
+      expect(find.textContaining('缺价'), findsNothing);
+      expect(find.textContaining('确认开饭时间'), findsOneWidget);
+    },
+  );
 }

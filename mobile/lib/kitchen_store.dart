@@ -27,6 +27,18 @@ class KitchenStore extends ChangeNotifier {
     _ready = true;
   }
 
+  /// 重新从持久化通道加载（用于测试真实重启或切换存储）。
+  @visibleForTesting
+  Future<void> reloadForTest() async {
+    if (_pendingWrites > 0) await _writes;
+    _pendingWrites = 0;
+    _writes = Future.value();
+    _data = {};
+    _ready = false;
+    _load = null;
+    await load();
+  }
+
   Map<String, dynamic> object(String key) {
     final value = _data[key];
     return value is Map<String, dynamic> ? Map.of(value) : {};
@@ -37,20 +49,35 @@ class KitchenStore extends ChangeNotifier {
       .map(Map<String, dynamic>.of)
       .toList();
 
-  Future<void> _mutate(void Function(Map<String, dynamic>) update) async {
+  Future<void> _mutate(void Function(Map<String, dynamic>) update) =>
+      _mutateChecked<bool>((data) {
+        update(data);
+        return true;
+      }).then((_) {});
+
+  /// 在串行写入队列内执行「校验 + 条件更新」：
+  /// 仅当 [update] 返回 true 时才落盘并通知监听者，避免并发写队列中旧操作覆盖新状态。
+  Future<T> _mutateChecked<T>(
+    T Function(Map<String, dynamic> data) update, {
+    bool Function(T result)? shouldCommit,
+  }) async {
     await load();
-    Future<void> run() async {
+    Future<T> run() async {
       final next = Map<String, dynamic>.of(_data);
-      update(next);
-      try {
-        await kitchenDevice.invokeMethod<bool>('write', {
-          'json': jsonEncode(next),
-        });
-      } on MissingPluginException {
-        // Host-side Flutter widget tests use an in-memory workspace.
+      final result = update(next);
+      final commit = shouldCommit != null ? shouldCommit(result) : result == true;
+      if (commit) {
+        try {
+          await kitchenDevice.invokeMethod<bool>('write', {
+            'json': jsonEncode(next),
+          });
+        } on MissingPluginException {
+          // Host-side Flutter widget tests use an in-memory workspace.
+        }
+        _data = next;
+        notifyListeners();
       }
-      _data = next;
-      notifyListeners();
+      return result;
     }
 
     final chained = _pendingWrites > 0;
@@ -60,8 +87,71 @@ class KitchenStore extends ChangeNotifier {
       (_) => _pendingWrites--,
       onError: (Object _, StackTrace _) => _pendingWrites--,
     );
-    await write;
+    return write;
   }
+
+  /// 仅当队列执行时当前 `active_meal.id == expectedMealId` 才原子清除本餐。
+  Future<bool> cancelActiveMealIfMatches(String expectedMealId) =>
+      _mutateChecked<bool>((data) {
+        final current = data['active_meal'];
+        if (current is! Map || current['id'] != expectedMealId) {
+          return false;
+        }
+        data.remove('active_meal');
+        return true;
+      });
+
+  /// 仅当队列执行时当前没有活动餐次且 [guard] 仍有效，才原子恢复刚取消的餐次快照。
+  Future<bool> restoreActiveMealIfEmpty(
+    Map<String, dynamic> meal, {
+    bool Function()? guard,
+  }) => _mutateChecked<bool>((data) {
+    final current = data['active_meal'];
+    final empty = current == null || (current is Map && current.isEmpty);
+    if (!empty) return false;
+    if (guard != null && !guard()) return false;
+    data['active_meal'] = Map<String, dynamic>.of(meal);
+    return true;
+  });
+
+  /// 仅当队列执行时当前活动餐次仍是 [expectedMealId]（或非绑定测试态允许首次接管）且 [guard] 有效，才原子更新进度。
+  Future<bool> updateActiveMealIfMatches(
+    String expectedMealId,
+    Map<String, dynamic> updatedMeal, {
+    bool allowAdopt = false,
+    bool Function()? guard,
+  }) => _mutateChecked<bool>((data) {
+    final current = data['active_meal'];
+    final matches = current is Map && current['id'] == expectedMealId;
+    if (!matches && !allowAdopt) return false;
+    if (guard != null && !guard()) return false;
+    data['active_meal'] = Map<String, dynamic>.of(updatedMeal);
+    return true;
+  });
+
+  /// 仅当队列执行时当前活动餐次仍是 [expectedMealId]（或非绑定测试态允许接管）且 [guard] 有效，
+  /// 才在同一次写入内记录完成历史并清空 `active_meal`。
+  Future<bool> completeActiveMealIfMatches(
+    String expectedMealId, {
+    Map<String, dynamic>? cookedRow,
+    bool allowAdopt = false,
+    bool Function()? guard,
+  }) => _mutateChecked<bool>((data) {
+    final current = data['active_meal'];
+    final matches = current is Map && current['id'] == expectedMealId;
+    if (!matches && !allowAdopt) return false;
+    if (guard != null && !guard()) return false;
+    if (cookedRow != null) {
+      final existing = ((data['cooked'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .map(Map<String, dynamic>.of)
+          .toList()
+        ..removeWhere((item) => item['id'] == cookedRow['id']);
+      data['cooked'] = [cookedRow, ...existing];
+    }
+    data.remove('active_meal');
+    return true;
+  });
 
   Future<void> put(String key, Object? value) => _mutate((data) {
     if (value == null) {

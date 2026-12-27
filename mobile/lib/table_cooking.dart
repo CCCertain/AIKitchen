@@ -193,6 +193,240 @@ ServingPlan planTableForServing(
   );
 }
 
+/// 「现在开始」模式专用排程：
+/// 按与 `planForServing` 一致的分钟向上取整粒度，从当前时刻立即可开工排起；
+/// 保留所有依赖、人员/厨具互斥、连续交接与出菜保鲜窗口，同时避免反向右移导致
+/// 首项可开工步骤被向后推迟（例如 17:40 点现在开始却把首步排到 17:48）。
+ServingPlan planTableStartingNow(
+  MealBrief brief,
+  List<Dish> menu, {
+  required DateTime availableFrom,
+  Set<String> prepared = const {},
+  Map<String, int> portionBases = const {},
+  Map<String, double>? portionFactors,
+  bool thorough = true,
+  CookSkills? cookSkills,
+}) {
+  final nowMs =
+      ((availableFrom.millisecondsSinceEpoch + minuteMs - 1) ~/ minuteMs) *
+      minuteMs;
+  final now = DateTime.fromMillisecondsSinceEpoch(nowMs);
+  final probe = planTableForServing(
+    brief.copyWith(serveAt: now.add(const Duration(minutes: 1))),
+    menu,
+    availableFrom: availableFrom,
+    prepared: prepared,
+    portionBases: portionBases,
+    portionFactors: portionFactors,
+    thorough: thorough,
+    cookSkills: cookSkills,
+  );
+  if (probe.steps.isEmpty) {
+    return ServingPlan(
+      steps: const [],
+      begin: now,
+      readyAt: now,
+      target: now,
+      freshness: const [],
+      status: ServingStatus.feasible,
+      bottleneck: '',
+      freshnessPenalty: 0,
+      dishes: probe.dishes,
+    );
+  }
+
+  final alignedTarget = probe.readyAt.isAfter(now)
+      ? probe.readyAt
+      : now.add(const Duration(minutes: 1));
+  final aligned = planTableForServing(
+    brief.copyWith(serveAt: alignedTarget),
+    menu,
+    availableFrom: availableFrom,
+    prepared: prepared,
+    portionBases: portionBases,
+    portionFactors: portionFactors,
+    thorough: thorough,
+    cookSkills: cookSkills,
+  );
+
+  // 优先选择保鲜惩罚更低、同等保鲜下整桌跨度更短的可行排程。
+  final chosen =
+      aligned.freshnessPenalty < probe.freshnessPenalty ||
+          (aligned.freshnessPenalty == probe.freshnessPenalty &&
+              aligned.minutes <= probe.minutes)
+      ? aligned
+      : probe;
+
+  // 所有依赖、资源互斥与相对出菜保鲜窗口均为平移不变约束；
+  // 若反向对齐把整块排程整体右移到 `now` 之后，则整体左移回 `now`，
+  // 保证首项满足依赖且人手/厨具可用的步骤在 `now` 即刻可开工。
+  final shift = chosen.begin.isAfter(now)
+      ? chosen.begin.difference(now)
+      : Duration.zero;
+  final begin = shift == Duration.zero ? chosen.begin : now;
+  final readyAt = shift == Duration.zero
+      ? chosen.readyAt
+      : chosen.readyAt.subtract(shift);
+
+  final rawSteps = chosen.steps;
+  final graph = buildTableCooking(
+    brief.copyWith(serveAt: readyAt),
+    menu,
+    prepared,
+    portionBases: portionBases,
+    portionFactors: portionFactors,
+  );
+  final tasksById = {for (final t in graph.tasks) t.id: t};
+  final timerLinked = <String>{
+    ...graph.timerAfter.keys,
+    ...graph.timerAfter.values,
+  };
+  const purePrepNeeds = {'cook', 'board', 'sink', 'prep_bowl'};
+  bool isPurePrep(String id) {
+    final task = tasksById[id];
+    if (task == null || task.servingWindow != null) return false;
+    if (timerLinked.contains(id)) return false;
+    return task.recipe.needs.every(
+      (n) => purePrepNeeds.contains(n) || n.startsWith('owner_'),
+    );
+  }
+
+  // 在「现在开始」模式下，把无热灶占用的纯备菜步骤尽量左靠到当前可开工空档，
+  // 让所有具备前置条件且有空闲厨具/人手的备餐人立刻开工，同时保持全部热灶/出菜步骤
+  // 的保鲜窗口与整桌完工时刻完全不变。
+  final starts = {for (final s in rawSteps) s.id: s.start};
+  final ends = {for (final s in rawSteps) s.id: s.end};
+  final byStart = [...rawSteps]..sort((a, b) => a.start.compareTo(b.start));
+  for (final step in byStart) {
+    if (!isPurePrep(step.id) || step.start == 0) continue;
+    var earliest = 0;
+    for (final parent in taskParents(tasksById[step.id]!, graph.dependencies)) {
+      final parentEnd = ends[parent];
+      if (parentEnd != null && parentEnd > earliest) earliest = parentEnd;
+    }
+    if (earliest >= step.start) continue;
+    // 在 [earliest, step.start) 中找所有资源通道均空闲的最早连续区间 [t, t + minutes)
+    var candidate = earliest;
+    while (candidate < step.start) {
+      var conflictEnd = -1;
+      for (final other in rawSteps) {
+        if (other.id == step.id) continue;
+        final sharesLane = step.resources.any(other.resources.contains);
+        if (!sharesLane) continue;
+        final oStart = starts[other.id]!;
+        final oEnd = ends[other.id]!;
+        if (candidate < oEnd && candidate + step.minutes > oStart) {
+          if (oEnd > conflictEnd) conflictEnd = oEnd;
+        }
+      }
+      if (conflictEnd < 0) break;
+      candidate = conflictEnd;
+    }
+    if (candidate < step.start) {
+      starts[step.id] = candidate;
+      ends[step.id] = candidate + step.minutes;
+    }
+  }
+
+  final compacted = [
+    for (final step in rawSteps)
+      ScheduledStep(
+        id: step.id,
+        dish: step.dish,
+        title: step.title,
+        start: starts[step.id]!,
+        minutes: step.minutes,
+        resources: step.resources,
+        dependencies: step.dependencies,
+      ),
+  ]..sort((a, b) {
+      final cmp = a.start.compareTo(b.start);
+      return cmp != 0 ? cmp : a.id.compareTo(b.id);
+    });
+
+  // 按最终重排顺序重建资源先后依赖集合，确保 forecastSteps / 延误模拟严格一致
+  final lastOnLane = <String, String>{};
+  final finalSteps = <ScheduledStep>[];
+  for (final step in compacted) {
+    final task = tasksById[step.id];
+    final deps = <String>{
+      if (task != null)
+        for (final p in taskParents(task, graph.dependencies))
+          if (starts.containsKey(p)) p,
+      for (final lane in step.resources)
+        if (lastOnLane[lane] != null) lastOnLane[lane]!,
+    };
+    finalSteps.add(
+      ScheduledStep(
+        id: step.id,
+        dish: step.dish,
+        title: step.title,
+        start: step.start,
+        minutes: step.minutes,
+        resources: step.resources,
+        dependencies: deps,
+      ),
+    );
+    for (final lane in step.resources) {
+      lastOnLane[lane] = step.id;
+    }
+  }
+
+  final beginMs = begin.millisecondsSinceEpoch;
+  final readyAtMs = readyAt.millisecondsSinceEpoch;
+  final stepById = {for (final step in finalSteps) step.id: step};
+  // 在所有工序位置最终确定后，基于同一份 finalSteps 统一生成逐菜开工与出菜摘要；
+  // 共享备菜（graph.dishes[task.id]）按实际关联菜品归属，已完成备菜不计入待做开工时间。
+  final finalDishes = <DishServing>[
+    for (final dish in menu)
+      () {
+        final dishTasks = graph.tasks.where(
+          (task) =>
+              (graph.dishes[task.id] ?? [taskDishId(task.id)]).contains(dish.id),
+        );
+        final plated = dishTasks.singleWhere((task) => task.servingWindow != null);
+        final platedStep = stepById[plated.id];
+        final servedMs = platedStep != null
+            ? beginMs + platedStep.end * minuteMs
+            : readyAtMs;
+        var firstStartMs = platedStep != null
+            ? beginMs + platedStep.start * minuteMs
+            : beginMs;
+        var foundPending = false;
+        for (final task in dishTasks) {
+          final step = stepById[task.id];
+          if (step == null) continue;
+          final sMs = beginMs + step.start * minuteMs;
+          if (!foundPending || sMs < firstStartMs) {
+            firstStartMs = sMs;
+            foundPending = true;
+          }
+        }
+        return (
+          dish: dish.name,
+          start: DateTime.fromMillisecondsSinceEpoch(firstStartMs),
+          served: DateTime.fromMillisecondsSinceEpoch(servedMs),
+          windowStart: DateTime.fromMillisecondsSinceEpoch(
+            readyAtMs - plated.servingWindow! * minuteMs,
+          ),
+          windowEnd: DateTime.fromMillisecondsSinceEpoch(readyAtMs),
+        );
+      }(),
+  ];
+
+  return ServingPlan(
+    steps: finalSteps,
+    begin: begin,
+    readyAt: readyAt,
+    target: readyAt,
+    freshness: chosen.freshness,
+    status: chosen.freshness.isEmpty ? ServingStatus.feasible : chosen.status,
+    bottleneck: chosen.bottleneck,
+    freshnessPenalty: chosen.freshnessPenalty,
+    dishes: finalDishes,
+  );
+}
+
 bool isToolCleanup(DishTask task) => task.recipe.title == '清洗炒锅';
 
 TableCooking buildTableCooking(

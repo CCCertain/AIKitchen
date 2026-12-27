@@ -149,6 +149,39 @@ class RequirementParseTest(unittest.TestCase):
         self.assertEqual(intent["scene"], "家常")
         self.assertEqual(intent["exclude_terms"], ["香菜"])
 
+    def test_mobile_ignore_budget_strips_budget_and_preserves_other_constraints(self):
+        with patch("backend.demo_server.configuration", return_value=("key", "model")), \
+             patch("backend.demo_server.model_json", return_value={
+                 "people": 3,
+                 "dish_count": 3,
+                 "budget_cents": 5000,
+                 "scene": "家常",
+                 "tastes": ["清淡"],
+                 "exclude_terms": ["香菜"],
+                 "include_ingredients": ["鸡蛋", "西红柿"],
+                 "evidence": {
+                     "people": "三个人吃",
+                     "budget_cents": "预算50元",
+                     "exclude_terms": "不吃香菜",
+                 },
+             }) as mock_model:
+            result = parse_requirement({
+                "request": "三个人吃，不吃香菜，预算50元，清淡家常菜",
+                "ignore_budget": True,
+                "form": {"people": 3, "budget_cents": 5000, "avoid": "香菜"},
+            })
+
+        intent = result["intent"]
+        self.assertNotIn("budget_cents", intent)
+        self.assertNotIn("budget_cents", intent["evidence"])
+        self.assertEqual(intent["people"], 3)
+        self.assertEqual(intent["tastes"], ["清淡"])
+        self.assertEqual(intent["exclude_terms"], ["香菜"])
+        self.assertEqual(intent["include_ingredients"], ["鸡蛋", "西红柿"])
+        # Confirm form.budget_cents was also stripped before forwarding to model
+        forwarded_payload = mock_model.call_args.args[1]
+        self.assertNotIn("budget_cents", forwarded_payload["form"])
+
     def test_rejects_invalid_payload_and_model_outputs(self):
         cases = [
             {"request": "x" * 801},

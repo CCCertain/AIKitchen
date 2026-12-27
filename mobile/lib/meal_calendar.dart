@@ -45,6 +45,8 @@ Future<void> _saveMeal(
   List<String> ids, {
   int? people,
   Map<String, Object>? equipment,
+  Map<int, String>? cookNames,
+  List<Map<String, Object?>>? cookMembers,
 }) {
   final id = _entryId(day, slot);
   if (ids.isEmpty) return kitchen.remove('meal_calendar', id);
@@ -52,6 +54,12 @@ Future<void> _saveMeal(
     ...calendarMeal(day, slot),
     'people': ?people,
     'equipment': ?equipment,
+    if (cookNames != null && cookNames.isNotEmpty)
+      'cook_names': {
+        for (final entry in cookNames.entries) '${entry.key}': entry.value,
+      },
+    if (cookMembers != null && cookMembers.isNotEmpty)
+      'cook_members': cookMembers,
     'id': id,
     'date': dayLabel(day.toIso8601String()),
     'meal': slot.name,
@@ -76,6 +84,8 @@ Future<void> addToMealCalendar(
   MealSlot? slot,
   int? people,
   Map<String, Object>? equipment,
+  Map<int, String>? cookNames,
+  List<Map<String, Object?>>? cookMembers,
 }) async {
   await kitchen.load();
   if (!context.mounted) return;
@@ -146,6 +156,8 @@ Future<void> addToMealCalendar(
     merged.toList(),
     people: people,
     equipment: equipment,
+    cookNames: cookNames,
+    cookMembers: cookMembers,
   );
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -394,11 +406,26 @@ class _MealCalendarPageState extends State<MealCalendarPage> {
   }
 
   Widget _slotCard(WcPalette p, MealSlot slot) {
+    final row = calendarMeal(_day, slot);
     final ids = _mealIds(_day, slot);
     final names = ids
         .map((id) => recipeById(id)?.name)
         .whereType<String>()
         .toList();
+    final cookNames = () {
+      final raw = row['cook_names'];
+      if (raw is! Map || raw.isEmpty) return const <String>[];
+      final entries = raw.entries.toList()
+        ..sort(
+          (a, b) => (int.tryParse('${a.key}') ?? 0).compareTo(
+            int.tryParse('${b.key}') ?? 0,
+          ),
+        );
+      return entries
+          .map((e) => '${e.value}'.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+    }();
     final tone = _slotTone(p, slot);
 
     return WcCard(
@@ -463,6 +490,15 @@ class _MealCalendarPageState extends State<MealCalendarPage> {
             Row(
               children: [
                 WcTag('${ids.length} 道菜', tone: tone),
+                if (cookNames.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: WcTag(
+                      cookNames.join('、'),
+                      tone: p.inkSoft,
+                    ),
+                  ),
+                ],
                 const Spacer(),
                 TextButton.icon(
                   onPressed: () =>

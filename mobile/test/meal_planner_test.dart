@@ -235,7 +235,7 @@ void main() {
   });
 
   test(
-    'Eight-dish menu respects ingredients, budget and available equipment',
+    'Eight-dish menu respects ingredients and available equipment without budget caps',
     () {
       final meal = brief(
         '正式招待',
@@ -263,14 +263,12 @@ void main() {
       );
       final menu = chooseMenu(meal, candidates);
       expect(menu.length, 8);
-      expect(
-        menu.fold(0, (sum, dish) => sum + dish.costCents(meal.people)),
-        lessThanOrEqualTo(16000),
+      // 彻底移除预算限制：即便传入旧数据中的低 budget 值，也不应阻塞菜品搭配。
+      final legacyLowBudgetMenu = chooseMenu(
+        brief('正式招待', budget: 1500),
+        candidates,
       );
-      expect(
-        () => chooseMenu(brief('正式招待', budget: 1500), candidates),
-        throwsA(isA<MealProblem>()),
-      );
+      expect(legacyLowBudgetMenu.length, 8);
     },
   );
 

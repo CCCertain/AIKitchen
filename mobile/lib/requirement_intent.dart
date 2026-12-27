@@ -212,31 +212,73 @@ class RequirementIntent {
     );
   }
 
-  Map<String, Object> toJson() => {
-    'people': ?people,
-    'dish_count': ?dishCount,
-    'budget_cents': ?budgetCents,
-    'scene': ?scene,
-    'spice_level': ?spiceLevel,
-    if (tastes.isNotEmpty) 'tastes': tastes,
-    if (excludeTerms.isNotEmpty) 'exclude_terms': excludeTerms,
-    if (includeIngredients.isNotEmpty)
-      'include_ingredients': includeIngredients,
-    if (keywords.isNotEmpty) 'keywords': keywords,
-    if (mustHaveCourses.isNotEmpty) 'must_have_courses': mustHaveCourses,
-    'min_vegetables': ?minVegetables,
-    'max_minutes': ?maxMinutes,
-    'serve_in_minutes': ?serveInMinutes,
-    if (quick) 'quick': true,
-    'goal': ?goal,
-    'skill': ?skill,
-    if (meatless) 'meatless': true,
-    if (vegan) 'vegan': true,
-    if (skipStaple) 'skip_staple': true,
-    if (skipVegetable) 'skip_vegetable': true,
-    if (mealIdeas) 'meal_ideas': true,
-    if (evidence.isNotEmpty) 'evidence': evidence,
-    if (needsClarification.isNotEmpty)
-      'needs_clarification': needsClarification,
-  };
+  /// 返回剥离预算字段及预算依据后的纯净结构化意图（保留原始请求中的软性偏好）。
+  RequirementIntent withoutBudget() {
+    if (budgetCents == null && !evidence.containsKey('budget_cents')) {
+      return this;
+    }
+    final cleanedEvidence = Map<String, String>.of(evidence)
+      ..remove('budget_cents');
+    return RequirementIntent(
+      people: people,
+      dishCount: dishCount,
+      budgetCents: null,
+      scene: scene,
+      spiceLevel: spiceLevel,
+      tastes: tastes,
+      excludeTerms: excludeTerms,
+      includeIngredients: includeIngredients,
+      keywords: keywords,
+      mustHaveCourses: mustHaveCourses,
+      minVegetables: minVegetables,
+      maxMinutes: maxMinutes,
+      serveInMinutes: serveInMinutes,
+      quick: quick,
+      goal: goal,
+      skill: skill,
+      meatless: meatless,
+      vegan: vegan,
+      skipStaple: skipStaple,
+      skipVegetable: skipVegetable,
+      mealIdeas: mealIdeas,
+      evidence: Map.unmodifiable(cleanedEvidence),
+      needsClarification: needsClarification,
+    );
+  }
+
+  Map<String, Object> toJson({bool includeBudget = false}) {
+    final safeEvidence = includeBudget
+        ? evidence
+        : {
+            for (final entry in evidence.entries)
+              if (entry.key != 'budget_cents') entry.key: entry.value,
+          };
+    return {
+      'people': ?people,
+      'dish_count': ?dishCount,
+      if (includeBudget && budgetCents != null) 'budget_cents': budgetCents!,
+      'scene': ?scene,
+      'spice_level': ?spiceLevel,
+      if (tastes.isNotEmpty) 'tastes': tastes,
+      if (excludeTerms.isNotEmpty) 'exclude_terms': excludeTerms,
+      if (includeIngredients.isNotEmpty)
+        'include_ingredients': includeIngredients,
+      if (keywords.isNotEmpty) 'keywords': keywords,
+      if (mustHaveCourses.isNotEmpty) 'must_have_courses': mustHaveCourses,
+      'min_vegetables': ?minVegetables,
+      'max_minutes': ?maxMinutes,
+      'serve_in_minutes': ?serveInMinutes,
+      if (quick) 'quick': true,
+      'goal': ?goal,
+      'skill': ?skill,
+      if (meatless) 'meatless': true,
+      if (vegan) 'vegan': true,
+      if (skipStaple) 'skip_staple': true,
+      if (skipVegetable) 'skip_vegetable': true,
+      if (mealIdeas) 'meal_ideas': true,
+      if (safeEvidence.isNotEmpty) 'evidence': safeEvidence,
+      if (needsClarification.isNotEmpty)
+        'needs_clarification': needsClarification,
+    };
+  }
 }

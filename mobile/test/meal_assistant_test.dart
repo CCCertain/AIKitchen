@@ -55,6 +55,25 @@ Dish _candidateOutside(MealWorkspace workspace, {String? replacing}) {
 void main() {
   late List<Dish> catalog;
 
+  test('助手保留预算追问和食材用量', () async {
+    var calls = 0;
+    final agent = MealAssistantAgent(
+      workspace: _workspace(),
+      client: ({required messages, required context}) async {
+        calls++;
+        expect(messages.first['content'], '人均30块');
+        expect((context['brief'] as Map)['budget_mode'], 'soft');
+        if (calls == 2) {
+          expect(messages.last['content'], '花费30分钟，价格50元，买菜3块豆腐');
+        }
+        return const AssistantModelTurn(reply: '好的', toolCalls: []);
+      },
+    );
+    await agent.ask('人均30块');
+    await agent.ask('花费30分钟，价格50元，买菜3块豆腐');
+    expect(calls, 2);
+  });
+
   setUpAll(() {
     catalog = readRecipeData(
       File(recipeDataAsset).readAsStringSync(),

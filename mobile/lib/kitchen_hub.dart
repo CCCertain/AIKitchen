@@ -65,7 +65,11 @@ class _KitchenHubState extends State<KitchenHub> {
   @override
   void initState() {
     super.initState();
-    kitchen.load();
+    kitchen.load().then((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) wechefMood.hydrateFromStore();
+      });
+    });
   }
 
   void _change(int index) => setState(() => _tab = index);
@@ -158,7 +162,6 @@ class _KitchenHubState extends State<KitchenHub> {
                             isNight: isNight,
                             onArrange: widget.onArrange,
                             onOpenKitchen: () => _change(2),
-                            onToggleMood: () => wechefMood.toggleDayNight(_now),
                             onOpenTopics: () => _open(
                               context,
                               WechefAtmosphereBackdrop(
@@ -328,47 +331,49 @@ class _EditorialMasthead extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Semantics(
-            button: true,
-            label: isNight ? '切换为日间丝瓷模式' : '切换为夜间暮色模式',
-            child: InkWell(
-              key: const ValueKey('wechef-mood-toggle'),
-              onTap: onToggleMood,
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: p.glass,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: p.glassEdge, width: 0.9),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    WechefIcon(
-                      isNight ? WechefIconKind.night : WechefIconKind.day,
-                      size: 14,
-                      color: isNight ? p.accent : p.inkSoft,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      isNight ? '夜间' : '日间',
-                      style: TextStyle(
-                        fontFamily: Wc.fontSans,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: p.ink,
+          if (tabIndex == 0) ...[
+            const SizedBox(width: 8),
+            Semantics(
+              button: true,
+              label: isNight ? '切换为日间丝瓷模式' : '切换为夜间暮色模式',
+              child: InkWell(
+                key: const ValueKey('wechef-mood-toggle'),
+                onTap: onToggleMood,
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.glass,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: p.glassEdge, width: 0.9),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      WechefIcon(
+                        isNight ? WechefIconKind.night : WechefIconKind.day,
+                        size: 14,
+                        color: isNight ? p.accent : p.inkSoft,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 5),
+                      Text(
+                        isNight ? '夜间' : '日间',
+                        style: TextStyle(
+                          fontFamily: Wc.fontSans,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: p.ink,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -516,6 +521,122 @@ class _TableHomeStageState extends State<_TableHomeStage> {
     return summary;
   }
 
+  Future<void> _handleCancelActiveMeal() async {
+    final snapshot = Map<String, dynamic>.of(widget.activeMeal);
+    if (snapshot.isEmpty) return;
+    final hasRunning = activeMealHasRunningSteps(snapshot);
+    final hasStarted = activeMealHasStartedSteps(snapshot);
+    final hasHeat = activeMealHasRunningHeat(snapshot);
+
+    if (hasRunning || hasStarted) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) {
+          final p = WcPalette.of(dialog);
+          return AlertDialog(
+            title: Text(
+              '取消当前这一餐？',
+              style: Wc.serifTitle(p.ink, size: 20),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '取消后将清除本餐进度与倒计时，不会记入已完成记录，也不会影响收藏和膳食计划。',
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontSize: 14,
+                    height: 1.5,
+                    color: p.inkSoft,
+                  ),
+                ),
+                if (hasHeat) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: p.warmSoft,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: p.warm.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.local_fire_department_rounded,
+                          size: 18,
+                          color: p.warm,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '当前有运行中的灶具或加热步骤，取消后请及时检查实际火源与厨具。',
+                            style: TextStyle(
+                              fontFamily: Wc.fontSans,
+                              fontSize: 12.5,
+                              height: 1.45,
+                              fontWeight: FontWeight.w600,
+                              color: p.ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('继续保留'),
+              ),
+              FilledButton(
+                key: const ValueKey('confirm-cancel-active-meal'),
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('确认取消'),
+              ),
+            ],
+          );
+        },
+      );
+      if (confirmed != true || !mounted) return;
+      final token = await cancelActiveMeal(snapshot);
+      if (token == null || !mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('已取消本餐，计时与排程已清除')),
+        );
+      return;
+    }
+
+    final token = await cancelActiveMeal(snapshot);
+    if (token == null || !mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('已取消本餐'),
+          action: SnackBarAction(
+            label: '撤销',
+            onPressed: () async {
+              final restored = await restoreCancelledMeal(
+                snapshot,
+                token: token,
+              );
+              if (!restored && mounted) {
+                showWcToast(context, '已有新的进行中餐次，无法恢复上一餐');
+              }
+            },
+          ),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = WcPalette.of(context);
@@ -582,7 +703,7 @@ class _TableHomeStageState extends State<_TableHomeStage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ========== 首屏核心舞台：正在做饭优先恢复，空闲时主角为「自定义整桌排程」与可编辑一桌 ==========
+              // ========== 首屏核心舞台：正在做饭优先恢复，空闲时主角为「定制一桌菜」与可编辑一桌 ==========
               SizedBox(
                 height: widget.isCooking
                     ? (dense ? 6 : 10)
@@ -592,9 +713,24 @@ class _TableHomeStageState extends State<_TableHomeStage> {
                 _ActiveMealCard(
                   dishCount: activeIds.length,
                   activeStations: realActiveStations,
+                  cookNames: () {
+                    final raw = kitchen.object('active_meal')['cook_names'];
+                    if (raw is! Map || raw.isEmpty) return const <String>[];
+                    final entries = raw.entries.toList()
+                      ..sort(
+                        (a, b) => (int.tryParse('${a.key}') ?? 0).compareTo(
+                          int.tryParse('${b.key}') ?? 0,
+                        ),
+                      );
+                    return entries
+                        .map((e) => '${e.value}'.trim())
+                        .where((s) => s.isNotEmpty)
+                        .toList();
+                  }(),
                   onOpen3D: () =>
                       openCooking(context, useKitchenView: true),
                   onOpenSteps: () => openCooking(context),
+                  onCancel: _handleCancelActiveMeal,
                 ),
                 SizedBox(height: dense ? 14 : 18),
               ],
@@ -664,7 +800,7 @@ class _TableHomeStageState extends State<_TableHomeStage> {
 
               SizedBox(height: dense ? 14 : 18),
 
-              // 首屏唯一视觉主角：自定义整桌排程（直通 MealRequestPage(forArrangement: true)）
+              // 首屏唯一视觉主角：定制一桌菜（统一单人/双人/三人协同排程入口）
               DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(28),
@@ -703,7 +839,7 @@ class _TableHomeStageState extends State<_TableHomeStage> {
                         ),
                         const SizedBox(width: 9),
                         const Text(
-                          '自定义整桌排程',
+                          '定制一桌菜',
                           maxLines: 1,
                           style: TextStyle(
                             fontFamily: Wc.fontSans,
@@ -718,15 +854,6 @@ class _TableHomeStageState extends State<_TableHomeStage> {
                 ),
               ),
 
-              if(widget.onTeam!=null)...[
-                const SizedBox(height:10),
-                OutlinedButton.icon(
-                  key:const ValueKey('team-entry'),
-                  onPressed:()=>widget.onTeam!(context,List.of(_selectedTableDishIds)),
-                  icon:const Icon(Icons.people_alt_outlined),
-                  label:const Text('双人做饭 · 选菜与分工'),
-                ),
-              ],
               // ========== 折屏下方：快捷工具 + 美食图库 + 次级快搭 ==========
               SizedBox(height: dense ? 22 : 28),
 
@@ -1538,30 +1665,37 @@ class _ActiveMealCard extends StatelessWidget {
   const _ActiveMealCard({
     required this.dishCount,
     required this.activeStations,
+    this.cookNames = const [],
     required this.onOpen3D,
     required this.onOpenSteps,
+    required this.onCancel,
   });
 
   final int dishCount;
   final int? activeStations;
+  final List<String> cookNames;
   final VoidCallback onOpen3D;
   final VoidCallback onOpenSteps;
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
     final p = WcPalette.of(context);
-    final stationNote = activeStations != null && activeStations! > 0
-        ? ' · $activeStations 工位'
-        : '';
+    final metaParts = <String>[
+      if (activeStations != null && activeStations! > 0)
+        '$activeStations 个进行中工位',
+      if (cookNames.isNotEmpty) '备餐：${cookNames.join('、')}',
+    ];
     return WcCard(
       key: const ValueKey('home-active-meal-card'),
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.fromLTRB(15, 10, 8, 15),
       radius: 22,
       borderColor: p.accent.withValues(alpha: 0.35),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
                 width: 7,
@@ -1573,45 +1707,99 @@ class _ActiveMealCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  dishCount > 0
-                      ? '继续本餐 · $dishCount 道菜$stationNote'
-                      : '继续本餐$stationNote',
-                  style: TextStyle(
-                    fontFamily: Wc.fontSans,
-                    color: p.ink,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dishCount > 0 ? '继续本餐 · $dishCount 道菜' : '继续本餐',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: Wc.fontSans,
+                        color: p.ink,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (metaParts.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        metaParts.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: Wc.fontSans,
+                          color: p.inkSoft,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Semantics(
+                button: true,
+                label: '取消本餐',
+                child: InkWell(
+                  key: const ValueKey('home-cancel-active-meal'),
+                  onTap: onCancel,
+                  borderRadius: BorderRadius.circular(22),
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: p.subtle,
+                          border: Border.all(
+                            color: p.line,
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: 16,
+                          color: p.inkSoft,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: p.accent,
-                    foregroundColor: p.onAccent,
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(right: 7),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: p.accent,
+                      foregroundColor: p.onAccent,
+                      minimumSize: const Size(0, 42),
+                    ),
+                    onPressed: onOpenSteps,
+                    child: const Text('继续做菜'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: p.ink,
+                    side: BorderSide(color: p.glassEdge),
                     minimumSize: const Size(0, 42),
                   ),
-                  onPressed: onOpenSteps,
-                  child: const Text('继续做菜'),
+                  onPressed: onOpen3D,
+                  child: const Text('3D 灶台'),
                 ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: p.ink,
-                  side: BorderSide(color: p.glassEdge),
-                  minimumSize: const Size(0, 42),
-                ),
-                onPressed: onOpen3D,
-                child: const Text('3D 灶台'),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -2036,14 +2224,12 @@ class _ProfileStage extends StatefulWidget {
     required this.isNight,
     required this.onArrange,
     required this.onOpenKitchen,
-    required this.onToggleMood,
     required this.onOpenTopics,
   });
 
   final bool isNight;
   final OpenArrangement onArrange;
   final VoidCallback onOpenKitchen;
-  final VoidCallback onToggleMood;
   final VoidCallback onOpenTopics;
 
   @override
@@ -2178,14 +2364,6 @@ class _ProfileStageState extends State<_ProfileStage> {
                     semanticLabel: '厨房动态',
                     onTap: widget.onOpenTopics,
                   ),
-                  const SizedBox(width: 8),
-                  _ProfileGlassPill(
-                    customIcon: widget.isNight
-                        ? WechefIconKind.night
-                        : WechefIconKind.day,
-                    label: widget.isNight ? '夜间' : '日间',
-                    onTap: widget.onToggleMood,
-                  ),
                 ],
               ),
             ),
@@ -2278,19 +2456,50 @@ class _ProfileStageState extends State<_ProfileStage> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  GestureDetector(
-                    onTap: () =>
-                        showProfileEditorSheet(context, initial: profile),
-                    child: Text(
-                      profile.signature,
-                      key: const ValueKey('profile-signature'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: Wc.fontSans,
-                        fontSize: 13.5,
-                        height: 1.48,
-                        color: p.ink.withValues(alpha: 0.86),
+                  Semantics(
+                    button: true,
+                    label: profile.hasSignature ? '编辑个性签名' : '添加个性签名',
+                    child: InkWell(
+                      key: const ValueKey('profile-signature-row'),
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () =>
+                          showSignatureEditorSheet(context, initial: profile),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 4,
+                          horizontal: 2,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                profile.hasSignature
+                                    ? profile.signature
+                                    : WechefProfile.signaturePlaceholder,
+                                key: const ValueKey('profile-signature'),
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: Wc.fontSans,
+                                  fontSize: 13.5,
+                                  height: 1.48,
+                                  color: profile.hasSignature
+                                      ? p.ink.withValues(alpha: 0.88)
+                                      : p.faint,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.edit_outlined,
+                              key: const ValueKey('profile-signature-edit-icon'),
+                              size: 14.5,
+                              color: profile.hasSignature ? p.inkSoft : p.faint,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -2438,116 +2647,7 @@ class _ProfileStageState extends State<_ProfileStage> {
 
               const SizedBox(height: 14),
 
-              // ========== 4. 显示与液态玻璃动效（保留全部设置与测试键） ==========
-              WcCard(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '显示与动效',
-                      style: TextStyle(
-                        fontFamily: Wc.fontSans,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: p.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    WcSegmented(
-                      options: [for (final m in WechefMoodMode.values) m.label],
-                      index: WechefMoodMode.values.indexOf(wechefMood.mode),
-                      onChanged: (i) {
-                        wechefMood.setMode(WechefMoodMode.values[i]);
-                        showWcToast(
-                          context,
-                          '显示氛围已设为「${WechefMoodMode.values[i].label}」',
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      '液态玻璃反光',
-                      style: TextStyle(
-                        fontFamily: Wc.fontSans,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: p.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 9),
-                    WcLiquidSegmented(
-                      key: const ValueKey('profile-glass-style-segmented'),
-                      options: [
-                        for (final s in WechefGlassStyle.values) s.label,
-                      ],
-                      index: WechefGlassStyle.values.indexOf(
-                        wechefMood.glassStyle,
-                      ),
-                      height: 38,
-                      radius: 20,
-                      accentActiveText: true,
-                      onChanged: (i) {
-                        final next = WechefGlassStyle.values[i];
-                        wechefMood.setGlassStyle(next);
-                        showWcToast(context, '液态玻璃反光已设为「${next.label}」');
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Text(
-                          '折射光泽',
-                          style: TextStyle(
-                            fontFamily: Wc.fontSans,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: p.inkSoft,
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          '${((wechefMood.glassGloss - 0.2) / 0.8 * 100).round()}%',
-                          style: TextStyle(
-                            fontFamily: Wc.fontSans,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: p.accent,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    WcLiquidSlider(
-                      key: const ValueKey('profile-glass-gloss-slider'),
-                      value: wechefMood.glassGloss,
-                      min: 0.2,
-                      max: 1.0,
-                      semanticLabel: '折射光泽',
-                      onChanged: (v) => wechefMood.setGlassGloss(v),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Divider(
-                        height: 1,
-                        thickness: 0.6,
-                        color: p.line,
-                      ),
-                    ),
-                    WcLiquidSwitchTile(
-                      key: const ValueKey('profile-reduce-motion-switch'),
-                      title: '减少动态与模糊效果',
-                      value: wechefMood.reduceMotion,
-                      onChanged: (v) => wechefMood.setReduceMotion(v),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // ========== 5. 厨房与账号设置（清透微信式分组列表） ==========
+              // ========== 4. 厨房与账号设置（清透微信式分组列表） ==========
               WcGroup(
                 children: [
                   for (final (icon, tone, title, subtitle, action) in settings)
@@ -2603,14 +2703,12 @@ class _ProfileStageState extends State<_ProfileStage> {
 class _ProfileGlassPill extends StatelessWidget {
   const _ProfileGlassPill({
     super.key,
-    this.icon,
-    this.customIcon,
+    required this.icon,
     required this.label,
     required this.onTap,
   });
 
-  final IconData? icon;
-  final WechefIconKind? customIcon;
+  final IconData icon;
   final String label;
   final VoidCallback onTap;
 
@@ -2634,14 +2732,7 @@ class _ProfileGlassPill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (customIcon != null)
-                WechefIcon(
-                  customIcon!,
-                  size: 14,
-                  color: p.isDark ? p.accent : p.inkSoft,
-                )
-              else if (icon != null)
-                Icon(icon, size: 14, color: p.ink),
+              Icon(icon, size: 14, color: p.ink),
               const SizedBox(width: 5),
               Text(
                 label,
@@ -2880,7 +2971,19 @@ class _ProfileContentPreview extends StatelessWidget {
                 ),
               ),
               subtitle: Text(
-                dayLabel((row['at'] as String?) ?? ''),
+                [
+                  dayLabel((row['at'] as String?) ?? (row['date'] as String?) ?? ''),
+                  if (row['cook_names'] is Map &&
+                      (row['cook_names'] as Map).isNotEmpty)
+                    ((row['cook_names'] as Map).entries.toList()
+                          ..sort(
+                            (a, b) => (int.tryParse('${a.key}') ?? 0).compareTo(
+                              int.tryParse('${b.key}') ?? 0,
+                            ),
+                          ))
+                        .map((e) => '${e.value}')
+                        .join('、'),
+                ].where((s) => s.isNotEmpty).join(' · '),
                 style: TextStyle(fontSize: 11.5, color: p.inkSoft),
               ),
               onTap: () => onOpenNotes('记录'),

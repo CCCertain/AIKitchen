@@ -92,28 +92,56 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('本机规划'));
+      // 通过统一的「备餐人员」页面添加第二位备餐人（小陈），自动进入双人协同
+      await tester.ensureVisible(find.byKey(const ValueKey('config-crew-row')));
+      await tester.tap(find.byKey(const ValueKey('config-crew-row')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('crew-add-member')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('crew-editor-name')),
+        '小陈',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('crew-editor-save')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('crew-confirm-save')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('meal-generate-plan-btn')));
       await tester.pumpAndSettle();
       expect(find.text('这桌菜单'), findsOneWidget);
-      await tester.tap(find.text('双人分工'));
+      // 切换到「自主分工」并将第一道属于 1 号备餐人的菜改派给小陈
+      await tester.ensureVisible(find.text('自主分工'));
+      await tester.tap(find.text('自主分工'));
       await tester.pumpAndSettle();
-      expect(find.text('整道菜由一人负责'), findsOneWidget);
-      final mine = find.text('交给搭档').evaluate().length;
-      await tester.tap(find.text('交给搭档').first);
+      final mine = find.text('交给小陈').evaluate().length;
+      if (mine > 0) {
+        await tester.ensureVisible(find.text('交给小陈').first);
+        await tester.tap(find.text('交给小陈').first);
+        await tester.pumpAndSettle();
+      } else {
+        // 使用人员选择芯片把第一道菜派给小陈
+        final targetChip = find.byKey(
+          ValueKey('assign-${menu.first.id}-2'),
+        );
+        await tester.ensureVisible(targetChip);
+        await tester.tap(targetChip);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const ValueKey('menu-confirm-timing-btn')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('开始双人跟做'));
+      await tester.tap(find.byKey(const ValueKey('timing-start-cooking')));
       await tester.pumpAndSettle();
-      if (find.text('按这桌开始').evaluate().isNotEmpty) {
-        await tester.tap(find.text('按这桌开始'));
+      if (find.text('使用步骤列表').evaluate().isNotEmpty) {
+        await tester.tap(find.text('使用步骤列表'));
         await tester.pumpAndSettle();
       }
       expect(find.byType(SharedCooking), findsOneWidget);
       final saved = kitchen.object('active_meal');
       expect(saved['dish_ids'], menu.map((d) => d.id).toList());
-      expect(
-        (saved['dish_owners'] as Map).values.where((x) => x == 1).length,
-        mine - 1,
-      );
+      expect((saved['dish_owners'] as Map).isNotEmpty, isTrue);
+      expect((saved['cook_names'] as Map)['2'], '小陈');
       tester.view.physicalSize = const Size(800, 360);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

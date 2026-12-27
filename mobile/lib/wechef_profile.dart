@@ -102,6 +102,7 @@ class WechefProfile {
     required this.nickname,
     required this.handle,
     required this.signature,
+    this.signatureCustomized = true,
     required this.avatarPresetId,
     required this.avatarPhotoPath,
     required this.coverPresetId,
@@ -109,14 +110,24 @@ class WechefProfile {
     required this.tags,
     required this.signedIn,
     required this.accountLabel,
+    this.accountId = '',
   });
 
   static const defaultNickname = '微厨主理人';
-  static const defaultSignature = '三餐四季，把寻常烟火做成期待。';
+
+  /// 历史版本曾自动填充的默认文案，仅用于旧数据一次性迁移识别，禁止再写入存储。
+  static const legacyDefaultSignature = '三餐四季，把寻常烟火做成期待。';
+
+  /// 未设置签名时的纯界面展示占位文案，严禁持久化到用户数据。
+  static const signaturePlaceholder = '添加个性签名';
+
+  /// 个性签名最大长度（按用户可感知字符 / grapheme cluster 计数）。
+  static const int maxSignatureChars = 60;
 
   final String nickname;
   final String handle;
   final String signature;
+  final bool signatureCustomized;
   final String avatarPresetId;
   final String avatarPhotoPath;
   final String coverPresetId;
@@ -124,6 +135,18 @@ class WechefProfile {
   final List<String> tags;
   final bool signedIn;
   final String accountLabel;
+  final String accountId;
+
+  bool get hasSignature => signature.trim().isNotEmpty;
+
+  /// 当前账号用于隔离本地个人资料（含独立个性签名）的稳定键。
+  String get accountKey {
+    if (!signedIn) return 'guest';
+    final raw = (accountId.isNotEmpty ? accountId : accountLabel)
+        .trim()
+        .toLowerCase();
+    return raw.isEmpty ? 'guest' : 'acct:$raw';
+  }
 
   WechefAvatarPreset get avatarPreset => WechefAvatarPreset.byId(avatarPresetId);
   WechefCoverPreset get coverPreset => WechefCoverPreset.byId(coverPresetId);
@@ -142,22 +165,47 @@ class WechefProfile {
       coverPreset == WechefCoverPreset.velvetNight ||
       coverPreset == WechefCoverPreset.sunsetGlow;
 
-  static WechefProfile saved() {
-    if (_pendingWrite && _cached != null) return _cached!;
-    final map = kitchen.object('user_profile');
-    if (map.isEmpty && _cached != null) return _cached!;
+  static void resetCache() {
+    _cached = null;
+    _pendingWrite = false;
+  }
+
+  /// 清理并规范化个性签名：保留合理换行、去除首尾多余空白、限制在 60 个用户可感知字符内。
+  static String normalizeSignature(String raw) {
+    final normalized = raw
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+        .trim();
+    if (normalized.isEmpty) return '';
+    if (normalized == signaturePlaceholder) return '';
+    final chars = normalized.characters;
+    if (chars.length <= maxSignatureChars) return normalized;
+    return chars.take(maxSignatureChars).toString().trim();
+  }
+
+  static WechefProfile fromJson(Map<String, dynamic> map) {
     final rawTags = (map['tags'] as List?)
         ?.whereType<String>()
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
     final nick = (map['nickname'] as String?)?.trim();
-    final sig = (map['signature'] as String?)?.trim();
     final handle = (map['handle'] as String?)?.trim();
+    final rawSig = (map['signature'] as String?) ?? '';
+    final trimmedSig = rawSig.trim();
+    final customFlag = map['signature_custom'] == true;
+    // 兼容旧数据：明确是系统旧自动默认文案且未标记用户自定义时，迁移为未设置状态；
+    // 任何用户自己填写的内容完整保留。
+    final migratedSig = (!customFlag && trimmedSig == legacyDefaultSignature) ||
+            trimmedSig == signaturePlaceholder
+        ? ''
+        : normalizeSignature(rawSig);
     return WechefProfile(
       nickname: (nick == null || nick.isEmpty) ? defaultNickname : nick,
       handle: (handle == null || handle.isEmpty) ? 'WC2026' : handle,
-      signature: (sig == null || sig.isEmpty) ? defaultSignature : sig,
+      signature: migratedSig,
+      signatureCustomized: true,
       avatarPresetId:
           (map['avatar_preset'] as String?) ?? WechefAvatarPreset.hearth.id,
       avatarPhotoPath: (map['avatar_photo'] as String?) ?? '',
@@ -167,13 +215,71 @@ class WechefProfile {
       tags: rawTags ?? const ['家常暖胃', '快手料理'],
       signedIn: map['signed_in'] == true,
       accountLabel: (map['account_label'] as String?) ?? '',
+      accountId: (map['account_id'] as String?) ?? '',
+    );
+  }
+
+  static WechefProfile saved() {
+    if (_pendingWrite && _cached != null) return _cached!;
+    final map = kitchen.object('user_profile');
+    if (map.isEmpty) {
+      return const WechefProfile(
+        nickname: defaultNickname,
+        handle: 'WC2026',
+        signature: '',
+        signatureCustomized: true,
+        avatarPresetId: 'hearth',
+        avatarPhotoPath: '',
+        coverPresetId: 'apricotSilk',
+        coverPhotoPath: '',
+        tags: ['家常暖胃', '快手料理'],
+        signedIn: false,
+        accountLabel: '',
+        accountId: '',
+      );
+    }
+    return fromJson(map);
+  }
+
+  /// 读取指定账号独立保存的个人资料（若无记录则返回干净默认资料，签名默认为空）。
+  static WechefProfile savedForAccount(
+    String accountId, {
+    required String accountLabel,
+    bool signedIn = true,
+  }) {
+    final key = !signedIn
+        ? 'guest'
+        : 'acct:${accountId.trim().toLowerCase()}';
+    final byAccount = kitchen.object('user_profiles_by_account');
+    final stored = byAccount[key];
+    if (stored is Map) {
+      return fromJson(Map<String, dynamic>.from(stored)).copyWith(
+        signedIn: signedIn,
+        accountId: signedIn ? accountId.trim() : '',
+        accountLabel: signedIn ? accountLabel : '',
+      );
+    }
+    return WechefProfile(
+      nickname: defaultNickname,
+      handle: 'WC2026',
+      signature: '',
+      signatureCustomized: true,
+      avatarPresetId: WechefAvatarPreset.hearth.id,
+      avatarPhotoPath: '',
+      coverPresetId: WechefCoverPreset.apricotSilk.id,
+      coverPhotoPath: '',
+      tags: const ['家常暖胃', '快手料理'],
+      signedIn: signedIn,
+      accountLabel: signedIn ? accountLabel : '',
+      accountId: signedIn ? accountId.trim() : '',
     );
   }
 
   Map<String, dynamic> toJson() => {
     'nickname': nickname,
     'handle': handle,
-    'signature': signature,
+    'signature': normalizeSignature(signature),
+    'signature_custom': true,
     'avatar_preset': avatarPresetId,
     'avatar_photo': avatarPhotoPath,
     'cover_preset': coverPresetId,
@@ -181,12 +287,14 @@ class WechefProfile {
     'tags': tags,
     'signed_in': signedIn,
     'account_label': accountLabel,
+    'account_id': accountId,
   };
 
   WechefProfile copyWith({
     String? nickname,
     String? handle,
     String? signature,
+    bool? signatureCustomized,
     String? avatarPresetId,
     String? avatarPhotoPath,
     String? coverPresetId,
@@ -194,10 +302,12 @@ class WechefProfile {
     List<String>? tags,
     bool? signedIn,
     String? accountLabel,
+    String? accountId,
   }) => WechefProfile(
     nickname: nickname ?? this.nickname,
     handle: handle ?? this.handle,
-    signature: signature ?? this.signature,
+    signature: signature != null ? normalizeSignature(signature) : this.signature,
+    signatureCustomized: signatureCustomized ?? this.signatureCustomized,
     avatarPresetId: avatarPresetId ?? this.avatarPresetId,
     avatarPhotoPath: avatarPhotoPath ?? this.avatarPhotoPath,
     coverPresetId: coverPresetId ?? this.coverPresetId,
@@ -205,18 +315,59 @@ class WechefProfile {
     tags: tags ?? this.tags,
     signedIn: signedIn ?? this.signedIn,
     accountLabel: accountLabel ?? this.accountLabel,
+    accountId: accountId ?? this.accountId,
   );
 
   Future<void> save() async {
-    _cached = this;
+    final normalized = copyWith(
+      signature: normalizeSignature(signature),
+      signatureCustomized: true,
+    );
+    _cached = normalized;
     _pendingWrite = true;
     wechefProfileRevision.value++;
     try {
-      await kitchen.put('user_profile', toJson());
+      final json = normalized.toJson();
+      final byAccount = kitchen.object('user_profiles_by_account');
+      byAccount[normalized.accountKey] = json;
+      await kitchen.put('user_profiles_by_account', byAccount);
+      await kitchen.put('user_profile', json);
     } finally {
       _pendingWrite = false;
       wechefProfileRevision.value++;
     }
+  }
+
+  /// 退出登录并切回访客资料，保留原账号已存的独立签名和资料。
+  static Future<WechefProfile> signOut() async {
+    final current = saved();
+    final byAccount = kitchen.object('user_profiles_by_account');
+    byAccount[current.accountKey] = current.toJson();
+    await kitchen.put('user_profiles_by_account', byAccount);
+    final guest = savedForAccount('', accountLabel: '', signedIn: false);
+    await guest.save();
+    return guest;
+  }
+}
+
+/// 按用户可感知字符（grapheme cluster，兼容中文、英文、Emoji）限制输入长度。
+class _GraphemeLengthFormatter extends TextInputFormatter {
+  const _GraphemeLengthFormatter(this.maxChars);
+
+  final int maxChars;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final chars = newValue.text.characters;
+    if (chars.length <= maxChars) return newValue;
+    final truncated = chars.take(maxChars).toString();
+    return TextEditingValue(
+      text: truncated,
+      selection: TextSelection.collapsed(offset: truncated.length),
+    );
   }
 }
 
@@ -542,6 +693,186 @@ class _CoverPresetSurface extends StatelessWidget {
   );
 }
 
+/// 独立个性签名编辑弹窗（参考主流轻社交体验，延续 Wechef 液态玻璃质感）
+Future<WechefProfile?> showSignatureEditorSheet(
+  BuildContext context, {
+  WechefProfile? initial,
+}) {
+  final start = initial ?? WechefProfile.saved();
+  return showModalBottomSheet<WechefProfile>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _SignatureEditorSheet(initial: start),
+  );
+}
+
+class _SignatureEditorSheet extends StatefulWidget {
+  const _SignatureEditorSheet({required this.initial});
+
+  final WechefProfile initial;
+
+  @override
+  State<_SignatureEditorSheet> createState() => _SignatureEditorSheetState();
+}
+
+class _SignatureEditorSheetState extends State<_SignatureEditorSheet> {
+  late final TextEditingController _ctrl = TextEditingController(
+    text: widget.initial.signature,
+  );
+  bool _saving = false;
+
+  int get _charCount => _ctrl.text.characters.length;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final next = widget.initial.copyWith(
+      signature: WechefProfile.normalizeSignature(_ctrl.text),
+      signatureCustomized: true,
+    );
+    try {
+      await next.save().timeout(const Duration(milliseconds: 500));
+    } catch (_) {}
+    if (!mounted) return;
+    Navigator.of(context).pop(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = WcPalette.of(context);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 24, 10, 0),
+      decoration: BoxDecoration(
+        color: p.isDark ? const Color(0xFF0F1830) : const Color(0xFFFDF8F4),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        border: Border.all(color: p.glassEdge, width: 0.9),
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          12,
+          20,
+          18 + bottomInset + bottomSafe,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: p.line,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Text('编辑个性签名', style: Wc.serifTitle(p.ink, size: 20)),
+                const Spacer(),
+                TextButton(
+                  key: const ValueKey('signature-editor-cancel'),
+                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                  child: Text('取消', style: TextStyle(color: p.inkSoft)),
+                ),
+                const SizedBox(width: 4),
+                FilledButton(
+                  key: const ValueKey('signature-editor-save'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(74, 38),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
+                  onPressed: _saving ? null : _save,
+                  child: const Text('保存'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('signature-editor-field'),
+              controller: _ctrl,
+              autofocus: true,
+              minLines: 3,
+              maxLines: 4,
+              inputFormatters: const [
+                _GraphemeLengthFormatter(WechefProfile.maxSignatureChars),
+              ],
+              onChanged: (_) => setState(() {}),
+              style: TextStyle(
+                fontFamily: Wc.fontSans,
+                fontSize: 15,
+                height: 1.5,
+                color: p.ink,
+              ),
+              decoration: InputDecoration(
+                hintText: '写一句属于你的厨房签名（支持换行与 Emoji）',
+                hintStyle: TextStyle(color: p.faint, fontSize: 14),
+                filled: true,
+                fillColor: p.subtle,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide(color: p.line),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide(color: p.line),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide(color: p.accent, width: 1.3),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Text(
+                  '$_charCount / ${WechefProfile.maxSignatureChars}',
+                  key: const ValueKey('signature-editor-counter'),
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: _charCount >= WechefProfile.maxSignatureChars
+                        ? p.warm
+                        : p.faint,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  key: const ValueKey('signature-editor-clear'),
+                  onPressed: _ctrl.text.isEmpty
+                      ? null
+                      : () {
+                          _ctrl.clear();
+                          setState(() {});
+                        },
+                  icon: const Icon(Icons.backspace_outlined, size: 15),
+                  label: const Text('清空'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 液态玻璃个人资料编辑器（头像、用户名、个性签名、主页背景、厨房标签一站式设置）
 Future<WechefProfile?> showProfileEditorSheet(
   BuildContext context, {
@@ -583,9 +914,8 @@ class _ProfileEditorSheetState extends State<_ProfileEditorSheet> {
     nickname: _nickCtrl.text.trim().isEmpty
         ? WechefProfile.defaultNickname
         : _nickCtrl.text.trim(),
-    signature: _sigCtrl.text.trim().isEmpty
-        ? WechefProfile.defaultSignature
-        : _sigCtrl.text.trim(),
+    signature: WechefProfile.normalizeSignature(_sigCtrl.text),
+    signatureCustomized: true,
     avatarPresetId: _avatarPresetId,
     avatarPhotoPath: _avatarPhotoPath,
     coverPresetId: _coverPresetId,
@@ -731,13 +1061,17 @@ class _ProfileEditorSheetState extends State<_ProfileEditorSheet> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                _draft.signature,
+                                _draft.hasSignature
+                                    ? _draft.signature
+                                    : WechefProfile.signaturePlaceholder,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontFamily: Wc.fontSans,
                                   fontSize: 11.5,
-                                  color: p.inkSoft,
+                                  color: _draft.hasSignature
+                                      ? p.inkSoft
+                                      : p.faint,
                                 ),
                               ),
                             ],
@@ -907,13 +1241,27 @@ class _ProfileEditorSheetState extends State<_ProfileEditorSheet> {
             TextField(
               key: const ValueKey('profile-editor-signature'),
               controller: _sigCtrl,
-              maxLength: 42,
-              maxLines: 2,
+              minLines: 2,
+              maxLines: 3,
+              inputFormatters: const [
+                _GraphemeLengthFormatter(WechefProfile.maxSignatureChars),
+              ],
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: '个性签名',
-                hintText: '写一句关于厨房与生活的话',
-                counterText: '',
+                hintText: WechefProfile.signaturePlaceholder,
+                helperText:
+                    '${_sigCtrl.text.characters.length} / ${WechefProfile.maxSignatureChars}',
+                suffixIcon: _sigCtrl.text.isNotEmpty
+                    ? IconButton(
+                        tooltip: '清空签名',
+                        onPressed: () {
+                          _sigCtrl.clear();
+                          setState(() {});
+                        },
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                      )
+                    : null,
               ),
             ),
             const SizedBox(height: 14),

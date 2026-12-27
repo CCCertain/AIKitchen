@@ -43,9 +43,11 @@ void main() {
       expect(find.text('各道菜的做法'), findsOneWidget);
       expect(find.text('做法'), findsWidgets);
       expect(find.text('开饭安排'), findsNothing);
-      await tester.tap(find.text('查看整桌排程'));
+      await tester.tap(find.byKey(const ValueKey('menu-confirm-timing-btn')));
       await tester.pumpAndSettle();
       expect(find.text('开饭安排'), findsOneWidget);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -320));
+      await tester.pumpAndSettle();
       expect(find.byType(CookingStepRow), findsNWidgets(3));
       await tester.tap(find.text('查看做菜顺序'));
       await tester.pumpAndSettle();
@@ -99,7 +101,7 @@ void main() {
         find.byKey(const Key('meal-description')),
         '两个人吃两道菜，想吃清淡的',
       );
-      await tester.tap(find.text('推荐菜单'));
+      await tester.tap(find.byKey(const ValueKey('meal-generate-plan-btn')));
       await tester.pumpAndSettle();
       expect(find.text('家常 · 2 人 · 2 道'), findsOneWidget);
       expect(find.textContaining('已用本机菜谱搭配'), findsOneWidget);
@@ -112,12 +114,13 @@ void main() {
     await _openMealForm(tester);
     await tester.enterText(
       find.byKey(const Key('meal-description')),
-      '两人家常晚饭，清淡，预算 50 元',
+      '两人家常晚饭，清淡，不吃香菜',
     );
     await tester.tap(find.text('离线搭配'));
     await tester.pumpAndSettle();
     expect(find.text('家常 · 2 人 · 3 道'), findsOneWidget);
-    expect(find.textContaining('/ 预算 ¥50'), findsOneWidget);
+    expect(find.textContaining('预算'), findsNothing);
+    expect(find.textContaining('¥'), findsNothing);
   });
 
   testWidgets(
@@ -128,11 +131,13 @@ void main() {
         find.byKey(const Key('meal-description')),
         '两人吃，西红柿炒鸡蛋怎么做',
       );
-      await tester.tap(find.text('推荐菜单'));
+      await tester.tap(find.byKey(const ValueKey('meal-generate-plan-btn')));
       await tester.pumpAndSettle();
       expect(find.text('番茄炒蛋'), findsOneWidget);
       expect(find.text('做法'), findsOneWidget);
-      expect(find.text('1. 番茄去蒂切块，准备调料'), findsOneWidget);
+      // 任务 01：步骤视觉编号与标题不重复，去掉多余的「1. 」前缀
+      expect(find.text('番茄去蒂切块，准备调料'), findsOneWidget);
+      expect(find.text('1. 番茄去蒂切块，准备调料'), findsNothing);
       expect(find.text('开始跟做'), findsOneWidget);
       expect(find.text('查看这道菜的安排'), findsOneWidget);
       expect(find.text('整桌时间线'), findsNothing);
@@ -148,13 +153,15 @@ void main() {
         '我们一家三口，今晚做番茄炒蛋、清炒西兰花、番茄鸡蛋汤和米饭',
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('从描述识别到 3 人'), findsOneWidget);
-      await tester.tap(find.text('推荐菜单'));
+      expect(find.textContaining('3 人'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('meal-generate-plan-btn')));
       await tester.pumpAndSettle();
       expect(find.text('家常 · 3 人 · 4 道'), findsOneWidget);
-      await tester.scrollUntilVisible(find.textContaining('按 3 人共享换算'),120);
+      await tester.scrollUntilVisible(find.textContaining('按 3 人共享换算'), 120);
       expect(find.textContaining('按 3 人共享换算'), findsOneWidget);
-      final eggs = find.descendant(of:find.byType(ExpansionTile),matching:find.text('番茄炒蛋')).hitTestable();
+      final eggs = find
+          .descendant(of: find.byType(ExpansionTile), matching: find.text('番茄炒蛋'))
+          .hitTestable();
       await tester.scrollUntilVisible(eggs, 100);
       if (find.text('96 克').evaluate().isEmpty) {
         await tester.tap(eggs);
@@ -162,9 +169,9 @@ void main() {
       }
       expect(find.text('96 克'), findsOneWidget);
       expect(find.text('180 克'), findsNothing);
-      await tester.tap(find.text('查看整桌排程'));
+      await tester.tap(find.byKey(const ValueKey('menu-confirm-timing-btn')));
       await tester.pumpAndSettle();
-      expect(find.text('家常 · 3 人 · 4 道'), findsOneWidget);
+      expect(find.text('开饭安排'), findsOneWidget);
     },
   );
 
@@ -176,22 +183,27 @@ void main() {
       find.byKey(const Key('meal-description')),
       '两人晚饭，做三道菜：西红柿炒鸡蛋、清炒青菜和米饭',
     );
-    await tester.tap(find.text('推荐菜单'));
+    await tester.tap(find.byKey(const ValueKey('meal-generate-plan-btn')));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('各道菜的做法'),120);
+    await tester.scrollUntilVisible(find.text('各道菜的做法'), 120);
     expect(find.text('各道菜的做法'), findsOneWidget);
-    final firstRecipe=find.descendant(of:find.byType(ExpansionTile),matching:find.text('番茄炒蛋'));
-    await tester.scrollUntilVisible(firstRecipe,100);
+    final firstRecipe = find.descendant(
+      of: find.byType(ExpansionTile),
+      matching: find.text('番茄炒蛋'),
+    );
+    await tester.scrollUntilVisible(firstRecipe, 100);
     expect(firstRecipe, findsOneWidget);
     await tester.tap(firstRecipe);
     await tester.pumpAndSettle();
-    final rice = find.descendant(of:find.byType(ExpansionTile),matching:find.text('米饭')).hitTestable();
+    final rice = find
+        .descendant(of: find.byType(ExpansionTile), matching: find.text('米饭'))
+        .hitTestable();
     await tester.scrollUntilVisible(rice, 120);
     await tester.tap(rice);
     await tester.pumpAndSettle();
     expect(find.textContaining('按相应刻度补水'), findsOneWidget);
     expect(find.text('整桌时间线'), findsNothing);
-    await tester.tap(find.text('查看整桌排程'));
+    await tester.tap(find.byKey(const ValueKey('menu-confirm-timing-btn')));
     await tester.pumpAndSettle();
     expect(find.text('开饭安排'), findsOneWidget);
     expect(find.text('查看做菜顺序'), findsOneWidget);
@@ -201,8 +213,8 @@ void main() {
     tester,
   ) async {
     await _openMealForm(tester);
-    const prompt = '请先描述这顿饭，或填写一项用餐条件。';
-    await tester.tap(find.text('推荐菜单'));
+    const prompt = '请先描述这顿饭，或直接挑选想做的菜品。';
+    await tester.tap(find.byKey(const ValueKey('meal-generate-plan-btn')));
     await tester.pumpAndSettle();
     expect(find.text(prompt), findsOneWidget);
     expect(find.text('这桌菜单'), findsNothing);
@@ -216,19 +228,16 @@ void main() {
     expect(find.text('这桌菜单'), findsNothing);
   });
 
-  testWidgets('An invalid budget stays on the meal form', (tester) async {
+  testWidgets('Meal request form has no budget field and separates config pages', (
+    tester,
+  ) async {
     await _openMealForm(tester);
-    final extra = find.text('补充人数、预算和食材');
-    await tester.ensureVisible(extra);
-    await tester.tap(extra);
-    await tester.pumpAndSettle();
-    final budget = find.byKey(const Key('budget'));
-    await tester.ensureVisible(budget);
-    await tester.enterText(budget, '0');
-    await tester.tap(find.text('离线搭配'));
-    await tester.pumpAndSettle();
-    expect(find.text('请输入大于 0 的金额，最多两位小数'), findsOneWidget);
-    expect(find.text('这桌菜单'), findsNothing);
+    expect(find.byKey(const Key('budget')), findsNothing);
+    expect(find.textContaining('预算'), findsNothing);
+    expect(find.byKey(const ValueKey('meal-request-heading')), findsOneWidget);
+    expect(find.byKey(const ValueKey('config-diners-row')), findsOneWidget);
+    expect(find.byKey(const ValueKey('config-equipment-row')), findsOneWidget);
+    expect(find.byKey(const ValueKey('config-crew-row')), findsOneWidget);
   });
   testWidgets(
     'Home exposes the desktop shortcuts and keeps personal tools in My Kitchen',
@@ -241,10 +250,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('开始备餐'));
       await tester.pumpAndSettle();
-      for (final name in ['自定义整桌排程', '膳食日历', '3D 厨房', '全部菜谱']) {
+      for (final name in ['定制一桌菜', '膳食日历', '3D 厨房', '全部菜谱']) {
         expect(find.text(name), findsOneWidget);
       }
-      for (final legacy in ['开饭时序预演', '三菜演练', '三菜示例', '自由定制', '+5分延误预演']) {
+      for (final legacy in [
+        '开饭时序预演',
+        '三菜演练',
+        '三菜示例',
+        '自由定制',
+        '+5分延误预演',
+        '双人做饭 · 选菜与分工',
+      ]) {
         expect(find.text(legacy), findsNothing);
       }
       expect(find.byKey(const Key('meal-description')), findsNothing);
@@ -347,24 +363,19 @@ void main() {
     await _openMealForm(tester);
     await tester.enterText(
       find.byKey(const Key('meal-description')),
-      '三人晚饭，两菜一汤，预算100元',
+      '三人晚饭，两菜一汤',
     );
     await tester.tap(find.text('离线搭配'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('查看整桌排程'));
+    await tester.tap(find.byKey(const ValueKey('menu-confirm-timing-btn')));
     await tester.pumpAndSettle();
     expect(find.text('开饭安排'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('meal-assistant-button')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
     await tester.tap(find.byKey(const Key('meal-assistant-button')));
     await tester.pumpAndSettle();
     expect(find.text('做饭助手'), findsOneWidget);
     expect(find.byKey(const Key('assistant-input')), findsOneWidget);
     expect(find.byKey(const Key('assistant-mic')), findsOneWidget);
-    expect(find.textContaining('厨师：'), findsOneWidget);
+    expect(find.textContaining('备餐：'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets(
@@ -434,7 +445,7 @@ void main() {
       await tester.tap(find.text('开始备餐'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('home-custom-arrange-cta')), findsOneWidget);
-      expect(find.text('自定义整桌排程'), findsOneWidget);
+      expect(find.text('定制一桌菜'), findsOneWidget);
       expect(find.text('还没选菜'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('home-custom-arrange-cta')));

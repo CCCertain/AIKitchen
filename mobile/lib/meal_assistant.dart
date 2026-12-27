@@ -82,7 +82,7 @@ class _WorkspaceState {
 
 /// 手机本地的本次做饭会话与工具执行器。
 ///
-/// 模型只负责提出工具调用；所有预算、忌口、厨具与排程校验都在这里完成。
+/// 模型只负责提出工具调用；所有忌口、厨具与排程校验都在这里完成。
 class MealWorkspace {
   MealWorkspace({
     required MealBrief brief,
@@ -168,7 +168,7 @@ class MealWorkspace {
     'scene': _brief.scene,
     'people': _brief.people,
     'dish_count': _brief.count,
-    'budget_cents': _brief.budgetCents,
+    'budget_mode': 'soft',
     'serve_at': _brief.serveAt.toIso8601String(),
     'request': _brief.request,
     'avoid': _brief.avoid,
@@ -281,7 +281,7 @@ class MealWorkspace {
     }
     final replacement = _findDish(replacementId);
     if (!_isAvailable(replacement)) {
-      return AssistantToolResult.error('“${replacement.name}”不符合当前预算、忌口或厨具条件。');
+      return AssistantToolResult.error('“${replacement.name}”不符合当前忌口或厨具条件。');
     }
     if (_menu.any((dish) => dish.id == replacement.id)) {
       return AssistantToolResult.error('“${replacement.name}”已经在菜单里了。');
@@ -307,7 +307,7 @@ class MealWorkspace {
     }
     final dish = _findDish(dishId);
     if (!_isAvailable(dish)) {
-      return AssistantToolResult.error('“${dish.name}”不符合当前预算、忌口或厨具条件。');
+      return AssistantToolResult.error('“${dish.name}”不符合当前忌口或厨具条件。');
     }
     if (_menu.any((item) => item.id == dish.id)) {
       return AssistantToolResult.error('“${dish.name}”已经在菜单里了。');
@@ -469,7 +469,6 @@ class MealWorkspace {
         'kind': dish.category,
         'table_role': dish.tableRole.name,
         'minutes': dish.estimatedMinutes,
-        'cost_cents': dish.costCents(_brief.people),
         'tags': dish.recommendationTags,
         'selected': dish.id == _selectedDishId,
       },
@@ -499,7 +498,6 @@ class MealWorkspace {
     if (menu.length > 8) throw const MealProblem('最多安排 8 道菜。');
     final ids = <String>{};
     final families = <String>{};
-    var total = 0;
     for (final dish in menu) {
       if (!ids.add(dish.id)) {
         throw const MealProblem('菜单中出现了重复菜品。');
@@ -510,10 +508,6 @@ class MealWorkspace {
       if (!brief.allowsIngredients(dish)) {
         throw MealProblem('“${dish.name}”与本餐口味、忌口或饮食限制冲突。');
       }
-      total += dish.costCents(brief.people);
-    }
-    if (total > brief.budgetCents) {
-      throw const MealProblem('这桌菜总价超过预算。');
     }
   }
 
@@ -570,7 +564,7 @@ class MealWorkspace {
       scored.add((score, dish));
     }
     if (query.isNotEmpty && scored.isEmpty) {
-      return AssistantToolResult.error('当前预算、忌口和厨具条件下没有找到与“$query”匹配的候选菜。');
+      return AssistantToolResult.error('当前忌口和厨具条件下没有找到与“$query”匹配的候选菜。');
     }
     scored.sort((a, b) {
       final byScore = b.$1.compareTo(a.$1);
@@ -591,7 +585,6 @@ class MealWorkspace {
             'kind': dish.category,
             'table_role': dish.tableRole.name,
             'minutes': dish.estimatedMinutes,
-            'cost_cents': dish.costCents(_brief.people),
             'tags': dish.recommendationTags,
           },
       ],
@@ -617,7 +610,7 @@ class MealWorkspace {
     }
     final replacement = _findDish(replacementId);
     if (!_isAvailable(replacement)) {
-      return AssistantToolResult.error('“${replacement.name}”不符合当前预算、忌口或厨具条件。');
+      return AssistantToolResult.error('“${replacement.name}”不符合当前忌口或厨具条件。');
     }
     if (_menu.any((dish) => dish.id == replacement.id)) {
       return AssistantToolResult.error('“${replacement.name}”已经在菜单里了。');
@@ -647,7 +640,7 @@ class MealWorkspace {
     }
     final dish = _findDish(dishId);
     if (!_isAvailable(dish)) {
-      return AssistantToolResult.error('“${dish.name}”不符合当前预算、忌口或厨具条件。');
+      return AssistantToolResult.error('“${dish.name}”不符合当前忌口或厨具条件。');
     }
     if (_menu.any((item) => item.id == dish.id)) {
       return AssistantToolResult.error('“${dish.name}”已经在菜单里了。');
@@ -957,8 +950,8 @@ class MealAssistantAgent {
   void reset() => _messages.clear();
 
   Future<AssistantReply> ask(String text) async {
+    if (text.trim().isEmpty) throw ArgumentError('输入内容不能为空。');
     final clean = text.trim();
-    if (clean.isEmpty) throw ArgumentError('输入内容不能为空。');
     _messages.add({'role': 'user', 'content': clean});
     final results = <AssistantToolResult>[];
     for (var round = 1; round <= maxToolRounds; round++) {

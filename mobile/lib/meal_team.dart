@@ -17,52 +17,181 @@ String _mealTime(DateTime value) {
 mixin _MealEditing on State<_MealRecipesPage> {
   late MealBrief brief = widget.brief;
   late List<Dish> menu = List.of(widget.menu);
+  late List<CookMember> crew = List.of(widget.crew);
+  late KitchenEquipment currentEquipment = widget.equipment;
   late ServingPlan preview = widget.preview;
   bool edited = false;
-  void report(String message) =>
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
-  void change(List<Dish> next, {Set<String>? locks}) {
-    final updated = brief.copyWith(
-      count: next.length,
-      locked: locks ?? brief.locked,
+
+  Map<int, String> get cookNames => CrewRoster.laneNames(crew);
+
+  bool get isManualSplit => brief.dishOwners.isNotEmpty && crew.length >= 2;
+
+  void report(String message) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
+
+  int _dishActiveMinutes(Dish dish) => dish.steps
+      .where((s) => s.needs.contains('cook'))
+      .fold<int>(0, (sum, s) => sum + s.minutes);
+
+  int cookLoad(int lane) {
+    if (isManualSplit) {
+      return menu
+          .where((d) => brief.dishOwners[d.id] == lane)
+          .fold<int>(0, (sum, d) => sum + _dishActiveMinutes(d));
+    }
+    return preview.steps
+        .where((step) => step.resources.contains('备餐人 $lane'))
+        .fold<int>(0, (sum, step) => sum + step.minutes);
+  }
+
+  void _recalculate({
+    required MealBrief nextBrief,
+    required List<Dish> nextMenu,
+    List<CookMember>? nextCrew,
+    KitchenEquipment? nextEquipment,
+    bool markEdited = true,
+  }) {
+    final activeCrew = nextCrew ?? crew;
+    final activeEquip = nextEquipment ?? currentEquipment;
+    final cookCount = math.max(1, activeCrew.length);
+    final reconciledOwners =
+        nextBrief.dishOwners.isEmpty || cookCount < 2
+            ? const <String, int>{}
+            : CrewRoster.reconcileDishOwners(
+                previousOwners: nextBrief.dishOwners,
+                menu: nextMenu,
+                cookCount: cookCount,
+                previousCrew: crew,
+                nextCrew: activeCrew,
+                autoFillMissing: true,
+              );
+    final updated = MealBrief(
+      scene: nextBrief.scene,
+      people: nextBrief.people,
+      count: nextMenu.length,
+      dishOwners: reconciledOwners,
+      serveAt: nextBrief.serveAt,
+      request: nextBrief.request,
+      avoid: nextBrief.avoid,
+      cooks: cookCount,
+      burners: activeEquip.burners,
+      hasWok: activeEquip.wok,
+      hasSteamer: activeEquip.steamer,
+      hasRiceCooker: activeEquip.riceCooker,
+      hasOven: activeEquip.oven,
+      hasMicrowave: activeEquip.microwave,
+      toolQuantities: activeEquip.toolQuantities,
+      cookSkills: CrewRoster.laneSkills(activeCrew),
+      inventory: nextBrief.inventory,
+      locked: nextBrief.locked,
+      favorites: nextBrief.favorites,
+      lessLiked: nextBrief.lessLiked,
+      cookingHistory: nextBrief.cookingHistory,
+      completedRecipeCounts: nextBrief.completedRecipeCounts,
+      goal: nextBrief.goal,
+      skill: nextBrief.skill,
+      savedTaste: nextBrief.savedTaste,
+      historyTastes: nextBrief.historyTastes,
+      recentSuggestions: nextBrief.recentSuggestions,
+      intent: nextBrief.intent,
     );
     try {
       _checkProposal(
         updated,
         widget.candidates,
-        next.map((d) => d.id).toList(),
-        fixedCount: next.length,
+        nextMenu.map((d) => d.id).toList(),
+        fixedCount: nextMenu.length,
       );
-      final plan = planTableForServing(
-        updated,
-        next,
-        availableFrom: DateTime.now(),
-        portionBases: kitchen.recipePortionBases,
-      );
+      final now = DateTime.now();
+      final plan = widget.initialScheduled
+          ? planTableForServing(
+              updated,
+              nextMenu,
+              availableFrom: now,
+              portionBases: kitchen.recipePortionBases,
+            )
+          : planTableStartingNow(
+              updated,
+              nextMenu,
+              availableFrom: now,
+              portionBases: kitchen.recipePortionBases,
+            );
       setState(() {
         brief = updated;
-        menu = next;
+        menu = nextMenu;
+        crew = activeCrew;
+        currentEquipment = activeEquip;
         preview = plan;
-        edited = true;
+        if (markEdited) edited = true;
       });
     } on MealProblem catch (e) {
       report(e.message);
     }
   }
 
+  void change(List<Dish> next, {Set<String>? locks}) {
+    _recalculate(
+      nextBrief: brief.copyWith(count: next.length, locked: locks ?? brief.locked),
+      nextMenu: next,
+    );
+  }
+
+  void setSplitMode(bool manual) {
+    if (crew.length < 2) return;
+    final owners = manual
+        ? CrewRoster.reconcileDishOwners(
+            previousOwners: brief.dishOwners,
+            menu: menu,
+            cookCount: crew.length,
+            autoFillMissing: true,
+          )
+        : const <String, int>{};
+    _recalculate(
+      nextBrief: brief.copyWith(dishOwners: owners),
+      nextMenu: menu,
+      markEdited: false,
+    );
+  }
+
+  void assignDishOwner(String dishId, int lane) {
+    if (lane < 1 || lane > crew.length) return;
+    final nextOwners = Map<String, int>.of(brief.dishOwners)..[dishId] = lane;
+    _recalculate(
+      nextBrief: brief.copyWith(dishOwners: nextOwners),
+      nextMenu: menu,
+      markEdited: false,
+    );
+  }
+
+  Future<void> editCrewFromMenu() async {
+    final picked = await Navigator.of(context).push<List<CookMember>>(
+      MaterialPageRoute(
+        builder: (_) => CrewManagementPage(
+          initialSelectedIds: crew.map((m) => m.id).toList(),
+        ),
+      ),
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    final nextEquip = currentEquipment.copyWith(
+      cooks: picked.length,
+      cookTiers: CrewRoster.laneTiers(picked),
+    );
+    _recalculate(
+      nextBrief: brief,
+      nextMenu: menu,
+      nextCrew: picked,
+      nextEquipment: nextEquip,
+      markEdited: false,
+    );
+  }
+
   Future<void> pick(int? index) async {
     final kept = List.of(menu);
     if (index != null) kept.removeAt(index);
-    final remaining =
-        brief.budgetCents -
-        kept.fold<int>(0, (sum, d) => sum + d.costCents(brief.people));
     final options = widget.candidates
         .where(
-          (d) =>
-              !menu.contains(d) &&
-              !kept.any((k) => k.family == d.family) &&
-              d.costCents(brief.people) <= remaining,
+          (d) => !menu.contains(d) && !kept.any((k) => k.family == d.family),
         )
         .toList();
     final ranked = shortlistRecipes(brief, options, 26);
@@ -81,7 +210,7 @@ mixin _MealEditing on State<_MealRecipesPage> {
                   d.name,
                   ...d.tags,
                   ...d.ingredientNames,
-                ].join(' ').contains(query),
+                ].join(' ').toLowerCase().contains(query.toLowerCase()),
               )
               .toList();
           return Padding(
@@ -118,9 +247,8 @@ mixin _MealEditing on State<_MealRecipesPage> {
                           leading: RecipeThumbnail(dish: d),
                           title: Text(d.name),
                           subtitle: Text(
-                            '${d.mealCourse.label} · ${d.estimatedMinutes} 分钟',
+                            '${d.mealCourse.label} · 约 ${d.estimatedMinutes} 分钟',
                           ),
-                          trailing: Text(_dishPrice(d, brief.people)),
                           onTap: () => Navigator.pop(ctx, d),
                         );
                       },
@@ -150,306 +278,320 @@ mixin _MealEditing on State<_MealRecipesPage> {
     }
   }
 
-  Widget editor() => WcCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          '${brief.people} 人吃 · ${brief.cooks} 人做 · 预计 ${_mealTime(preview.readyAt)} 上桌',
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        for (final (i, d) in menu.indexed)
-          Builder(
-            builder: (context) {
-              final kept = brief.locked.contains(d.id);
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(
-                  children: [
-                    RecipeThumbnail(dish: d),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            d.name,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
-                            '${d.estimatedMinutes} 分钟 · ${_dishPrice(d, brief.people)}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: kept ? '取消保留' : '保留这道菜',
-                      onPressed: () {
-                        final locks = Set.of(brief.locked);
-                        if (!locks.add(d.id)) locks.remove(d.id);
-                        setState(() => brief = brief.copyWith(locked: locks));
-                      },
-                      icon: Icon(
-                        kept ? Icons.lock_rounded : Icons.lock_open_rounded,
-                        size: 19,
-                      ),
-                    ),
-                    if (!kept) ...[
-                      IconButton(
-                        tooltip: '换掉${d.name}',
-                        onPressed: () => pick(i),
-                        icon: const Icon(Icons.swap_horiz),
-                      ),
-                      IconButton(
-                        tooltip: '移除${d.name}',
-                        onPressed: menu.length <= 1
-                            ? null
-                            : () => change(List.of(menu)..removeAt(i)),
-                        icon: const Icon(Icons.remove_circle_outline, size: 19),
-                      ),
-                    ] else
-                      const Text('已保留'),
-                  ],
-                ),
-              );
-            },
-          ),
-        const Divider(),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            TextButton.icon(
-              onPressed: menu.length >= 8 ? null : () => pick(null),
-              icon: const Icon(Icons.add),
-              label: const Text('加一道'),
-            ),
-            TextButton.icon(
-              onPressed: menu.every((d) => brief.locked.contains(d.id))
-                  ? null
-                  : reroll,
-              icon: const Icon(Icons.refresh),
-              label: const Text('换一桌'),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-}
-
-class _TeamOwners extends StatefulWidget {
-  const _TeamOwners({
-    required this.brief,
-    required this.menu,
-    required this.scheduled,
-  });
-  final MealBrief brief;
-  final List<Dish> menu;
-  final bool scheduled;
-  @override
-  State<_TeamOwners> createState() => _TeamOwnersState();
-}
-
-class _TeamOwnersState extends State<_TeamOwners> {
-  final owners = <String, int>{};
-  late bool scheduled = widget.scheduled;
-  late MealBrief brief;
-  late ServingPlan plan;
-  bool busy = false;
-  int load(int side) => widget.menu
-      .where((d) => owners[d.id] == side)
-      .fold(
-        0,
-        (sum, d) =>
-            sum +
-            d.steps
-                .where((s) => s.needs.contains('cook'))
-                .fold<int>(0, (t, s) => t + s.minutes),
-      );
-  @override
-  void initState() {
-    super.initState();
-    final dishes = List.of(widget.menu)
-      ..sort((a, b) => b.estimatedMinutes.compareTo(a.estimatedMinutes));
-    for (final (index, d) in dishes.indexed) {
-      owners[d.id] = index < 2
-          ? index + 1
-          : load(1) <= load(2)
-          ? 1
-          : 2;
-    }
-    refresh();
-  }
-
-  void refresh() {
-    final now = DateTime.now();
-    brief = widget.brief.copyWith(
-      cooks: 2,
-      dishOwners: Map.of(owners),
-      serveAt: scheduled
-          ? widget.brief.serveAt
-          : now.add(const Duration(minutes: 1)),
-    );
-    ServingPlan calculate() => planTableForServing(
-      brief,
-      widget.menu,
-      availableFrom: now,
-      portionBases: kitchen.recipePortionBases,
-    );
-    plan = calculate();
-    if (!scheduled) {
-      brief = brief.copyWith(serveAt: plan.readyAt);
-      plan = calculate();
-    }
-  }
-
-  Future<void> start() async {
-    if (busy) return;
-    setState(refresh);
-    if (plan.status != ServingStatus.feasible) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('确认上桌安排'),
-          content: Text(
-            '${planOutcome(plan)}\n预计 ${_mealTime(plan.readyAt)} 上桌。\n${plan.freshness.join("\n")}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('调整分工'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('按这桌开始'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || ok != true) return;
-    }
-    setState(() => busy = true);
-    try {
-      await openCooking(
-        context,
-        brief: brief,
-        menu: List.of(widget.menu),
-        useKitchenView: false,
-        preview: plan.steps,
-        previewBegin: plan.begin,
-        cookSkills: brief.cookSkills,
-        cookNames: const {1: '我', 2: '搭档'},
-      );
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget editor() {
     final p = WcPalette.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('双人分工')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+    return WcCard(
+      radius: Wc.radiusLg,
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          WcHeroSurface(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${brief.people} 人吃 · 2 人做 · ${widget.menu.length} 道菜',
-                  style: TextStyle(color: p.heroMuted),
-                ),
-                Text(
-                  '预计 ${_mealTime(plan.readyAt)} 上桌',
-                  style: Wc.serifDisplay(p.heroInk, size: 24),
-                ),
-                Text(
-                  '建议 ${_mealTime(plan.begin)} 开工 · ${plan.minutes} 分钟',
-                  style: TextStyle(color: p.heroInk),
-                ),
-                Text(planOutcome(plan), style: TextStyle(color: p.heroAccent)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
+          Row(
             children: [
-              ChoiceChip(
-                label: const Text('现在做'),
-                selected: !scheduled,
-                onSelected: (_) => setState(() {
-                  scheduled = false;
-                  refresh();
-                }),
-              ),
-              ChoiceChip(
-                label: Text('预约 ${_mealTime(widget.brief.serveAt)}'),
-                selected: scheduled,
-                onSelected: (_) => setState(() {
-                  scheduled = true;
-                  refresh();
-                }),
+              Expanded(
+                child: Text(
+                  '${brief.people} 人用餐 · ${CrewRoster.summaryNames(crew)} · 约 ${preview.minutes} 分钟',
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.ink,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          Text('整道菜由一人负责', style: Wc.serifTitle(p.ink, size: 21)),
-          const SizedBox(height: 6),
-          for (final side in [1, 2])
-            WcCard(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    '${side == 1 ? "我" : "搭档"} · 预计动手 ${load(side)} 分钟',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: p.accent,
-                      fontSize: 16,
-                    ),
+          const SizedBox(height: 8),
+          for (final (i, d) in menu.indexed)
+            Builder(
+              builder: (context) {
+                final kept = brief.locked.contains(d.id);
+                final ownerLane = brief.dishOwners[d.id];
+                final ownerName =
+                    ownerLane != null ? cookNames[ownerLane] : null;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      RecipeThumbnail(dish: d),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              d.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: Wc.fontSans,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: p.ink,
+                              ),
+                            ),
+                            Text(
+                              [
+                                d.mealCourse.label,
+                                '约 ${d.estimatedMinutes} 分钟',
+                                if (ownerName != null) '负责：$ownerName',
+                              ].join(' · '),
+                              style: TextStyle(
+                                fontFamily: Wc.fontSans,
+                                fontSize: 12,
+                                color: p.inkSoft,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: kept ? '取消保留' : '保留这道菜',
+                        onPressed: () {
+                          final locks = Set.of(brief.locked);
+                          if (!locks.add(d.id)) locks.remove(d.id);
+                          setState(() => brief = brief.copyWith(locked: locks));
+                        },
+                        icon: Icon(
+                          kept ? Icons.lock_rounded : Icons.lock_open_rounded,
+                          size: 18,
+                          color: kept ? p.accent : p.inkSoft,
+                        ),
+                      ),
+                      if (!kept) ...[
+                        IconButton(
+                          tooltip: '换掉${d.name}',
+                          onPressed: () => pick(i),
+                          icon: Icon(
+                            Icons.swap_horiz_rounded,
+                            color: p.inkSoft,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: '移除${d.name}',
+                          onPressed: menu.length <= 1
+                              ? null
+                              : () => change(List.of(menu)..removeAt(i)),
+                          icon: Icon(
+                            Icons.remove_circle_outline,
+                            size: 19,
+                            color: p.inkSoft,
+                          ),
+                        ),
+                      ] else
+                        Text(
+                          '已保留',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: p.accent,
+                          ),
+                        ),
+                    ],
                   ),
-                  for (final d in widget.menu.where(
-                    (d) => owners[d.id] == side,
-                  ))
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: RecipeThumbnail(dish: d),
-                      title: Text(d.name),
-                      subtitle: Text(
-                        '${d.steps.length} 步 · ${d.estimatedMinutes} 分钟',
-                      ),
-                      trailing: TextButton(
-                        onPressed: busy
-                            ? null
-                            : () => setState(() {
-                                owners[d.id] = 3 - side;
-                                refresh();
-                              }),
-                        child: Text(side == 1 ? '交给搭档' : '交给我'),
-                      ),
-                    ),
-                  if (!owners.containsValue(side)) const Text('请从另一侧分一道菜过来'),
-                ],
-              ),
+                );
+              },
             ),
-          const Text('横放手机左右跟做，竖屏上下跟做。点菜名切换手头的菜，计时到点后请检查并确认。'),
+          Divider(height: 16, color: p.line),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              TextButton.icon(
+                onPressed: menu.length >= 8 ? null : () => pick(null),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('加一道'),
+              ),
+              TextButton.icon(
+                onPressed: menu.every((d) => brief.locked.contains(d.id))
+                    ? null
+                    : reroll,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('换一桌'),
+              ),
+            ],
+          ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.all(16),
-        child: FilledButton(
-          onPressed: busy || owners.values.toSet().length != 2 ? null : start,
-          child: const Text('开始双人跟做'),
-        ),
+    );
+  }
+
+  /// 任务 07：统一人员分工卡（1 人自动单人并行，2 人及以上无缝切换智能分工 / 自主分工）
+  Widget crewDivisionSection() {
+    final p = WcPalette.of(context);
+    return WcCard(
+      radius: Wc.radiusLg,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '备餐分工 · ${CrewRoster.modeLabel(crew.length)}',
+                      style: TextStyle(
+                        fontFamily: Wc.fontSans,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: p.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      CrewRoster.summaryNames(crew),
+                      style: TextStyle(
+                        fontFamily: Wc.fontSans,
+                        fontSize: 12.5,
+                        color: p.inkSoft,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                key: const ValueKey('menu-edit-crew-btn'),
+                onPressed: editCrewFromMenu,
+                icon: const Icon(Icons.people_outline_rounded, size: 17),
+                label: const Text('调整人员'),
+              ),
+            ],
+          ),
+          if (crew.length >= 2) ...[
+            const SizedBox(height: 12),
+            WcLiquidSegmented(
+              key: const ValueKey('menu-division-mode-segmented'),
+              options: const ['智能分工', '自主分工'],
+              index: isManualSplit ? 1 : 0,
+              height: 38,
+              radius: 20,
+              accentActiveText: true,
+              onChanged: (i) => setSplitMode(i == 1),
+            ),
+            const SizedBox(height: 12),
+            if (!isManualSplit) ...[
+              Text(
+                '系统已结合各位专长、厨具数量与并行窗口自动排程：',
+                style: TextStyle(
+                  fontFamily: Wc.fontSans,
+                  fontSize: 12.5,
+                  color: p.inkSoft,
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (var lane = 1; lane <= crew.length; lane++) ...[
+                if (lane > 1) const SizedBox(height: 8),
+                Row(
+                  children: [
+                    CookAvatarBadge(member: crew[lane - 1], size: 32),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        crew[lane - 1].name,
+                        style: TextStyle(
+                          fontFamily: Wc.fontSans,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: p.ink,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '预计动手 ${cookLoad(lane)} 分钟',
+                      style: TextStyle(
+                        fontFamily: Wc.fontSans,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: p.accent,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ] else ...[
+              Text(
+                '为每道菜指定负责人，系统仍会自动协调锅具冲突与并行时间：',
+                style: TextStyle(
+                  fontFamily: Wc.fontSans,
+                  fontSize: 12.5,
+                  color: p.inkSoft,
+                ),
+              ),
+              const SizedBox(height: 10),
+              // 各人员负载概览胶囊
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (var lane = 1; lane <= crew.length; lane++)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.subtle,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: p.line),
+                      ),
+                      child: Text(
+                        '${crew[lane - 1].name} · ${cookLoad(lane)} 分',
+                        style: TextStyle(
+                          fontFamily: Wc.fontSans,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: p.ink,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              for (final (idx, dish) in menu.indexed) ...[
+                if (idx > 0) Divider(height: 14, color: p.line),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        dish.name,
+                        style: TextStyle(
+                          fontFamily: Wc.fontSans,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: p.ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        for (var lane = 1; lane <= crew.length; lane++)
+                          ChoiceChip(
+                            key: ValueKey('assign-${dish.id}-$lane'),
+                            label: Text(
+                              crew[lane - 1].name,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            selected: brief.dishOwners[dish.id] == lane,
+                            showCheckmark: false,
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (_) => assignDishOwner(dish.id, lane),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ],
+        ],
       ),
     );
   }

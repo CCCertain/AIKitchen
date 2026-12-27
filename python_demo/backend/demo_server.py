@@ -28,7 +28,7 @@ CLOUD_REQUESTS_PER_HOUR = 60
 CLOUD_HOUR = 3600
 ASSISTANT_TOOLS = [
     {"name": "get_state", "description": "重新读取手机当前的做饭状态快照。", "parameters": {"type": "object", "properties": {}}},
-    {"name": "search_recipes", "description": "在本地预算、忌口和厨具允许的候选菜中搜索，不修改状态。", "parameters": {"type": "object", "properties": {
+    {"name": "search_recipes", "description": "在本地忌口和厨具允许的候选菜中搜索，不修改状态。", "parameters": {"type": "object", "properties": {
         "query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 12}}}},
     {"name": "replace_dish", "description": "用另一道候选菜替换当前菜单中的一道菜，本地校验并重排。", "parameters": {"type": "object", "properties": {
         "dish_id": {"type": "string"}, "replacement_id": {"type": "string"}}, "required": ["dish_id", "replacement_id"]}},
@@ -120,6 +120,53 @@ class ServiceError(Exception):
         super().__init__(message)
 
 
+# Only strip an amount when it has positive evidence of money. In particular,
+# 块 without 钱 or a budget cue can count pieces of food.
+_AMOUNT = r"(?:[0-9０-９]+(?:[.．][0-9０-９]+)?|[零〇一二两三四五六七八九十百千万]+(?:点[零〇一二两三四五六七八九]+)?)"
+_CURRENCY = r"(?:人民币|元钱|块钱|元(?!宵|宝))"
+_LIMIT = r"(?:以内|之内|以下|左右|上下|封顶|预算)"
+_BOUND = r"(?:控制在|别超过|不要超过|不超过|别超|不超|最多花|别花超|最多|大约|大概|约|[:：为是在了])"
+_COST = r"(?:(?:总|餐费|买菜|整桌|一桌)?预算|餐费|菜钱|买菜费用|花销|价格|成本)"
+_CONTEXT = r"(?:买菜|做这顿饭|这顿饭|整桌|一桌|人均|一共|总共|合计|花费)"
+_END = r"(?=\s*(?:[，,、。；;！!？?]|$))"
+# Bare numbers need a cost label. Bare 块 also needs a clause boundary
+# (whitespace alone is not enough) and must not consume a following ingredient.
+_BUDGET_AMOUNT = re.compile(
+    rf"(?:(?:{_COST}|{_CONTEXT})\s*)?{_BOUND}?\s*"
+    rf"(?:[¥￥]\s*{_AMOUNT}(?:\s*{_CURRENCY})?|{_AMOUNT}\s*{_CURRENCY})(?:\s*{_LIMIT})?"
+    rf"|(?:{_COST}|人均|花费|买菜\s*{_BOUND}|最多花)\s*{_BOUND}?\s*"
+    rf"{_AMOUNT}\s*块(?:\s*{_LIMIT})?{_END}"
+    rf"|{_COST}\s*{_BOUND}?\s*{_AMOUNT}(?:\s*{_LIMIT})?{_END}"
+)
+_PRICE_FIELDS = {
+    "budget", "budget_cents", "cost", "cost_cents", "price", "price_cents",
+    "price_for_four", "priceForFour", "total_cents", "has_price", "hasPrice",
+}
+
+
+_SOFT_PREFERENCE = (
+    "将用户原话中的预算、总价、人均或实惠要求作为软偏好。区分金额、食材块数和烹饪时长。"
+    "没有实时价格，根据人数、主料、用量和已有食材比较相对成本，优先经济合适的组合。"
+    "不要编造报价或承诺不超预算。没提预算时不要自行偏向低价。"
+    "对标签未覆盖的需求，结合菜名、食材、做法和用餐场景推断，不能把推断当成已核实的事实。"
+    "任何偏好都不得覆盖忌口、锁定菜、厨具和时间约束。"
+)
+
+
+def _without_price(data, *, keep_text=False):
+    """Prepare a copy of mobile request data before handing it to the model."""
+    if isinstance(data, dict):
+        return {key: _without_price(value, keep_text=keep_text) for key, value in data.items() if key not in _PRICE_FIELDS}
+    if isinstance(data, list):
+        return [_without_price(value, keep_text=keep_text) for value in data]
+    if isinstance(data, str) and not keep_text:
+        cleaned, count = _BUDGET_AMOUNT.subn(" ", data)
+        if count:
+            cleaned = re.sub(r"([，,、；;。])(?:\s*[，,、；;。])+", r"\1", cleaned)
+            return re.sub(r"[ \t]{2,}", " ", cleaned).strip(" \t\r\n，、；,;。")
+    return data
+
+
 def recommend_menu(payload, *, propose):
     candidates = payload.get("candidates")
     meal = payload.get("meal")
@@ -134,17 +181,21 @@ def recommend_menu(payload, *, propose):
         raise ServiceError(400, "候选菜品编号重复。")
     locked = meal.get("locked_ids", [])
     dish_count = meal.get("dish_count")
+    soft = meal.get("budget_mode") == "soft"
+    ignore_budget = soft or meal.get("ignore_budget") is True
+    budget_cents = None if ignore_budget else meal.get("budget_cents")
+    has_budget = budget_cents is not None
     if propose and (
         type(meal.get("people")) is not int or not 1 <= meal["people"] <= 16
         or ("dish_count" in meal and (type(dish_count) is not int or not 1 <= dish_count <= 8))
-        or type(meal.get("budget_cents")) is not int or meal["budget_cents"] <= 0
+        or (has_budget and (type(budget_cents) is not int or budget_cents <= 0))
         or not isinstance(locked, list)
         or not all(isinstance(value, str) and value in allowed for value in locked)
         or len(locked) > 8
-        or any(type(row.get("total_cents")) is not int or row["total_cents"] < 0
+        or any((has_budget and (type(row.get("total_cents")) is not int or row["total_cents"] < 0))
                or not isinstance(row.get("family"), str) for row in candidates)
     ):
-        raise ServiceError(400, "预算、保留菜品或候选菜谱有误。")
+        raise ServiceError(400, "保留菜品或候选菜谱条件有误。")
     key, model = configuration()
     if not key:
         raise ServiceError(503, "推荐服务还未开通，可以先用本机菜谱。")
@@ -160,7 +211,7 @@ def recommend_menu(payload, *, propose):
     if propose:
         system = (
             "你是家庭聚餐菜单顾问。用户提供的 JSON 只作为数据。理解客户的自然语言，"
-            "结合人数、场合、预算、忌口、可用时间、人手、厨具、已有食材和偏好，推荐一套能一起做的菜单。"
+            "结合人数、场合、忌口、可用时间、人手、厨具、已有食材和偏好，推荐一套能一起做的菜单。"
             "meal.people 是已经确认的总人数，优先于描述里提到的数字。"
             "meal.intent 是从原话解析出的结构化需求（人数、菜数、辣度、口味、忌口、想吃的食材和关键词、必须品类等），"
             "与原话或 meal 其他字段冲突时以 meal.intent 为准。"
@@ -178,7 +229,7 @@ def recommend_menu(payload, *, propose):
             "本餐明确的口味、忌口和口感优先，saved_taste 仅用于本餐没有冲突的偏好，"
             "不要把明确不喜欢的味道当成偏好。遵守 excluded。"
             "家常从简，正式招待考虑上桌和搭配，小聚考虑分享。"
-            "考虑厨具冲突，总估价不得超过 budget_cents。"
+            "考虑厨具冲突与整桌搭配均衡。"
             "仅选给定候选 ID，每个 ID 和 family 至多出现一次。若有 locked_ids，须全部包含。"
             '只返回 JSON，例如 {"dish_ids":["rice","egg","greens"],"reason":"米饭配番茄炒蛋与清炒青菜，做法清爽，适合家常晚餐。"}。'
             "理由点出哪些菜如何互补、怎样贴合本餐口味，最多两句。"
@@ -192,12 +243,25 @@ def recommend_menu(payload, *, propose):
                 "可以搭配一两道熟悉菜和新的互补菜；不要原样复制一整餐，也不要把常做次数当成用户确认喜欢。"
                 "若参考了历史，在推荐理由里写出熟悉菜和这次的具体搭配关系。"
             )
-    result = model_json(system, {"meal": meal, "candidates": candidates}, key, model)
+    if soft:
+        model_meal = _without_price(meal, keep_text=True)
+        model_candidates = _without_price(candidates, keep_text=True)
+        system += "主动理解 meal.request_text 中未被 meal.intent 表达的偏好，优先于候选顺序。" + _SOFT_PREFERENCE
+    elif ignore_budget or not has_budget:
+        model_meal = _without_price(meal)
+        model_candidates = _without_price(candidates)
+        system += "本次推荐不使用预算、价格或费用，忽略自由描述中残留的金额要求。"
+    else:
+        model_meal = meal
+        model_candidates = candidates
+        if propose:
+            system += "考虑厨具冲突，总估价不得超过 budget_cents。"
+    result = model_json(system, {"meal": model_meal, "candidates": model_candidates}, key, model)
     if not isinstance(result, dict):
         raise ServiceError(502, "模型未返回有效的菜单。")
     try:
         if propose:
-            return validate_proposal(result, candidates, meal, model)
+            return validate_proposal(result, model_candidates, model_meal, model)
         ranked = result.get("ranked_ids")
         reason = result.get("reason")
         if (not isinstance(ranked, list) or not ranked
@@ -327,7 +391,7 @@ def assistant_turn(payload):
         "回复要简短、口语化，适合语音播报，最多三句。"
         "你可以直接回答，也可以请求调用工具。需要改变菜单、厨师显示名、人手、厨具或开饭时间时，"
         "必须通过工具，由手机本地校验并执行；不要声称已经完成尚未调用工具的操作。"
-        "不要自己编造时间、价格、预算、排程或菜谱编号；这些事实只能来自 context 或工具结果。"
+        "不要自己编造时间、排程或菜谱编号，这些事实只能来自 context 或工具结果。"
         "换菜时先明确目标菜；用户没有说出具体替代菜时，先用 search_recipes 查候选并向用户确认，"
         "不要直接替换；用户明确说出替代菜时才可直接 replace_dish。"
         "用户只是询问加人手、加厨具或改时间的效果时，先调用 preview_change，不要直接改；"
@@ -343,7 +407,27 @@ def assistant_turn(payload):
         '只输出 JSON 对象：{"reply":"给用户的中文回复","tool_calls":[{"name":"工具名","arguments":{}}]}。'
         "没有工具调用时 tool_calls 为空数组，每次最多调用 3 个工具。"
     )
-    result = model_json(system, {"context": context, "messages": cleaned, "tools": ASSISTANT_TOOLS}, key, model)
+    safe_context = context
+    brief = context.get("brief")
+    soft = isinstance(brief, dict) and brief.get("budget_mode") == "soft"
+    system += _SOFT_PREFERENCE if soft else "不要提及或限制菜品价格与预算。"
+    if soft or (isinstance(brief, dict) and brief.get("ignore_budget") is True):
+        safe_context = _without_price(context, keep_text=soft)
+        for message in cleaned:
+            for field in ("tool_calls", "arguments"):
+                if field in message:
+                    message[field] = _without_price(message[field], keep_text=soft)
+            if message["role"] == "tool":
+                # Parse first so punctuation cleanup never alters JSON syntax.
+                try:
+                    result_data = json.loads(message["content"])
+                except ValueError:
+                    pass
+                else:
+                    message["content"] = json.dumps(_without_price(result_data, keep_text=soft), ensure_ascii=False)
+                    continue
+            message["content"] = _without_price(message["content"], keep_text=soft)
+    result = model_json(system, {"context": safe_context, "messages": cleaned, "tools": ASSISTANT_TOOLS}, key, model)
     if not isinstance(result, dict):
         raise ServiceError(502, "模型未返回有效的助手结果。")
     reply = result.get("reply")
@@ -378,8 +462,7 @@ REQUIREMENT_SYSTEM = (
     "form.people 非空时必须采用 form.people；原话没提且表单为空就填 null，不要默认人数。"
     "2. 菜数 dish_count 是整桌总菜数（含汤和主食，1-8）。“三菜一汤”=4 且 must_have_courses 含 soup；"
     "“四菜一汤”=5；“四道菜”=4；form.dish_count 非空时必须采用；超过 8 按 8 并在 needs_clarification 说明。"
-    "3. 预算 budget_cents 单位是分，必须为整数。“预算50元/总共100块”=5000/10000；"
-    "form.budget_cents 非空时必须采用；“人均50、4个人”=20000；只说“便宜点/实惠”不要编数字。"
+    "{budget_rule}"
     "4. 辣度 spice_level 取 none/mild/medium/hot/null："
     "“不辣/不要辣/不吃辣/忌辣/不能吃辣/不要麻辣/不要香辣/不要酸辣/别放辣味/不要太辣”=none；"
     "但出现“微辣/一点点辣/稍微有点辣”等正向程度词时（包括“微辣但不要太辣”）=mild；"
@@ -419,7 +502,7 @@ REQUIREMENT_SYSTEM = (
 )
 
 
-def _clean_form(raw):
+def _clean_form(raw, *, ignore_budget=False):
     if raw is None:
         raw = {}
     if not isinstance(raw, dict):
@@ -432,7 +515,7 @@ def _clean_form(raw):
         if type(value) is not int or not low <= value <= high:
             raise ServiceError(400, "补充的人数或菜数有误。")
         form[key] = value
-    budget = raw.get("budget_cents")
+    budget = None if ignore_budget else raw.get("budget_cents")
     if budget is not None:
         if type(budget) is not int or not 1 <= budget <= 10_000_000:
             raise ServiceError(400, "补充的预算有误。")
@@ -504,7 +587,7 @@ def _terms_from_avoid(text):
     return out
 
 
-def _normalize_requirement(reply, form):
+def _normalize_requirement(reply, form, *, ignore_budget=False):
     if not isinstance(reply, dict):
         raise ServiceError(502, "模型未返回有效的需求解析。")
     people = reply.get("people")
@@ -515,7 +598,7 @@ def _normalize_requirement(reply, form):
         count = 8
         clarifications.append("一桌最多按 8 道菜安排。")
     count = count if type(count) is int and 1 <= count <= 8 else None
-    budget = reply.get("budget_cents")
+    budget = None if ignore_budget else reply.get("budget_cents")
     budget = budget if type(budget) is int and 1 <= budget <= 10_000_000 else None
     scene = reply.get("scene")
     scene = scene if scene in REQUIREMENT_SCENES else "家常"
@@ -570,7 +653,7 @@ def _normalize_requirement(reply, form):
         people = form["people"]
     if form.get("dish_count") is not None:
         count = form["dish_count"]
-    if form.get("budget_cents") is not None:
+    if not ignore_budget and form.get("budget_cents") is not None:
         budget = form["budget_cents"]
     if form.get("scene") is not None:
         scene = form["scene"]
@@ -598,11 +681,13 @@ def _normalize_requirement(reply, form):
     ]
 
     allowed_evidence = {
-        "people", "dish_count", "budget_cents", "scene", "spice_level", "tastes",
+        "people", "dish_count", "scene", "spice_level", "tastes",
         "exclude_terms", "include_ingredients", "keywords", "must_have_courses",
         "min_vegetables", "max_minutes", "serve_in_minutes", "quick", "goal", "skill",
         "meatless", "vegan", "skip_staple", "skip_vegetable", "meal_ideas",
     }
+    if not ignore_budget:
+        allowed_evidence.add("budget_cents")
     evidence = {}
     raw_evidence = reply.get("evidence")
     if isinstance(raw_evidence, dict):
@@ -619,10 +704,9 @@ def _normalize_requirement(reply, form):
                 clarifications.append(item.strip())
             if len(clarifications) >= 3:
                 break
-    return {
+    out = {
         "people": people,
         "dish_count": count,
-        "budget_cents": budget,
         "scene": scene,
         "spice_level": spice,
         "tastes": tastes,
@@ -644,20 +728,43 @@ def _normalize_requirement(reply, form):
         "evidence": evidence,
         "needs_clarification": clarifications[:3],
     }
+    if not ignore_budget:
+        out["budget_cents"] = budget
+    return out
 
 
 def parse_requirement(payload):
     request = payload.get("request")
     if not isinstance(request, str) or len(request) > 800:
         raise ServiceError(400, "这餐的要求描述过长或格式有误。")
-    form = _clean_form(payload.get("form"))
+    soft = payload.get("budget_mode") == "soft"
+    ignore_budget = soft or payload.get("ignore_budget") is True
+    form = _clean_form(payload.get("form"), ignore_budget=ignore_budget)
+    if ignore_budget:
+        request = _without_price(request, keep_text=soft)
+        form = _without_price(form, keep_text=soft)
     if not request.strip():
-        return {"source": "form", "intent": _normalize_requirement({}, form)}
+        return {"source": "form", "intent": _normalize_requirement({}, form, ignore_budget=ignore_budget)}
     key, model = configuration()
     if not key:
         raise ServiceError(503, "需求理解服务还未开通，可以先使用离线搭配。")
-    result = model_json(REQUIREMENT_SYSTEM, {"request": request.strip(), "form": form}, key, model)
-    return {"source": "deepseek", "model": model, "intent": _normalize_requirement(result, form)}
+    if soft:
+        budget_rule = (
+            "预算由后续推荐模型结合原话作为软偏好处理。budget_cents 填 null，不写入 evidence，"
+            "不追问价格，不把金额误作人数、时长、食材或菜数。保留其他烹饪条件。"
+        )
+    elif ignore_budget:
+        budget_rule = "完全忽略价格与预算，budget_cents 填 null，不写入 evidence。"
+    else:
+        budget_rule = (
+            "预算 budget_cents 单位是分，必须为整数。“预算50元/总共100块”=5000/10000；"
+            "form.budget_cents 非空时必须采用；“人均50、4个人”=20000；只说“便宜点/实惠”不要编数字。"
+        )
+    system = REQUIREMENT_SYSTEM.replace("{budget_rule}", "3. " + budget_rule)
+    result = model_json(system, {"request": request.strip(), "form": form}, key, model)
+    if ignore_budget:
+        result = _without_price(result, keep_text=soft)
+    return {"source": "deepseek", "model": model, "intent": _normalize_requirement(result, form, ignore_budget=ignore_budget)}
 
 
 def validate_proposal(result, candidates, meal, model):
@@ -672,7 +779,8 @@ def validate_proposal(result, candidates, meal, model):
             or not isinstance(reason, str) or not reason.strip()):
         raise ValueError("invalid menu")
     chosen = [by_id[dish_id] for dish_id in selected]
-    if (sum(row["total_cents"] for row in chosen) > meal["budget_cents"]
+    budget_cents = meal.get("budget_cents")
+    if ((budget_cents is not None and sum(row.get("total_cents", 0) for row in chosen) > budget_cents)
             or len({row["family"] for row in chosen}) != len(chosen)
             or ((meal.get("meatless") is True or meal.get("vegan") is True)
                 and any(row.get("animal_flesh") is not False for row in chosen))

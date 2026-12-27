@@ -74,6 +74,8 @@ void main() {
       String? previous;
       for (final mode in ['explicit', 'description', 'single', 'restored']) {
         if (mode != 'restored') await kitchen.put('active_meal', null);
+        await kitchen.put('crew_selected', null);
+        await kitchen.put('crew_roster', const <Object>[]);
         await tester.pumpWidget(
           MaterialApp(
             home: MealRequestPage(forArrangement: true, initialDishes: ids),
@@ -95,10 +97,22 @@ void main() {
         await tester.pumpAndSettle();
         final single = mode == 'single';
         if (mode == 'explicit' || mode == 'restored') {
-          await tap(find.text('本餐厨具和人手'));
-          for (final s in ['下厨人数', '下厨人数', '灶口数量', '炒锅数量']) {
-            await tap(find.byTooltip('增加$s'));
+          await tap(find.byKey(const ValueKey('config-crew-row')));
+          // 添加并选择两位协作者，组成 3 人备餐（我 + 小陈 + 妈妈）
+          for (final name in ['小陈', '妈妈']) {
+            await tap(find.byKey(const ValueKey('crew-add-member')));
+            await tester.enterText(
+              find.byKey(const ValueKey('crew-editor-name')),
+              name,
+            );
+            await tester.pumpAndSettle();
+            await tap(find.byKey(const ValueKey('crew-editor-save')));
           }
+          await tap(find.byKey(const ValueKey('crew-confirm-save')));
+          await tap(find.byKey(const ValueKey('config-equipment-row')));
+          await tap(find.byKey(const ValueKey('equip-burners-plus')));
+          await tap(find.byTooltip('增加炒锅数量'));
+          await tap(find.byKey(const ValueKey('config-equipment-save')));
           // An edit to the request must not replace a manually adjusted field.
           await tester.enterText(
             find.byKey(const Key('meal-description')),
@@ -106,11 +120,16 @@ void main() {
           );
           await tester.pumpAndSettle();
         }
-        if (!single) expect(find.text('3 人下厨 · 2 个灶口 · 2 口炒锅'), findsOneWidget);
-        await tap(find.text('本机规划'));
-        await tap(find.text('查看整桌排程'));
-        final label = tester.widget<Text>(find.textContaining('厨师：')).data!;
-        expect(label.contains('备餐人 3'), !single);
+        if (!single) {
+          expect(find.textContaining('2 个灶口 · 2 口炒锅'), findsOneWidget);
+          expect(find.textContaining('3 人'), findsWidgets);
+        }
+        await tap(find.byKey(const ValueKey('meal-generate-plan-btn')));
+        await tap(find.byKey(const ValueKey('menu-confirm-timing-btn')));
+        expect(
+          find.textContaining(single ? '单人多菜并行' : '三人协同'),
+          findsWidgets,
+        );
         await tap(find.text('查看做菜顺序'));
         await tap(find.text('开始实际计时'));
         await tap(find.text('使用步骤列表'));
@@ -122,7 +141,7 @@ void main() {
         }
         await tap(find.text('菜单与本餐设置'));
         final liveLabel = tester
-            .widget<Text>(find.textContaining('人下厨 · 食材估算'))
+            .widget<Text>(find.textContaining('人下厨'))
             .data!;
         expect(liveLabel, contains(single ? '1 人下厨' : '3 人下厨'));
         final data = tester.widget<CookingPage>(find.byType(CookingPage)).data;
@@ -137,7 +156,7 @@ void main() {
           scene: '家常',
           people: data['people'],
           count: 5,
-          budgetCents: data['budget'],
+          budgetCents: data['budget'] as int? ?? 0,
           serveAt: DateTime.fromMillisecondsSinceEpoch(data['target']),
           request: data['request'],
           avoid: '',

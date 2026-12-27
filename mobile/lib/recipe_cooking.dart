@@ -8,6 +8,7 @@ import 'kitchen_store.dart';
 import 'meal_planner.dart';
 import 'recipe_cooking_steps.dart';
 import 'recipe_step_visual.dart';
+import 'step_title_formatter.dart';
 
 const _sessions = 'recipe_cooking';
 
@@ -418,7 +419,7 @@ class _RecipeCookingPageState extends State<RecipeCookingPage> {
           LinearProgressIndicator(value: (_index + 1) / _steps.length),
           const SizedBox(height: 18),
           Text(
-            step.title,
+            formatStepTitle(step.title),
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w700,
             ),

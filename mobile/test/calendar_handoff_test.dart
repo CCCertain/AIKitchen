@@ -102,8 +102,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tap('安排这餐');
-      expect(find.text('3 人下厨 · 2 个灶口 · 2 口炒锅'), findsOneWidget);
-      for (final label in ['本机规划', '查看整桌排程', '查看做菜顺序', '开始实际计时', '使用步骤列表']) {
+      expect(find.textContaining('2 个灶口 · 2 口炒锅'), findsOneWidget);
+      expect(find.textContaining('3 人'), findsWidgets);
+      for (final label in [
+        '生成整桌方案',
+        '确认开饭时间',
+        '查看做菜顺序',
+        '开始实际计时',
+        '使用步骤列表',
+      ]) {
         await tap(label);
       }
       final data = kitchen.object('active_meal');

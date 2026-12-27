@@ -1129,8 +1129,8 @@ class MealBrief {
     required this.scene,
     required this.people,
     required this.count,
-    required this.budgetCents,
-    this.usesDefaultBudget = false,
+    this.budgetCents = 0,
+    this.usesDefaultBudget = true,
     this.dishOwners = const {},
     required this.serveAt,
     required this.request,
@@ -1322,13 +1322,11 @@ class MealBrief {
       RegExp(r'不(?:想|能)?吃(?:蔬菜|素菜)|不要(?:蔬菜|素菜)|只(?:想)?吃肉').hasMatch(_dietText);
 
   List<Dish> candidates({bool requirePrices = false}) => dishes.where((dish) {
-    if (requirePrices && !dish.hasPrice) return false;
     if (dish.steps.any(
       (step) => step.needs.any((need) => resources[need]?.isNotEmpty != true),
     )) {
       return false;
     }
-    if (dish.costCents(people) > budgetCents) return false;
     return allowsIngredients(dish);
   }).toList();
 
@@ -1521,7 +1519,7 @@ class MealBrief {
     'occasion': scene,
     'people': people,
     if (includeDishCount) 'dish_count': count,
-    'budget_cents': budgetCents,
+    'budget_mode': 'soft',
     'serve_at': serveAt.toIso8601String(),
     'request_text': request,
     if (savedTaste.trim().isNotEmpty) 'saved_taste': savedTaste,
@@ -1549,7 +1547,7 @@ class MealBrief {
       ],
     'goal': goal,
     'skill': skill,
-    if (intent != null) 'intent': intent!.toJson(),
+    if (intent != null) 'intent': intent!.toJson(includeBudget: false),
   };
 }
 
@@ -1903,11 +1901,6 @@ List<Dish> shortlistRecipes(MealBrief brief, List<Dish> candidates, int limit) {
       if (chosen.length >= limit) break;
       chosen.add(option);
     }
-    if (chosen.length < limit && limit >= 18) {
-      chosen.add(
-        options.reduce((a, b) => a.priceForFour <= b.priceForFour ? a : b),
-      );
-    }
   }
   final catalogCount =
       (limit ~/ 4) - chosen.where((dish) => dish.profile != null).length;
@@ -2013,7 +2006,7 @@ List<Dish> chooseMenu(
     final names = dishes
         .where((dish) => missing.contains(dish.id))
         .map((dish) => dish.name);
-    throw MealProblem('保留的${names.join('、')}与厨具、预算或忌口冲突，请核对条件。');
+    throw MealProblem('保留的${names.join('、')}与厨具或忌口冲突，请核对条件。');
   }
   final reserved = candidates
       .where((dish) => brief.locked.contains(dish.id))
@@ -2025,7 +2018,7 @@ List<Dish> chooseMenu(
     throw const MealProblem('保留菜品数超过计划菜数，请增加菜数或取消部分保留。');
   }
   if (candidates.length < brief.count) {
-    throw MealProblem('现有厨具、预算和忌口下只有 ${candidates.length} 道候选。可以减少菜数或补充厨具。');
+    throw MealProblem('现有厨具和忌口下只有 ${candidates.length} 道候选。可以减少菜数或补充厨具。');
   }
   final rankedDishes = {for (final dish in candidates) dish.id: dish};
   candidates = {
@@ -2069,24 +2062,9 @@ List<Dish> chooseMenu(
   final options = candidates
       .where((dish) => !families.contains(dish.family))
       .toList();
-  final needed = brief.count - reserved.length;
-  // A suffix cost bound avoids completing branches that cannot fit the budget.
-  final minimum = List.generate(
-    options.length + 1,
-    (_) => List<int>.filled(needed + 1, 1 << 30)..[0] = 0,
-  );
-  for (var i = options.length - 1; i >= 0; i--) {
-    for (var k = 1; k <= needed; k++) {
-      minimum[i][k] = math.min(
-        minimum[i + 1][k],
-        options[i].costCents(brief.people) + minimum[i + 1][k - 1],
-      );
-    }
-  }
 
-  void search(int next, int cost, int points) {
+  void search(int next, int points) {
     final left = brief.count - selected.length;
-    if (cost + minimum[next][left] > brief.budgetCents) return;
     final penalty = _mixPenalty(brief, roleCounts, brief.count, left);
     if (penalty > bestPenalty) return;
     if (left == 0) {
@@ -2126,12 +2104,11 @@ List<Dish> chooseMenu(
     final lastIndex = options.length - left;
     for (var i = next; i <= lastIndex; i++) {
       final dish = options[i];
-      final nextCost = cost + dish.costCents(brief.people);
-      if (nextCost > brief.budgetCents || !families.add(dish.family)) continue;
+      if (!families.add(dish.family)) continue;
       final role = dish.tableRole.index;
       roleCounts[role]++;
       selected.add(dish);
-      search(i + 1, nextCost, points + bonuses[dish.id]!);
+      search(i + 1, points + bonuses[dish.id]!);
       selected.removeLast();
       roleCounts[role]--;
       families.remove(dish.family);
@@ -2140,12 +2117,11 @@ List<Dish> chooseMenu(
 
   search(
     0,
-    reserved.fold(0, (cost, dish) => cost + dish.costCents(brief.people)),
     reserved.fold(0, (score, dish) => score + bonuses[dish.id]!),
   );
   final menu = best;
   if (menu == null) {
-    throw const MealProblem('当前预算不足以搭配这么多道菜，请减少菜数或提高预算。');
+    throw const MealProblem('当前厨具和忌口条件下无法搭配这么多道菜，请减少菜数或调整条件。');
   }
   const order = ['凉菜', '主菜', '热菜', '蔬菜', '汤', '主食'];
   menu.sort((a, b) => order.indexOf(a.kind).compareTo(order.indexOf(b.kind)));
