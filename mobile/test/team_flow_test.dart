@@ -133,10 +133,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('timing-start-cooking')));
       await tester.pumpAndSettle();
-      if (find.text('使用步骤列表').evaluate().isNotEmpty) {
-        await tester.tap(find.text('使用步骤列表'));
-        await tester.pumpAndSettle();
-      }
+      expect(find.text('使用步骤列表'), findsNothing);
       expect(find.byType(SharedCooking), findsOneWidget);
       final saved = kitchen.object('active_meal');
       expect(saved['dish_ids'], menu.map((d) => d.id).toList());

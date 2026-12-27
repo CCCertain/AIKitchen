@@ -93,9 +93,9 @@ void main() {
       );
       await tester.tap(find.text('执行测试菜单'));
       await tester.pumpAndSettle();
-      expect(find.text('使用步骤列表'), findsOneWidget);
-      expect(find.text('进入 3D 厨房'), findsOneWidget);
-      await tester.tap(find.text('进入 3D 厨房'));
+      expect(find.text('使用步骤列表'), findsNothing);
+      expect(find.text('进入 3D 厨房'), findsNothing);
+      await tester.tap(find.byTooltip('切换到 3D 厨房'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('kitchen-3d-canvas')), findsOneWidget);
       expect(find.textContaining('再下一步'), findsOneWidget);
@@ -143,6 +143,8 @@ void main() {
         },
         'events': <Object>[],
       };
+      // 和实际开餐一致，先绑定本条测试的餐次，不得接管上一餐。
+      await kitchen.put('active_meal', data);
       await tester.pumpWidget(
         MaterialApp(
           home: CookingPage(
@@ -211,7 +213,7 @@ void main() {
         (kitchen.object('active_meal')['facts'] as Map)['rice-2']['status'],
         'running',
       );
-      await tester.tap(find.byTooltip('切换到步骤列表'));
+      await tester.tap(find.byTooltip('返回跟做'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('kitchen-3d-canvas')), findsNothing);
       final finished = find.textContaining('已处理');

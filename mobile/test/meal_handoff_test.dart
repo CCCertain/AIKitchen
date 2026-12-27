@@ -132,7 +132,7 @@ void main() {
         );
         await tap(find.text('查看做菜顺序'));
         await tap(find.text('开始实际计时'));
-        await tap(find.text('使用步骤列表'));
+        expect(find.text('使用步骤列表'), findsNothing);
         if (mode == 'restored') {
           expect(find.text('还有一餐未结束'), findsOneWidget);
           expect(kitchen.object('active_meal')['id'], previous);

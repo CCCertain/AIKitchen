@@ -552,7 +552,7 @@ void main() {
       expect(find.text('开饭安排'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('timing-start-cooking')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('使用步骤列表'));
+      expect(find.text('使用步骤列表'), findsNothing);
       await tester.pumpAndSettle();
 
       expect(find.byType(SharedCooking), findsOneWidget);

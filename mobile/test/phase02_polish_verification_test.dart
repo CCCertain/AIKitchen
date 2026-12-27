@@ -485,7 +485,7 @@ void main() {
       // 进入实际跟做，核对写入的 preview_windows 首步就是 17:40 且立即可开始
       await tester.tap(find.byKey(const ValueKey('timing-start-cooking')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('使用步骤列表'));
+      expect(find.text('使用步骤列表'), findsNothing);
       await tester.pump(const Duration(milliseconds: 300));
 
       final savedMeal = kitchen.object('active_meal');
@@ -605,7 +605,7 @@ void main() {
       fakeNow = DateTime(2026, 12, 27, 17, 43);
       await tester.tap(find.byKey(const ValueKey('timing-start-cooking')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('使用步骤列表'));
+      expect(find.text('使用步骤列表'), findsNothing);
       await tester.pump(const Duration(milliseconds: 300));
 
       final savedWindows = readPreviewWindows(

@@ -109,10 +109,10 @@ void main() {
         '确认开饭时间',
         '查看做菜顺序',
         '开始实际计时',
-        '使用步骤列表',
       ]) {
         await tap(label);
       }
+      expect(find.text('使用步骤列表'), findsNothing);
       final data = kitchen.object('active_meal');
       expect(data['people'], 5);
       expect(data['cooks'], 3);

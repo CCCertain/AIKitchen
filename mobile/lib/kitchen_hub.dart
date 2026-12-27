@@ -65,11 +65,20 @@ class _KitchenHubState extends State<KitchenHub> {
   @override
   void initState() {
     super.initState();
+    returnToTable.addListener(_showTable);
     kitchen.load().then((_) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) wechefMood.hydrateFromStore();
       });
     });
+  }
+
+  void _showTable() => _change(0);
+
+  @override
+  void dispose() {
+    returnToTable.removeListener(_showTable);
+    super.dispose();
   }
 
   void _change(int index) => setState(() => _tab = index);

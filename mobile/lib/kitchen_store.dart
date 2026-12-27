@@ -123,7 +123,10 @@ class KitchenStore extends ChangeNotifier {
   }) => _mutateChecked<bool>((data) {
     final current = data['active_meal'];
     final matches = current is Map && current['id'] == expectedMealId;
-    if (!matches && !allowAdopt) return false;
+    final empty = current == null || (current is Map && current.isEmpty);
+    if (!matches && !(allowAdopt && empty)) return false;
+    if (!matches && (data['cooked'] as List? ?? const []).any(
+        (row) => row is Map && row['id'] == expectedMealId)) return false;
     if (guard != null && !guard()) return false;
     data['active_meal'] = Map<String, dynamic>.of(updatedMeal);
     return true;
@@ -139,7 +142,10 @@ class KitchenStore extends ChangeNotifier {
   }) => _mutateChecked<bool>((data) {
     final current = data['active_meal'];
     final matches = current is Map && current['id'] == expectedMealId;
-    if (!matches && !allowAdopt) return false;
+    final empty = current == null || (current is Map && current.isEmpty);
+    if (!matches && !(allowAdopt && empty)) return false;
+    if (!matches && (data['cooked'] as List? ?? const []).any(
+        (row) => row is Map && row['id'] == expectedMealId)) return false;
     if (guard != null && !guard()) return false;
     if (cookedRow != null) {
       final existing = ((data['cooked'] as List?) ?? const [])

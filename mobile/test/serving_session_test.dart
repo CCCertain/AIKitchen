@@ -574,6 +574,8 @@ void main() {
         'events': <dynamic>[],
       };
 
+      // 和实际开餐一致，先绑定本条测试的餐次，不得接管上一餐。
+      await kitchen.put('active_meal', data);
       await tester.pumpWidget(
         MaterialApp(
           home: CookingPage(data: data, clock: () => now),
