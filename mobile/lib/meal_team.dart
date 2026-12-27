@@ -1,26 +1,64 @@
 part of 'main.dart';
 
-String _mealTime(DateTime value) {
-  final today = DateTime.now();
-  final day = DateTime(
-    value.year,
-    value.month,
-    value.day,
-  ).difference(DateTime(today.year, today.month, today.day)).inDays;
-  return '${day == 0
-      ? ''
-      : day == 1
-      ? '明天 '
-      : '${value.month}月${value.day}日 '}${_clock(value)}';
-}
-
 mixin _MealEditing on State<_MealRecipesPage> {
   late MealBrief brief = widget.brief;
   late List<Dish> menu = List.of(widget.menu);
   late List<CookMember> crew = List.of(widget.crew);
   late KitchenEquipment currentEquipment = widget.equipment;
   late ServingPlan preview = widget.preview;
+  late DateTime checkedAt = widget.checkedAt;
+  late final Timer _clockPulse;
   bool edited = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _clockPulse = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && ModalRoute.isCurrentOf(context) == true) {
+        refreshPreviewIfNeeded();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockPulse.cancel();
+    super.dispose();
+  }
+
+  // 停留在菜单或从后台返回后，只在跨分钟时重新试排，不改变选菜和分工。
+  void refreshPreviewIfNeeded() {
+    final now = widget.clock();
+    if (now.millisecondsSinceEpoch ~/ minuteMs ==
+        checkedAt.millisecondsSinceEpoch ~/ minuteMs) {
+      return;
+    }
+    final plan = _previewFor(brief, menu, now);
+    setState(() {
+      preview = plan;
+      checkedAt = now;
+    });
+  }
+
+  ServingPlan _previewFor(MealBrief request, List<Dish> selection, DateTime now) =>
+      planMealPreview(
+        request,
+        selection,
+        availableFrom: now,
+        scheduledAt: _scheduledAt,
+        portionBases: kitchen.recipePortionBases,
+      );
+
+  DateTime? get _scheduledAt =>
+      widget.detectedServeAt ?? (widget.initialScheduled ? brief.serveAt : null);
+
+  String get previewLabel {
+    final now = widget.clock();
+    final target = _scheduledAt;
+    if (target != null && !target.isAfter(now)) return '预约时间已过，请在开饭安排中调整';
+    final mode = target == null ? '现在开始' : '预约开饭';
+    return '$mode · 预计 ${formatMealDateTime(preview.readyAt, now)} 上桌';
+  }
 
   Map<int, String> get cookNames => CrewRoster.laneNames(crew);
 
@@ -103,21 +141,10 @@ mixin _MealEditing on State<_MealRecipesPage> {
         nextMenu.map((d) => d.id).toList(),
         fixedCount: nextMenu.length,
       );
-      final now = DateTime.now();
-      final plan = widget.initialScheduled
-          ? planTableForServing(
-              updated,
-              nextMenu,
-              availableFrom: now,
-              portionBases: kitchen.recipePortionBases,
-            )
-          : planTableStartingNow(
-              updated,
-              nextMenu,
-              availableFrom: now,
-              portionBases: kitchen.recipePortionBases,
-            );
+      final now = widget.clock();
+      final plan = _previewFor(updated, nextMenu, now);
       setState(() {
+        checkedAt = now;
         brief = updated;
         menu = nextMenu;
         crew = activeCrew;

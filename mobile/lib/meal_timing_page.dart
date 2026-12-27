@@ -156,6 +156,41 @@ String formatMealDateTime(DateTime value, DateTime now) {
 String formatClockOnly(DateTime value) =>
     '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
 
+/// 菜单初选、改菜和开饭安排共用同一时间基准。
+/// 推荐阶段临时使用的 serveAt 不代表用户有预约。
+ServingPlan planMealPreview(
+  MealBrief brief,
+  List<Dish> menu, {
+  required DateTime availableFrom,
+  required DateTime? scheduledAt,
+  Set<String> prepared = const {},
+  Map<String, int> portionBases = const {},
+  Map<String, double>? portionFactors,
+}) {
+  if (scheduledAt == null) {
+    return planTableStartingNow(
+      brief,
+      menu,
+      availableFrom: availableFrom,
+      prepared: prepared,
+      portionBases: portionBases,
+      portionFactors: portionFactors,
+    );
+  }
+  // 过期的原始预约留给界面提示，试排只使用有效的未来时间。
+  final target = scheduledAt.isAfter(availableFrom)
+      ? scheduledAt
+      : availableFrom.add(const Duration(minutes: 1));
+  return planTableForServing(
+    brief.copyWith(serveAt: target),
+    menu,
+    availableFrom: availableFrom,
+    prepared: prepared,
+    portionBases: portionBases,
+    portionFactors: portionFactors,
+  );
+}
+
 /// 任务 08：重构后的「开饭安排与时间确认」页。
 ///
 /// 位于整桌方案与人员分工之后、正式进入跟做之前。
@@ -355,46 +390,23 @@ class _MealTimingPageState extends State<MealTimingPage> {
     _syncBriefFromCrewAndEquipment();
 
     final availableFrom = _now;
-    if (_scheduled) {
-      final effectiveTarget = _targetServeAt.isAfter(availableFrom)
-          ? _targetServeAt
-          : availableFrom.add(const Duration(minutes: 1));
-      _brief = _brief.copyWith(serveAt: effectiveTarget);
-      _previewGraph = buildTableCooking(
-        _brief,
-        _menu,
-        _prepared,
-        portionBases: kitchen.recipePortionBases,
-        portionFactors: _portionFactors,
-      );
-      _serving = planTableForServing(
-        _brief,
-        _menu,
-        availableFrom: availableFrom,
-        prepared: _prepared,
-        portionBases: kitchen.recipePortionBases,
-        portionFactors: _portionFactors,
-      );
-    } else {
-      // 模式 A（现在开始）：从当前分钟起立即可开工，确保首项可用步骤马上进入可开始状态，
-      // 且时间确认页、个人开工步骤、做菜顺序与实际跟做共用同一份已确认排程。
-      _serving = planTableStartingNow(
-        _brief,
-        _menu,
-        availableFrom: availableFrom,
-        prepared: _prepared,
-        portionBases: kitchen.recipePortionBases,
-        portionFactors: _portionFactors,
-      );
-      _brief = _brief.copyWith(serveAt: _serving.readyAt);
-      _previewGraph = buildTableCooking(
-        _brief,
-        _menu,
-        _prepared,
-        portionBases: kitchen.recipePortionBases,
-        portionFactors: _portionFactors,
-      );
-    }
+    _serving = planMealPreview(
+      _brief,
+      _menu,
+      availableFrom: availableFrom,
+      scheduledAt: _scheduled ? _targetServeAt : null,
+      prepared: _prepared,
+      portionBases: kitchen.recipePortionBases,
+      portionFactors: _portionFactors,
+    );
+    _brief = _brief.copyWith(serveAt: _serving.target);
+    _previewGraph = buildTableCooking(
+      _brief,
+      _menu,
+      _prepared,
+      portionBases: kitchen.recipePortionBases,
+      portionFactors: _portionFactors,
+    );
 
     final needsRecovery =
         _scheduled && (_serving.status != ServingStatus.feasible || _targetInPast);

@@ -10,6 +10,7 @@ import 'package:zhiwei_kitchen/main.dart';
 import 'package:zhiwei_kitchen/meal_calendar.dart';
 import 'package:zhiwei_kitchen/meal_planner.dart';
 import 'package:zhiwei_kitchen/meal_presets.dart';
+import 'package:zhiwei_kitchen/meal_timing_page.dart';
 import 'package:zhiwei_kitchen/recipe_data.dart';
 import 'package:zhiwei_kitchen/table_cooking.dart';
 import 'package:zhiwei_kitchen/wechef_theme.dart';
@@ -135,6 +136,119 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  Future<void> openDinner(
+    WidgetTester tester, {
+    String request = '',
+    DateTime Function()? clock,
+    DateTime? day,
+  }) async {
+    final dinner = tablePresets[MealSlot.dinner]![1];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildWechefTheme(Brightness.light),
+        home: MealRequestPage(
+          forArrangement: true,
+          initialDishes: dinner.ids,
+          initialPeople: dinner.people,
+          clock: clock ?? () => start,
+          day: day,
+          slot: MealSlot.dinner,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    if (request.isNotEmpty) {
+      await tester.enterText(key('meal-description'), request);
+      await tester.pumpAndSettle();
+    }
+    await tap(tester, key('meal-offline-plan-btn'));
+    await waitForMenu(tester);
+  }
+
+  testWidgets('未预约时，两人小聚菜单按现在开始估时，不把推荐用的两小时当成开饭时间', (tester) async {
+    await openDinner(tester, request: '两人下厨');
+    final menuTime = tester.widget<Text>(key('menu-feasibility')).data!;
+    await tap(tester, key('menu-confirm-timing-btn'));
+    final timing = tester.widget<MealTimingPage>(find.byType(MealTimingPage));
+    final preview = timing.initialPlan!.plan;
+    expect(timing.detectedServeAt, isNull);
+    expect(preview.begin, start);
+    expect(timing.crew, hasLength(2));
+    final actual = planTableStartingNow(
+      timing.brief,
+      timing.menu,
+      availableFrom: preview.begin,
+      portionBases: kitchen.recipePortionBases,
+    );
+    expect(preview.readyAt, actual.readyAt);
+    expect(preview.minutes, actual.minutes);
+    expect(
+      menuTime,
+      '现在开始 · 预计 ${formatMealDateTime(preview.readyAt, start)} 上桌',
+    );
+    final ready = tester.widget<Text>(key('timing-ready-clock')).data;
+    expect(ready, formatMealDateTime(preview.readyAt, start));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('从文字识别的预约在删菜后仍保留，菜单与开饭安排显示同一上桌时间', (tester) async {
+    await openDinner(tester, request: '明天晚上七点开饭');
+    await tap(tester, find.byTooltip('取消保留').first);
+    await tap(tester, find.byTooltip('移除孜然牛肉'));
+    await tester.drag(find.byType(ListView).first, const Offset(0, 500));
+    await tester.pumpAndSettle();
+    final menuTime = tester.widget<Text>(key('menu-feasibility')).data!;
+    await tap(tester, key('menu-confirm-timing-btn'));
+    final timing = tester.widget<MealTimingPage>(find.byType(MealTimingPage));
+    expect(timing.menu, hasLength(3));
+    expect(timing.initialScheduled, isFalse);
+    expect(timing.detectedServeAt, DateTime(2026, 12, 28, 19));
+    expect(timing.initialPlan!.plan.target, timing.detectedServeAt);
+    expect(
+      menuTime,
+      contains(tester.widget<Text>(key('timing-ready-clock')).data!),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('停留在菜单跨分钟后刷新预计上桌时间，进入开饭安排不再跳时', (tester) async {
+    var now = start.add(const Duration(seconds: 13));
+    await openDinner(tester, clock: () => now);
+    final before = tester.widget<Text>(key('menu-feasibility')).data;
+    now = now.add(const Duration(minutes: 7));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    final after = tester.widget<Text>(key('menu-feasibility')).data!;
+    expect(after, isNot(before));
+    await tap(tester, key('menu-confirm-timing-btn'));
+    final timing = tester.widget<MealTimingPage>(find.byType(MealTimingPage));
+    expect(timing.initialPlan!.checkedAt, now);
+    expect(timing.initialPlan!.plan.begin, DateTime(2026, 12, 27, 17, 48));
+    expect(
+      after,
+      contains(tester.widget<Text>(key('timing-ready-clock')).data!),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('过期日历晚餐保留原预约并提示改期，不把临时试排时间当成新预约', (tester) async {
+    await openDinner(tester, day: start.subtract(const Duration(days: 1)));
+    expect(
+      tester.widget<Text>(key('menu-feasibility')).data,
+      contains('预约时间已过'),
+    );
+    await tap(tester, key('menu-confirm-timing-btn'));
+    final timing = tester.widget<MealTimingPage>(find.byType(MealTimingPage));
+    expect(timing.initialScheduled, isTrue);
+    expect(timing.detectedServeAt, DateTime(2026, 12, 26, 18));
+    expect(
+      timing.initialPlan!.plan.target,
+      start.add(const Duration(minutes: 1)),
+    );
+    expect(find.textContaining('预约时间已过'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('选取四菜一汤后用餐人数和六道菜贯穿定制、开饭安排和实际跟做', (tester) async {
     await show(tester);

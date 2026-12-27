@@ -105,12 +105,14 @@ class MealRequestPage extends StatefulWidget {
     this.forArrangement = false,
     this.initialDishes = const [],
     this.initialPeople,
+    this.clock = DateTime.now,
   });
   final MealSlot? slot;
   final DateTime? day;
   final bool forArrangement;
   final List<String> initialDishes;
   final int? initialPeople;
+  final DateTime Function() clock;
 
   @override
   State<MealRequestPage> createState() => _MealRequestPageState();
@@ -434,7 +436,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
         return;
       }
 
-      final now = DateTime.now();
+      final now = widget.clock();
       final calendarTarget = _calendarSlotServeAt();
       final detectedServeAt =
           calendarTarget ??
@@ -603,16 +605,18 @@ class _MealRequestPageState extends State<MealRequestPage> {
         return;
       }
 
-      final checkedAt = DateTime.now();
+      final checkedAt = widget.clock();
       ServingPlan previewMenu(List<Dish> selection, MealBrief request) =>
-          planTableForServing(
+          planMealPreview(
             request,
             selection,
             availableFrom: checkedAt,
+            scheduledAt: detectedServeAt,
             portionBases: kitchen.recipePortionBases,
           );
       var preview = previewMenu(menu, brief);
-      final hasDeadline = detectedServeAt != null && detectedServeAt.isAfter(now);
+      final hasDeadline =
+          detectedServeAt != null && detectedServeAt.isAfter(checkedAt);
       if (model != null &&
           hasDeadline &&
           preview.status != ServingStatus.feasible) {
@@ -709,6 +713,8 @@ class _MealRequestPageState extends State<MealRequestPage> {
             crew: activeCrew,
             summary: summary,
             preview: preview,
+            checkedAt: checkedAt,
+            clock: widget.clock,
             equipment: equipment,
             mealSlot: widget.slot,
             candidates: candidates,
@@ -754,6 +760,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
               MaterialPageRoute<void>(
                 builder: (_) => MealTimingPage(
                   brief: adjusted,
+                  clock: widget.clock,
                   candidates: options,
                   menu: [dish],
                   crew: crew,
@@ -836,7 +843,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
     final equipment = _equipment;
     final activeCrew = _effectiveCrew;
     final describedPeople = _mealContext(_request.text).people;
-    final detectedTime = parseRequestedServeTime(_request.text, DateTime.now());
+    final detectedTime = parseRequestedServeTime(_request.text, widget.clock());
     final selectedObjects = [
       for (final id in _selectedDishes) ?recipeById(id),
     ];
@@ -994,7 +1001,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
                                 ),
                               if (detectedTime != null)
                                 WcTag(
-                                  '识别到 ${formatMealDateTime(detectedTime, DateTime.now())} 开饭',
+                                  '识别到 ${formatMealDateTime(detectedTime, widget.clock())} 开饭',
                                   tone: p.warm,
                                 ),
                             ],
@@ -1677,6 +1684,8 @@ class _MealRecipesPage extends StatefulWidget {
     required this.crew,
     required this.summary,
     required this.preview,
+    required this.checkedAt,
+    required this.clock,
     required this.equipment,
     this.mealSlot,
     required this.candidates,
@@ -1692,6 +1701,8 @@ class _MealRecipesPage extends StatefulWidget {
   final List<CookMember> crew;
   final String summary;
   final ServingPlan preview;
+  final DateTime checkedAt;
+  final DateTime Function() clock;
   final KitchenEquipment equipment;
   final MealSlot? mealSlot;
   final DateTime? detectedServeAt;
@@ -1708,6 +1719,7 @@ class _MealRecipesState extends State<_MealRecipesPage> with _MealEditing {
   MealSlot? get mealSlot => widget.mealSlot;
 
   void _openTiming() {
+    refreshPreviewIfNeeded();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => MealTimingPage(
@@ -1717,7 +1729,8 @@ class _MealRecipesState extends State<_MealRecipesPage> with _MealEditing {
           crew: List.of(crew),
           equipment: currentEquipment,
           modelReason: edited ? null : widget.modelReason,
-          initialPlan: (plan: preview, checkedAt: DateTime.now()),
+          initialPlan: (plan: preview, checkedAt: checkedAt),
+          clock: widget.clock,
           initialScheduled: widget.initialScheduled,
           detectedServeAt: widget.detectedServeAt,
           analyze: widget.analyze,
@@ -1779,7 +1792,7 @@ class _MealRecipesState extends State<_MealRecipesPage> with _MealEditing {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '预计最早 ${_mealTime(preview.readyAt)} 上桌',
+                        previewLabel,
                         key: const Key('menu-feasibility'),
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
