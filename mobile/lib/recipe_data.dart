@@ -64,6 +64,7 @@ List<Dish> readRecipeData(String payload, {String? localization}) {
     final waits = <int, int>{};
     final sourceSteps = (row['steps'] as List).cast<Map<String, dynamic>>();
     final edges = RecipeEdges(id);
+    final lastWait = sourceSteps.lastIndexWhere((s) => s['waitAfter'] != null);
     final explicit = sourceSteps.any((s) => s.containsKey('dependsOn'));
     final attendance = <int, Attendance>{};
     final finishes = <int, String>{};
@@ -102,6 +103,10 @@ List<Dish> readRecipeData(String payload, {String? localization}) {
           title != '清洗炒锅' &&
           previous != null &&
           previous.title == title &&
+          // Retain directive boundaries before a timer so another dish can
+          // use the cook between prep actions. Never split a loaded pan.
+          !(index < lastWait && title == '备菜与处理' &&
+              needs.length == 1 && needs.single == 'cook') &&
           previous.needs.join('|') == needs.join('|')) {
         steps[steps.length - 1] = (
           title: title,

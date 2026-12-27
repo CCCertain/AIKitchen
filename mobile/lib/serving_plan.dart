@@ -844,6 +844,55 @@ MealSchedule scheduleForServing(
         parents[task.id]!.length == 1;
   }).toList();
 
+  // A loaded device stays on its original lane through unattended cooking.
+  // A timer with a different set of devices is a separate operation.
+  final handoffs = <String, DishTask>{};
+  final allTasks = {for (final task in tasks) task.id: task};
+  for (final timer in timers) {
+    final startup = allTasks[timer.previous]!;
+    if (!needsCook(startup.recipe) || cancelled.contains(startup.id) ||
+        !timer.recipe.needs.every(startup.recipe.needs.contains) ||
+        successors[startup.id]!.where((id) => !needsCook(byId[id]!.recipe)).length != 1) {
+      continue;
+    }
+    if (fixed[startup.id] case final prior?) {
+      if (!timer.recipe.needs.every((kind) =>
+          resources[kind]!.any(prior.lanes.contains))) {
+        continue;
+      }
+      // After a historical startup the user may already have reused a
+      // device. Do not retroactively reserve it over a real running task.
+      if (done.containsKey(startup.id) && active.values.any((slot) =>
+          slot.end > from && slot.lanes.any((lane) =>
+            prior.lanes.contains(lane) && timer.recipe.needs.any(
+              (kind) => resources[kind]!.contains(lane))))) {
+        continue;
+      }
+    }
+    handoffs[startup.id] = timer;
+  }
+
+  // Independent work branching off the same startup can run while
+  // equipment is busy. Prefer covering that work before the timer expires.
+  final branches = [
+    if (resources['cook']?.length == 1)
+      for (final timer in timers)
+        for (final id in successors[timer.previous] ?? const <String>[])
+          if (needsCook(byId[id]!.recipe) && parents[id]!.length == 1)
+            (timer: timer.id, prep: id),
+  ];
+  int uncovered(Map<String, ActualWindow> windows) {
+    var cost = 0;
+    for (final branch in branches) {
+      final prep = windows[branch.prep]!;
+      final timer = windows[branch.timer]!;
+      final overlap = math.max<int>(0, math.min(prep.end, timer.end) -
+          math.max(prep.start, timer.start));
+      cost += math.min(prep.end - prep.start, timer.end - timer.start) - overlap;
+    }
+    return cost;
+  }
+
   void consider(Map<String, ActualWindow> windows, {bool approved = false}) {
     // Backward scheduling can leave a gap after the food is put to rest.
     // Move only pending timers, keeping fixed facts and approved slots intact.
@@ -869,6 +918,14 @@ MealSchedule scheduleForServing(
           continue;
         }
         windows[timer.id] = (start: start, end: end, lanes: retained);
+      }
+    }
+    for (final link in handoffs.entries) {
+      final prior = windows[link.key]!;
+      final timer = windows[link.value.id]!;
+      if (timer.start != math.max(from, prior.end) ||
+          !timer.lanes.every(prior.lanes.contains)) {
+        return;
       }
     }
     final serving = math.max(target, _readyAt(servingTasks, windows, from));
@@ -916,7 +973,17 @@ MealSchedule scheduleForServing(
       switches,
     ];
     final trial = MealSchedule(windows, serving, warnings, score);
-    if (best == null || compareScheduleScore(trial.score, best!.score) < 0) {
+    final incumbent = best;
+    int compare() {
+      if (incumbent == null) return -1;
+      if (branches.isNotEmpty && late == 0 && penalty == 0 &&
+          incumbent.score[1] == 0 && incumbent.score[2] == 0) {
+        final coverage = uncovered(windows).compareTo(uncovered(incumbent.windows));
+        if (coverage != 0) return coverage;
+      }
+      return compareScheduleScore(score, incumbent.score);
+    }
+    if (compare() < 0) {
       best = trial;
     }
   }
@@ -964,7 +1031,7 @@ MealSchedule scheduleForServing(
 
   if (canReuse()) {
     consider({...fixed, ...confirmed}, approved: true);
-    return best!;
+    if (best != null) return best!;
   }
 
   final attempts = thorough ? 12 : 2;
@@ -987,6 +1054,8 @@ MealSchedule scheduleForServing(
       from,
       target,
       backwards: false,
+      handoffs: handoffs,
+      resources: resources,
       preference: preference,
       initialLoad: initialLoad,
       skills: cookSkills,
@@ -1012,7 +1081,7 @@ MealSchedule scheduleForServing(
   for (final anchor in {target, horizon}) {
     if (anchor < from) continue;
     for (var preference = 0; preference < attempts; preference++) {
-      if (stopwatch.elapsedMilliseconds >= budget) return best!;
+      if (stopwatch.elapsedMilliseconds >= budget) break;
       final backward = _trial(
         pending,
         byId,
@@ -1071,18 +1140,20 @@ MealSchedule scheduleForServing(
       submit: consider,
     );
     final cooks = resources['cook'] ?? const <String>[];
-    if (cooks.length > 1 && best != initial) {
-      final balanced = _balanceCooks(tasks, best!.windows, cooks, cookSkills);
-      int workers(Map<String, ActualWindow> windows) => windows.values
-          .expand((s) => s.lanes)
-          .where(cooks.contains)
-          .toSet()
-          .length;
-      // A shorter wait must not reduce the number of participating cooks.
-      final minimum = workers(initial.windows);
-      if (workers(best!.windows) < minimum) best = initial;
-      if (workers(balanced) >= minimum) consider(balanced);
-    }
+    int workers(MealSchedule schedule) => schedule.windows.values
+        .expand((s) => s.lanes)
+        .where(cooks.contains)
+        .toSet()
+        .length;
+    if (workers(best!) < workers(initial)) best = initial;
+  }
+  // Also balance on-time plans, including when the search budget expired.
+  // Never move approved, ongoing, measured or completed work.
+  final cooks = resources['cook'] ?? const <String>[];
+  if (cooks.length > 1 && fixed.isEmpty && unscaled.isEmpty &&
+      cancelled.isEmpty && best!.score[4] > 1) {
+    final balanced = _balanceCooks(tasks, best!.windows, cooks, cookSkills);
+    consider(balanced);
   }
   return best!;
 }
@@ -1243,6 +1314,8 @@ Map<String, ActualWindow>? _trial(
   int from,
   int target, {
   required bool backwards,
+  Map<String, DishTask> handoffs = const {},
+  Map<String, List<String>> resources = const {},
   required int preference,
   Map<String, int> initialLoad = const {},
   CookSkills skills = const {},
@@ -1271,6 +1344,27 @@ Map<String, ActualWindow>? _trial(
 
   for (final slot in active.values) {
     reserve(slot);
+  }
+  // Reserve the timer before choosing any other job. The cook and any
+  // non-retained tools are released at the end of the startup itself.
+  final reservedTimers = <String, ActualWindow>{};
+  void reserveTimer(String startup, ActualWindow window) {
+    final timer = handoffs[startup];
+    if (timer == null) return;
+    final start = math.max(from, window.end);
+    final slot = (
+      start: start,
+      end: start + timer.recipe.minutes * minuteMs,
+      lanes: [
+        for (final kind in timer.recipe.needs)
+          resources[kind]!.firstWhere(window.lanes.contains),
+      ],
+    );
+    reservedTimers[timer.id] = slot;
+    reserve(slot);
+  }
+  for (final entry in fixed.entries) {
+    reserveTimer(entry.key, entry.value);
   }
   final blockers = <String, int>{
     for (final task in pending)
@@ -1327,7 +1421,7 @@ Map<String, ActualWindow>? _trial(
         (value, lane) => math.max(value, updated[lane] ?? 0),
       );
       final saved = cached[task.id];
-      final slot =
+      final slot = reservedTimers[task.id] ?? (
           saved?.revision == version && saved?.preferred == preferredCook
           ? saved!.slot
           : _findSlot(
@@ -1342,7 +1436,8 @@ Map<String, ActualWindow>? _trial(
               preference == 1 || preference == 3 || preference == 8
                   ? null
                   : preferredCook,
-            );
+              handoffs[task.id], resources,
+            ));
       cached[task.id] = (
         revision: version,
         preferred: preferredCook,
@@ -1394,6 +1489,12 @@ Map<String, ActualWindow>? _trial(
               : [edge, -nominal, tie[task.id]!],
         _ => [edge, priority, -nominal],
       };
+      if (!backwards && preference == 1) {
+        final parallelPrep = previous.length == 1 && needsCook(task.recipe) &&
+            (successors[previous.single] ?? const <String>[]).any(
+              (id) => !needsCook(byId[id]!.recipe));
+        score.insert(0, parallelPrep ? 0 : 1);
+      }
       if (preference < 8) {
         if (lastPrep != null && taskSkillKind(task) == 'prep' &&
             needsCook(task.recipe)) {
@@ -1417,7 +1518,8 @@ Map<String, ActualWindow>? _trial(
       lastPrep = taskSkillKind(placedTask) == 'prep' ? placedTask.dish : null;
     }
     placed[placedTask.id] = bestSlot;
-    reserve(bestSlot);
+    if (!reservedTimers.containsKey(placedTask.id)) reserve(bestSlot);
+    reserveTimer(placedTask.id, bestSlot);
     for (final lane in bestSlot.lanes) {
       if (lane.startsWith('备餐人 ')) {
         final worked = (bestSlot.end - bestSlot.start) ~/ minuteMs;
@@ -1499,6 +1601,8 @@ ActualWindow _findSlot(
   bool backwards, [
   Map<String, int> laneLoad = const {},
   String? preferredCook,
+  DishTask? timer,
+  Map<String,List<String>> resources = const {},
 ]) {
   ActualWindow? best;
   int? bestLoad;
@@ -1506,10 +1610,11 @@ ActualWindow _findSlot(
   for (final lanes in choices) {
     final length = lengthFor(lanes);
     var start = backwards ? boundary - length : boundary;
-    final busy = [for (final lane in lanes) ?used[lane]];
+    final busy = [for (final lane in lanes) if (used.containsKey(lane)) lane];
     while (true) {
       var moved = start;
-      for (final slots in busy) {
+      for (final lane in busy) {
+        final slots = used[lane]!;
         if (backwards) {
           final before = _intervalBoundary(
             slots,
@@ -1520,7 +1625,10 @@ ActualWindow _findSlot(
           }
         } else {
           final after = _intervalBoundary(slots, (slot) => slot.end > start);
-          if (after < slots.length && slots[after].start < start + length) {
+          final retained = timer != null && timer.recipe.needs.any(
+              (kind) => resources[kind]!.contains(lane));
+          final end = start + length + (retained ? timer.recipe.minutes * minuteMs : 0);
+          if (after < slots.length && slots[after].start < end) {
             moved = math.max(moved, slots[after].end);
           }
         }

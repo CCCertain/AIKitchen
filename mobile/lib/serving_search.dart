@@ -37,6 +37,9 @@ void _refineServing({
             [for (final lane in resources[kind]!) lanes.indexOf(lane)],
       ],
   ];
+  final fixedLengths = [
+    for (final t in tasks) fastestMinutes(t, resources, skills),
+  ];
   final durations = [
     for (final t in tasks)
       t.recipe.needs.contains('cook')
@@ -83,7 +86,7 @@ void _refineServing({
         start = math.max(start, release[lane]);
       }
       final times = durations[i];
-      var end = start + tasks[i].recipe.minutes;
+      var end = start + fixedLengths[i];
       if (times.isNotEmpty) {
         var c = math.max(0, pins[i]);
         end = math.max(start, release[workers[c]]) + times[c];
@@ -99,7 +102,7 @@ void _refineServing({
         selected[i][k] = workers[c];
         length[i] = times[c];
       } else {
-        length[i] = tasks[i].recipe.minutes;
+        length[i] = fixedLengths[i];
       }
       finishes[i] = end;
       if (limits[i] != null) ready = math.max(ready, end);
