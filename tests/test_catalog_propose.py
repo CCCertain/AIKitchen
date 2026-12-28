@@ -101,6 +101,21 @@ class ServerCatalogProposeTests(unittest.TestCase):
         self.assertNotIn("budget_cents", sent["meal"])
         self.assertIn("main_ingredient", model.call_args.args[0])
 
+    def test_explicit_repeat_and_stale_reason(self, model, _):
+        ids = ["htc_414f79bd9c044d7a0e", "htc_d051be3bc11e466c62"]
+        quote = "想吃两道西红柿菜"
+        model.return_value = {"dish_ids": ids, "reason": "两种番茄做法",
+                              "repeat_ingredient": "番茄", "repeat_quote": quote}
+        meal = tomato_meal(dish_count=2, request_text=quote)
+        payload = {"mode": "catalog", "meal": meal}
+        result = recommend_menu(payload, propose=True)
+        self.assertEqual(set(result["dish_ids"]), set(ids))
+        self.assertEqual(result["reason"], "两种番茄做法")
+        meal["request_text"] = "冰箱里有西红柿，三个人吃"
+        result = recommend_menu(payload, propose=True)
+        self.assertNotEqual(set(result["dish_ids"]), set(ids))
+        self.assertNotIn("番茄", result["reason"])
+
     def test_invalid_model_ids_trigger_single_retry(self, model, _):
         model.side_effect = [
             {"dish_ids": ["not-a-real-id"], "reason": "错"},

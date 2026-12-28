@@ -721,7 +721,8 @@ class _MealRequestPageState extends State<MealRequestPage> {
           }
         }
       }
-      if (exact.isEmpty && menu.length >= 2) {
+      // 在线方案已在服务端校验，端侧去重会破坏明确的重复主料偏好和推荐理由。
+      if (model == null && exact.isEmpty && menu.length >= 2) {
         final varied = enforceMainIngredientVariety(brief, menu, candidates);
         menu = varied;
         preview = previewMenu(menu, brief);

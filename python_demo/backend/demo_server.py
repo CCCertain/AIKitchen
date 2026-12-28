@@ -214,8 +214,11 @@ def _propose_system_prompt():
         "不要把明确不喜欢的味道当成偏好。遵守 excluded。"
         "家常从简，正式招待考虑上桌和搭配，小聚考虑分享。"
         "考虑厨具冲突与整桌搭配均衡。"
-        "候选里的 main_ingredient 是第一主料。同一 main_ingredient 在一桌菜里至多出现一次，"
+        "候选里的 main_ingredient 是第一主料。通常每种主料只选一道。"
         "不要因为用户提到某食材就堆叠多道同主料菜。"
+        "例外：仅当用户明确要求同种食材做多道菜时，按要求选多道不同 family 的菜，"
+        "并在返回 JSON 顶层增加 repeat_ingredient（候选 main_foods 中的规范名）和 repeat_quote（逐字引用包含食材及多道要求的原话）。"
+        "例如想吃两道西红柿菜，repeat_ingredient 填番茄，repeat_quote 填想吃两道西红柿菜。仅提库存或喜好时不填。"
         "meal.inventory 是用户冰箱或家里已有的食材，最多挑一两道菜利用库存即可，"
         "库存食材不等于用户想全吃这一种食材，其余菜仍按荤素和品类均衡搭配。"
         "仅选给定候选 ID，每个 ID 和 family 至多出现一次。若有 locked_ids，须全部包含。"
@@ -288,7 +291,7 @@ def recommend_from_server_catalog(payload):
         prompt = system if attempt == 0 else (
             system + "上一次返回未通过校验。请严格核对：dish_ids 只取 candidates 中的 id，"
             "数量与 dish_count 一致（无 dish_count 时 1 到 8），包含全部 locked_ids，"
-            "family 与 main_ingredient 都不重复，不要超出预算。"
+            "family 不重复，主料遵守上述例外规则。"
             + ("主食类型与主食份数也必须符合 meal.staple_type 约束。" if model_meal.get("staple_type") else "")
         )
         result = model_json(prompt, request_body, key, model)

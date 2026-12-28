@@ -663,9 +663,25 @@ def _repair_staple_plan_selection(result, model_pool, meal):
 
 def repair_catalog_selection(result, model_pool, meal):
     st = meal.get("staple_type") if isinstance(meal, dict) else None
-    if st in STAPLE_TYPE_VALUES:
-        return _repair_staple_plan_selection(result, model_pool, meal)
-    return _repair_legacy_selection(result, model_pool, meal)
+    # Only relax diversity for an ingredient explicitly requested in the original
+    # text. Keep the original pool intact for ID, family and staple validation.
+    repeat = result.get("repeat_ingredient") if isinstance(result, dict) else None
+    quote = result.get("repeat_quote") if isinstance(result, dict) else None
+    request = meal.get("request_text")
+    if (isinstance(repeat, str) and repeat and isinstance(quote, str) and quote
+            and isinstance(request, str) and quote in request
+            and repeat in quote.replace("西红柿", "番茄")):
+        model_pool = [
+            {**row,
+             "main_ingredient": "" if row.get("main_ingredient") == repeat else row.get("main_ingredient"),
+             "main_foods": [v for v in row.get("main_foods") or [] if v != repeat]}
+            for row in model_pool
+        ]
+    repair = _repair_staple_plan_selection if st in STAPLE_TYPE_VALUES else _repair_legacy_selection
+    cleaned = repair(result, model_pool, meal)
+    if sorted(cleaned["dish_ids"]) != sorted(result["dish_ids"]):
+        cleaned["reason"] = "已根据本餐的主食、保留菜和搭配要求调整菜单。"
+    return cleaned
 
 
 def _repair_legacy_selection(result, model_pool, meal):
