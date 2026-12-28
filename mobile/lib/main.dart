@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show compute;
@@ -129,6 +128,8 @@ class _MealRequestPageState extends State<MealRequestPage> {
   int? _manualPeople;
   String _inventoryText = '';
   String _avoidText = '';
+  var _stapleChoice = StapleType.rice;
+  var _stapleManuallySet = false;
   var _defaults = const KitchenEquipment();
   List<CookMember> _crew = [CrewRoster.defaultSelf()];
   bool _manualCrew = false;
@@ -471,11 +472,20 @@ class _MealRequestPageState extends State<MealRequestPage> {
       final historyTastes = exact.isEmpty
           ? cookingTasteClues(completed)
           : const <String, int>{};
+      // 主食选择优先级（方案 3）：手动点过选择器则以按钮为准；否则跟随文本识别，无识别结果用当前选项（默认米饭）。
+      var resolvedStaple = _stapleManuallySet
+          ? _stapleChoice
+          : (parseStapleTypeFromText(description) ?? _stapleChoice);
+      if (!_stapleManuallySet && intent?.skipStaple == true) {
+        resolvedStaple = StapleType.none;
+      }
+      final useStaplePlan = exact.isEmpty && !single;
 
       MealBrief briefFor(int count) => MealBrief(
         scene: scene,
         people: people,
         count: count,
+        stapleType: useStaplePlan ? resolvedStaple : null,
         serveAt: planningTarget,
         request: [
           if (widget.slot != null) widget.slot!.label,
@@ -499,7 +509,10 @@ class _MealRequestPageState extends State<MealRequestPage> {
         hasMicrowave: equipment.microwave,
         toolQuantities: equipment.toolQuantities,
         cookSkills: CrewRoster.laneSkills(activeCrew),
-        inventory: ingredientNames(_inventoryText),
+        inventory: {
+          ...ingredientNames(_inventoryText),
+          ...parseInventoryFromText(description),
+        },
         locked: namedIds,
         favorites: kitchen.favorites,
         lessLiked: kitchen.lessLiked,
@@ -513,10 +526,16 @@ class _MealRequestPageState extends State<MealRequestPage> {
       await rememberTasteClues(description);
       if (!mounted) return;
       final fixedCount = single ? 1 : requestedCount;
+      final namedNonStapleCount = namedIds
+          .where((id) => recipeById(id)?.tableRole != TableRole.staple)
+          .length;
+      final lockedForCountCheck = useStaplePlan
+          ? namedNonStapleCount
+          : namedIds.length;
       if (_fillMenu &&
           _selectedDishes.isNotEmpty &&
           fixedCount != null &&
-          fixedCount <= namedIds.length) {
+          fixedCount <= lockedForCountCheck) {
         throw const MealProblem('已选菜已达到要求的菜数，请增加菜数或选择只做选好的。');
       }
       final constraints = briefFor(fixedCount ?? 1);
@@ -589,7 +608,11 @@ class _MealRequestPageState extends State<MealRequestPage> {
         );
       }
 
-      var brief = briefFor(menu.length);
+      var brief = briefFor(
+        useStaplePlan
+            ? menu.where((d) => d.tableRole != TableRole.staple).length
+            : menu.length,
+      );
       if (!mounted) return;
       if (single || menu.length == 1) {
         rememberSuggestion();
@@ -624,7 +647,11 @@ class _MealRequestPageState extends State<MealRequestPage> {
           final fallback = fixedCount == null
               ? _offlineMenu(constraints, candidates, briefFor)
               : chooseMenu(constraints, candidates);
-          final fallbackBrief = briefFor(fallback.length);
+          final fallbackBrief = briefFor(
+            useStaplePlan
+                ? fallback.where((d) => d.tableRole != TableRole.staple).length
+                : fallback.length,
+          );
           final candidate = previewMenu(fallback, fallbackBrief);
           if (candidate.status == ServingStatus.feasible) {
             menu = fallback;
@@ -685,7 +712,7 @@ class _MealRequestPageState extends State<MealRequestPage> {
             brief,
             candidates,
             ids,
-            fixedCount: menu.length,
+            fixedCount: brief.stapleType != null ? brief.count : menu.length,
           );
           final verified = previewMenu(revised, brief);
           if (verified.status == ServingStatus.feasible) {
@@ -694,13 +721,18 @@ class _MealRequestPageState extends State<MealRequestPage> {
           }
         }
       }
+      if (exact.isEmpty && menu.length >= 2) {
+        final varied = enforceMainIngredientVariety(brief, menu, candidates);
+        menu = varied;
+        preview = previewMenu(menu, brief);
+      }
       rememberSuggestion();
       final summary = exact.isNotEmpty
           ? '按你指定的菜品整理'
           : model != null
           ? '${requirementProblem == null ? '推荐理由' : '本机理解需求后的推荐'} · ${model.reason}'
           : modelProblem != null
-          ? '已用本机菜谱搭配。$modelProblem'
+          ? '已用本机菜谱搭配。${_friendlyModelProblem(modelProblem)}'
           : requirementProblem != null
           ? '本机规划完成。$requirementProblem'
           : '离线菜谱推荐';
@@ -934,7 +966,11 @@ class _MealRequestPageState extends State<MealRequestPage> {
                                 ),
                                 onPressed: () {
                                   _request.clear();
-                                  setState(() {});
+                                  setState(() {
+                                    if (!_stapleManuallySet) {
+                                      _stapleChoice = StapleType.rice;
+                                    }
+                                  });
                                 },
                                 child: const Text(
                                   '清空',
@@ -949,7 +985,13 @@ class _MealRequestPageState extends State<MealRequestPage> {
                           controller: _request,
                           focusNode: _requestFocus,
                           cursorHeight: kitchenCaretHeight(context),
-                          onChanged: (_) => setState(() {}),
+                          onChanged: (value) => setState(() {
+                            if (!_stapleManuallySet) {
+                              _stapleChoice =
+                                  parseStapleTypeFromText(value) ??
+                                  StapleType.rice;
+                            }
+                          }),
                           minLines: 3,
                           maxLines: 5,
                           maxLength: 800,
@@ -1029,7 +1071,13 @@ class _MealRequestPageState extends State<MealRequestPage> {
                                   ),
                                   onPressed: () {
                                     _request.text = quick;
-                                    setState(() {});
+                                    setState(() {
+                                      if (!_stapleManuallySet) {
+                                        _stapleChoice =
+                                            parseStapleTypeFromText(quick) ??
+                                            StapleType.rice;
+                                      }
+                                    });
                                   },
                                 ),
                             ],
@@ -1039,6 +1087,8 @@ class _MealRequestPageState extends State<MealRequestPage> {
                     ),
                   ),
 
+                  const SizedBox(height: 14),
+                  _buildStapleSelector(context),
                   const SizedBox(height: 16),
 
                   // ========== 2. 已选菜品区（自然轻量，支持直接用已选菜规划） ==========
@@ -1341,6 +1391,61 @@ class _MealRequestPageState extends State<MealRequestPage> {
       ),
     );
   }
+  Widget _buildStapleSelector(BuildContext context) {
+    final p = WcPalette.of(context);
+    return WcCard(
+      key: const ValueKey('meal-staple-selector'),
+      radius: Wc.radiusLg,
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                '本餐主食',
+                style: Wc.serifTitle(p.ink, size: 15.5).copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _stapleChoice == StapleType.none
+                      ? '不额外配主食'
+                      : '独立配 1 份，不占菜数',
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontSize: 12,
+                    color: p.inkSoft,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final type in stapleSelectorOptions) ...[
+                  ChoiceChip(
+                    key: ValueKey('staple-chip-${type.wire}'),
+                    label: Text(type.label),
+                    selected: _stapleChoice == type,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() {
+                      _stapleChoice = type;
+                      _stapleManuallySet = true;
+                    }),
+                  ),
+                  if (type != stapleSelectorOptions.last) const SizedBox(width: 6),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ConfigSummaryRow extends StatelessWidget {
@@ -1469,7 +1574,12 @@ List<Dish> _offlineMenu(
     _ => 0,
   };
   final preferred = (brief.people + 1 + bonus).clamp(1, 8);
-  final minimum = math.max(1, brief.locked.length);
+  final lockedNonStaples = brief.locked
+      .where((id) => recipeById(id)?.tableRole != TableRole.staple)
+      .length;
+  final minimum = brief.stapleType != null
+      ? math.max(1, lockedNonStaples)
+      : math.max(1, brief.locked.length);
   final most = math.min(candidates.length, math.max(preferred, minimum));
   for (var count = most; count >= minimum; count--) {
     try {
@@ -1481,17 +1591,28 @@ List<Dish> _offlineMenu(
   throw const MealProblem('当前条件下无法搭配菜单，请检查忌口或厨房条件。');
 }
 
+String _friendlyModelProblem(String problem) {
+  if (problem.contains('预算') || problem.contains('候选菜谱条件')) {
+    return '智能推荐服务暂不可用，已自动均衡本地菜品，可稍后点「换一桌」重试。';
+  }
+  if (problem.contains('连不上') || problem.contains('超时')) {
+    return '智能推荐响应较慢，已先用本机均衡搭配，可稍后点「换一桌」重试。';
+  }
+  return problem;
+}
+
 List<Dish> _checkProposal(
   MealBrief brief,
   List<Dish> candidates,
   List<String> ids, {
   required int? fixedCount,
 }) {
-  final byId = {for (final dish in candidates) dish.id: dish};
+  final byId = {
+    for (final dish in dishes) dish.id: dish,
+    for (final dish in candidates) dish.id: dish,
+  };
   const invalid = MealProblem('这份推荐未通过菜谱条件检查，请重试或离线试用。');
   if (ids.isEmpty ||
-      ids.length > 8 ||
-      (fixedCount != null && ids.length != fixedCount) ||
       ids.toSet().length != ids.length ||
       !ids.every(byId.containsKey) ||
       !ids.toSet().containsAll(brief.locked)) {
@@ -1499,6 +1620,18 @@ List<Dish> _checkProposal(
   }
   final result = [for (final id in ids) byId[id]!];
   if (result.map((dish) => dish.family).toSet().length != result.length) {
+    throw invalid;
+  }
+  if (brief.stapleType != null) {
+    // 启用主食槽时 fixedCount 表示非主食的菜/汤目标道数；主食独立占 1 份。
+    if (!isValidStaplePlanMenu(
+      brief,
+      result,
+      fixedNonStapleCount: fixedCount,
+    )) {
+      throw invalid;
+    }
+  } else if (ids.length > 8 || (fixedCount != null && ids.length != fixedCount)) {
     throw invalid;
   }
   return result;
@@ -1536,7 +1669,44 @@ RequirementIntent parseRequirementResponse(Map data) {
   }
 }
 
-/// 构造移动端推荐菜单请求体（确保 `meal`、`meal.intent` 与 `candidates` 均不含预算或价格字段）。
+Map<String, Object> _lockedCandidateSummary(Dish dish) => {
+  'id': dish.id,
+  'name': dish.name,
+  'kind': dish.category,
+  'category': dish.category,
+  'course': dish.mealCourse.label,
+  'table_role': dish.tableRole.label,
+  'animal_flesh': dish.containsAnimalFlesh || dish.usesUnverifiedStock,
+  'egg_dairy': dish.containsEggOrDairy,
+  'family': dish.family,
+  'estimated_minutes': dish.estimatedMinutes,
+  'tags': dish.recommendationTags.take(8).toList(),
+  'tastes': recipeTastes(dish).take(5).toList(),
+  'ingredient_names': dish.amounts
+      .where((item) => !item.seasoning)
+      .map((item) => item.displayName)
+      .take(6)
+      .toList(),
+  'main_ingredients': mainIngredientsOf(dish),
+  'primary_ingredient': primaryIngredientOf(dish),
+  if (dish.stapleType != null) 'staple_type': dish.stapleType!.wire,
+  'required_resources': {
+    for (final step in dish.steps)
+      for (final need in step.needs)
+        if (need != 'cook' && !need.startsWith('owner_')) need,
+  }.toList(),
+  'search_text': [
+    dish.name,
+    dish.category,
+    ...dish.tags,
+    ...dish.amounts.map((item) => item.name),
+    ...dish.amounts.map((item) => item.displayName),
+    ...mainIngredientsOf(dish),
+  ].join(' ').toLowerCase(),
+};
+
+/// 构造移动端推荐菜单请求体：手机只传用餐条件与锁定菜摘要，候选检索交给服务端全库完成。
+/// `meal`、`meal.intent` 与 `locked_candidates` 均不含预算或价格字段。
 Map<String, Object> buildMenuProposalBody(
   MealBrief brief,
   List<Dish> candidates, {
@@ -1546,51 +1716,28 @@ Map<String, Object> buildMenuProposalBody(
   final cleanBrief = brief.intent == null
       ? brief
       : brief.copyWith(intent: brief.intent!.withoutBudget());
-  final payload = <String, Object>{
-    'meal': {
-      ...cleanBrief.toJson(
-        includeDishCount: fixedCount != null,
-        includeFeedback: false,
-      ),
-      'available_minutes':
-          cleanBrief.serveAt.difference(now ?? DateTime.now()).inMinutes,
-    },
-    'candidates': [
-      for (final dish in shortlistRecipes(cleanBrief, candidates, 26))
-        {
-          'id': dish.id,
-          'name': dish.name,
-          'kind': dish.category,
-          'course': dish.mealCourse.label,
-          'table_role': dish.tableRole.label,
-          'animal_flesh': dish.containsAnimalFlesh || dish.usesUnverifiedStock,
-          'egg_dairy': dish.containsEggOrDairy,
-          'family': dish.family,
-          'estimated_minutes': dish.steps.fold(
-            0,
-            (sum, step) => sum + step.minutes,
-          ),
-          'tags': dish.recommendationTags,
-          'tastes': recipeTastes(dish).toList(),
-          'ingredient_names': dish.amounts
-              .map((amount) => amount.displayName)
-              .take(9)
-              .map((name) => name.length > 26 ? name.substring(0, 26) : name)
-              .toList(),
-        },
-    ],
+  final lockedDishes = [
+    for (final dish in candidates)
+      if (brief.locked.contains(dish.id)) dish,
+  ];
+  final meal = <String, Object>{
+    ...cleanBrief.toJson(
+      includeDishCount: fixedCount != null,
+      includeFeedback: false,
+    ),
+    'available_minutes': math.max(
+      0,
+      cleanBrief.serveAt.difference(now ?? DateTime.now()).inMinutes,
+    ),
   };
-  final submitted = (payload['candidates'] as List).cast<Map<String, Object>>();
-  while (utf8.encode(jsonEncode(payload)).length > 23500) {
-    final remove = submitted.lastIndexWhere(
-      (dish) => !cleanBrief.locked.contains(dish['id']),
-    );
-    if (remove < 0 || submitted.length <= 1) {
-      throw const MealProblem('这次描述过长，请减少细节后重试。');
-    }
-    submitted.removeAt(remove);
-  }
-  return payload;
+  return <String, Object>{
+    'mode': 'catalog',
+    'meal': meal,
+    if (lockedDishes.isNotEmpty)
+      'locked_candidates': [
+        for (final dish in lockedDishes) _lockedCandidateSummary(dish),
+      ],
+  };
 }
 
 Future<ModelMenu> _proposeWithModel(
@@ -1607,7 +1754,7 @@ Future<ModelMenu> _proposeWithModel(
   final data = await connection.request(
     '/demo/menu/propose',
     body: payload,
-    responseTimeout: const Duration(seconds: 12),
+    responseTimeout: const Duration(seconds: 40),
   );
   final ids = data['dish_ids'];
   final reason = data['reason'];
@@ -1781,6 +1928,22 @@ class _MealRecipesState extends State<_MealRecipesPage> with _MealEditing {
                         '${brief.scene} · ${brief.people} 人 · ${menu.length} 道',
                         style: Wc.serifDisplay(p.heroInk, size: 23),
                       ),
+                      if (brief.stapleType != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            brief.stapleType == StapleType.none
+                                ? '无主食 · 共 ${menu.length} 道菜/汤'
+                                : '菜汤 ${menu.where((d) => d.tableRole != TableRole.staple).length} 道 + ${brief.stapleType!.label}主食',
+                            key: const Key('menu-staple-plan-note'),
+                            style: TextStyle(
+                              fontFamily: Wc.fontSans,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: p.heroAccent,
+                            ),
+                          ),
+                        ),
                       const SizedBox(height: 6),
                       Text(
                         '${CrewRoster.modeLabel(crew.length)}（${CrewRoster.summaryNames(crew)}）· 预计制作约 ${preview.minutes} 分钟',

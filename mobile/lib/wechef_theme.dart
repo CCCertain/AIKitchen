@@ -210,6 +210,7 @@ class WcPalette {
     required this.isDark,
     required this.canvas,
     required this.surface,
+    required this.dialogSurface,
     required this.glass,
     required this.glassStrong,
     required this.subtle,
@@ -240,6 +241,8 @@ class WcPalette {
   final bool isDark;
   final Color canvas;
   final Color surface;
+  /// 弹窗与底部浮层专用不透明底色，避免背景文字透出影响阅读。
+  final Color dialogSurface;
   final Color glass;
   final Color glassStrong;
   final Color subtle;
@@ -272,6 +275,7 @@ class WcPalette {
     isDark: false,
     canvas: Wc.paper,
     surface: Color(0xB8FFFFFF), // 72% translucent frosted porcelain silk glass
+    dialogSurface: Color(0xFFFFFDFB), // opaque warm porcelain for dialogs
     glass: Color(0x99FFFFFF), // 60% weightless frosted silk glass
     glassStrong: Color(0xD6FFFFFF), // 84% floating rail frosted glass
     subtle: Color(0x73FFFFFF),
@@ -303,6 +307,7 @@ class WcPalette {
     isDark: true,
     canvas: Color(0xFF0A0C0F), // 墨岩星灰深炭夜底（极低饱和，告别发蓝）
     surface: Color(0xBD181C24), // 清透石墨磨砂玻璃
+    dialogSurface: Color(0xFF181C24), // 不透明深石墨弹窗底色
     glass: Color(0xA8161A22), // 柔和炭灰透光玻璃
     glassStrong: Color(0xD911141B),
     subtle: Color(0x66202530),
@@ -1025,15 +1030,17 @@ ThemeData buildWechefTheme(Brightness brightness) {
       ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: p.surface,
+      backgroundColor: p.dialogSurface,
       surfaceTintColor: Colors.transparent,
+      elevation: 12,
+      shadowColor: const Color(0x40000000),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: p.line),
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: p.surface,
+      backgroundColor: p.dialogSurface,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(

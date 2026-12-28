@@ -14,6 +14,7 @@ class SharedCooking extends StatefulWidget {
     required this.assignee,
     required this.suggested,
     required this.ready,
+    required this.canStartForSide,
     required this.act,
     required this.openTask,
     required this.openSettings,
@@ -32,6 +33,8 @@ class SharedCooking extends StatefulWidget {
   final int? Function(DishTask) assignee;
   final bool Function(DishTask) suggested;
   final bool Function(DishTask) ready;
+  /// 未开工任务能否由指定工位（side 对应的人手）在当前实际占用下开始。
+  final bool Function(DishTask task, int side) canStartForSide;
   final void Function(DishTask, String, int) act;
   final ValueChanged<String> openTask;
   final VoidCallback openSettings;
@@ -91,15 +94,16 @@ class _SharedCookingState extends State<SharedCooking> {
     if (due(task)) return 0;
     if (active(task) && needsCook(task.recipe)) return 1;
     if (widget.suggested(task)) return 2;
-    if (active(task)) return 3;
-    return widget.ready(task) ? 4 : 5;
+    if (widget.ready(task)) return 3;
+    if (active(task)) return 4;
+    return 5;
   }
 
   String status(DishTask task) {
     if (due(task)) return '到点检查';
     if (fact(task)?['status'] == 'paused') return '已暂停';
     if (active(task)) return '进行中';
-    if (widget.suggested(task)) return '现在做';
+    if (widget.ready(task)) return '现在做';
     return '${_time(widget.windows[task.id]!.start)} 计划';
   }
 
@@ -137,7 +141,7 @@ class _SharedCookingState extends State<SharedCooking> {
     if (mounted && selected != null) setState(() => _selected[side] = selected);
   }
 
-  Widget panel(int side, List<DishTask> tasks) {
+  Widget panel(int side, List<DishTask> tasks, {required bool wide}) {
     final p = WcPalette.of(context);
     final tone = [p.accent, p.success, p.slate, p.brass][(side - 1) % 4];
     final key = ValueKey('team-side-$side');
@@ -195,7 +199,15 @@ class _SharedCookingState extends State<SharedCooking> {
     final running = active(task);
     final slot = widget.windows[task.id]!;
     final ready = widget.ready(task);
-    final alert = tasks.where((t) => t.id != task.id && due(t)).firstOrNull;
+    final otherActive = tasks
+        .where((t) => t.id != task.id && active(t))
+        .toList()
+      ..sort(
+        (a, b) =>
+            _secondsLeft(fact(a)!, widget.now)
+                .compareTo(_secondsLeft(fact(b)!, widget.now)),
+      );
+    final hasDueAlert = otherActive.any(due);
     final duration = recipeTimerClock(
       math.max(1, (slot.end - slot.start) ~/ _second),
     );
@@ -216,16 +228,146 @@ class _SharedCookingState extends State<SharedCooking> {
               ? '出锅并交锅'
               : '确认完成')
         : ready
-        ? '${widget.suggested(task) ? '开始' : '提前开始'} · $duration'
+        ? (canAutoHandoffOnStart(task, widget.graph)
+              ? '开始并自动计时'
+              : '开始 · $duration')
         : taskParents(
             task,
             widget.graph.dependencies,
           ).any((id) => widget.facts[id]?['status'] != 'done')
         ? '等待前一步'
         : '等待人手或厨具';
-    final urgent = due(task) || alert != null;
+    final urgent = due(task) || hasDueAlert;
     final color = urgent ? p.danger : tone;
     final compact = MediaQuery.sizeOf(context).height < 500;
+
+    Widget buildImage() => GestureDetector(
+      key: ValueKey('zoom-$side'),
+      onTap: () => setState(() {
+        _selected[side] = task.id;
+        if (!_zoom.add(task.id)) _zoom.remove(task.id);
+      }),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Stack(
+            fit: StackFit.expand,
+            children: [
+              InteractiveViewer(
+                key: ValueKey('${task.id}-$index-$zoom'),
+                panEnabled: zoom,
+                scaleEnabled: zoom,
+                child: dish == null
+                    ? Center(child: Icon(Icons.restaurant_menu, color: tone))
+                    : image == null
+                    ? RecipePhoto(
+                        dish: dish,
+                        height: constraints.maxHeight.isFinite
+                            ? constraints.maxHeight
+                            : 140,
+                      )
+                    : RecipeImage(
+                        dish.id,
+                        image,
+                        height: constraints.maxHeight.isFinite
+                            ? constraints.maxHeight
+                            : 140,
+                      ),
+              ),
+              Positioned(
+                bottom: 5,
+                right: 5,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: Icon(
+                      zoom ? Icons.fullscreen_exit : Icons.fullscreen,
+                      size: 21,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              if (image == null)
+                const Positioned(
+                  top: 5,
+                  left: 5,
+                  child: ColoredBox(
+                    color: Colors.black54,
+                    child: Text(
+                      ' 菜品图 ',
+                      style: TextStyle(fontSize: 11, color: Colors.white),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    Widget buildText() => InkWell(
+      key: ValueKey('live-step-${task.id}'),
+      onTap: () => widget.openTask(task.id),
+      child: SingleChildScrollView(
+        key: ValueKey('${task.id}:$index'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    '${status(task)} · ${name(side)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (widget.suggested(task)) ...[
+                  const SizedBox(width: 5),
+                  Container(
+                    key: ValueKey('parallel-badge-${task.id}'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.slate.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Text(
+                      '可并行',
+                      style: TextStyle(color: p.slate, fontSize: 10.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+                Icon(Icons.chevron_right, size: 16, color: p.inkSoft),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              '${preview ? '预览 · ' : ''}${formatStepTitle(action.title)}',
+              style: Wc.serifTitle(p.ink, size: 17),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              action.detail,
+              style: TextStyle(fontSize: 14, height: 1.4, color: p.inkSoft),
+            ),
+          ],
+        ),
+      ),
+    );
+
     return WcCard(
       key: key,
       padding: EdgeInsets.fromLTRB(10, compact ? 2 : 6, 10, 8),
@@ -292,139 +434,68 @@ class _SharedCookingState extends State<SharedCooking> {
             ),
           ),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  flex: 4,
-                  child: GestureDetector(
-                    key: ValueKey('zoom-$side'),
-                    onTap: () => setState(() {
-                      _selected[side] = task.id;
-                      if (!_zoom.add(task.id)) _zoom.remove(task.id);
-                    }),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          InteractiveViewer(
-                            key: ValueKey('${task.id}-$index-$zoom'),
-                            panEnabled: zoom,
-                            scaleEnabled: zoom,
-                            child: dish == null
-                                ? Icon(Icons.restaurant_menu, color: tone)
-                                : image == null
-                                ? RecipePhoto(dish: dish)
-                                : RecipeImage(dish.id, image),
-                          ),
-                          Positioned(
-                            bottom: 5,
-                            right: 5,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Colors.black54,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(3),
-                                child: Icon(
-                                  zoom
-                                      ? Icons.fullscreen_exit
-                                      : Icons.fullscreen,
-                                  size: 21,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (image == null)
-                            const Positioned(
-                              top: 5,
-                              left: 5,
-                              child: ColoredBox(
-                                color: Colors.black54,
-                                child: Text(
-                                  ' 菜品图 ',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+            child: wide
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(flex: 4, child: buildImage()),
+                      if (!zoom) ...[
+                        const SizedBox(width: 10),
+                        Expanded(flex: 6, child: buildText()),
+                      ],
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(flex: zoom ? 10 : 5, child: buildImage()),
+                      if (!zoom) ...[
+                        const SizedBox(height: 8),
+                        Expanded(flex: 6, child: buildText()),
+                      ],
+                    ],
                   ),
-                ),
-                if (!zoom) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 6,
-                    child: InkWell(
-                      key: ValueKey('live-step-${task.id}'),
-                      onTap: () => widget.openTask(task.id),
-                      child: SingleChildScrollView(
-                        key: ValueKey('${task.id}:$index'),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${status(task)} · ${name(side)}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: color,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right,
-                                  size: 16,
-                                  color: p.inkSoft,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              '${preview ? '预览 · ' : ''}${formatStepTitle(action.title)}',
-                              style: Wc.serifTitle(p.ink, size: 17),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              action.detail,
-                              style: TextStyle(
-                                fontSize: 14,
-                                height: 1.4,
-                                color: p.inkSoft,
-                              ),
-                            ),
-                          ],
+          ),
+          if (otherActive.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            InkWell(
+              key: ValueKey('running-timer-strip-$side'),
+              onTap: () => setState(() => _selected[side] = otherActive.first.id),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Icon(
+                      hasDueAlert ? Icons.notifications_active : Icons.timer_outlined,
+                      size: 15,
+                      color: hasDueAlert ? p.danger : p.inkSoft,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        otherActive
+                            .take(2)
+                            .map(
+                              (t) => due(t)
+                                  ? '${t.recipe.title} 到点检查 ›'
+                                  : '${t.recipe.title} ${recipeTimerClock(_secondsLeft(fact(t)!, widget.now))}',
+                            )
+                            .join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: hasDueAlert ? p.danger : p.inkSoft,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          if (alert != null)
-            InkWell(
-              onTap: () => setState(() => _selected[side] = alert.id),
-              child: Text(
-                '${alert.dish} 到点检查 ›',
-                style: TextStyle(color: p.danger, fontSize: 13),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                  ],
+                ),
               ),
             ),
+          ],
+          const SizedBox(height: 4),
           SizedBox(
             height: 44,
             child: Row(
@@ -511,9 +582,35 @@ class _SharedCookingState extends State<SharedCooking> {
   Widget build(BuildContext context) {
     final p = WcPalette.of(context);
     final groups = List.generate(widget.cooks, (_) => <DishTask>[]);
+    final readyLoad = List<int>.filled(widget.cooks, 0);
+    // widget.tasks 已按可开工优先级与计划开始时间排序，按此顺序做确定性的动态派单。
     for (final task in widget.tasks) {
       if (const {'done', 'cancelled'}.contains(fact(task)?['status'])) continue;
-      groups[owner(task).clamp(1, widget.cooks) - 1].add(task);
+      final plannedOwner = owner(task).clamp(1, widget.cooks);
+      if (active(task)) {
+        groups[plannedOwner - 1].add(task);
+        continue;
+      }
+      // 未开工任务只派给一个「当前真能开工」的工位：优先分给手头可开工任务最少的空闲人，
+      // 避免两个人同时看到同一张主卡去抢同一道菜，也避免计划负责人正忙时其他人接不了活。
+      final startableSides = [
+        for (var s = 1; s <= widget.cooks; s++)
+          if (widget.canStartForSide(task, s)) s,
+      ];
+      var targetSide = plannedOwner;
+      if (startableSides.isNotEmpty) {
+        startableSides.sort((a, b) {
+          final loadCmp = readyLoad[a - 1].compareTo(readyLoad[b - 1]);
+          if (loadCmp != 0) return loadCmp;
+          final aPref = a == plannedOwner ? 0 : 1;
+          final bPref = b == plannedOwner ? 0 : 1;
+          if (aPref != bPref) return aPref.compareTo(bPref);
+          return a.compareTo(b);
+        });
+        targetSide = startableSides.first;
+        readyLoad[targetSide - 1]++;
+      }
+      groups[targetSide - 1].add(task);
     }
     for (final group in groups) {
       group.sort((a, b) {
@@ -566,7 +663,7 @@ class _SharedCookingState extends State<SharedCooking> {
               final length = wide ? box.maxWidth : box.maxHeight;
               final count = groups.length;
               final extent = math.max(
-                wide ? 286.0 : 228.0,
+                wide ? 286.0 : (count == 1 ? 380.0 : 310.0),
                 (length - 8) / count,
               );
               return SingleChildScrollView(
@@ -583,7 +680,7 @@ class _SharedCookingState extends State<SharedCooking> {
                             : extent,
                         child: Padding(
                           padding: const EdgeInsets.all(3),
-                          child: panel(i + 1, groups[i]),
+                          child: panel(i + 1, groups[i], wide: wide),
                         ),
                       ),
                   ],

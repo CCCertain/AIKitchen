@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'recipe_portions.dart';
 import 'preference_ranker.dart';
 import 'requirement_intent.dart';
+import 'staple_types.dart';
 
 export 'recipe_portions.dart' show RecipeAmount, recipeQuantity;
 export 'requirement_intent.dart' show RequirementIntent;
+export 'staple_types.dart';
 
 typedef Ingredient = ({String name, int grams});
 typedef RecipeStep = ({String title, int minutes, List<String> needs});
@@ -162,6 +164,9 @@ _tableIngredients(Dish dish) => _meatContent[dish] ??= (
 );
 
 final _tableRoles = Expando<TableRole>();
+final _stapleTypes = Expando<StapleType>();
+final _stapleTypeComputed = Expando<bool>();
+final _compositeStaples = Expando<bool>();
 
 const mealCoreCourses = {
   MealCourse.staple,
@@ -465,7 +470,12 @@ class Dish {
       profile?.amounts.map((item) => item.name) ??
       ingredients.map((item) => item.name);
   MealCourse get mealCourse {
-    if (kind == '主食' || id == 'corn') return MealCourse.staple;
+    if (kind == '主食' ||
+        category == '主食' ||
+        tags.contains('主食') ||
+        id == 'corn') {
+      return MealCourse.staple;
+    }
     if (kind == '汤') return MealCourse.soup;
     final main = amounts.where((item) => !item.seasoning).firstOrNull;
     final description = '$name ${main?.displayName ?? ''} ${main?.name ?? ''}';
@@ -475,6 +485,34 @@ class Dish {
     }
     return MealCourse.other;
   }
+
+  /// 主食子类型（rice/noodle/dough/congee/coarse），非主食菜为 `null`。
+  StapleType? get stapleType {
+    if (_stapleTypeComputed[this] == true) return _stapleTypes[this];
+    final computed = classifyStapleType(
+      id: id,
+      name: name,
+      kind: kind,
+      category: category,
+      tags: tags,
+    );
+    if (computed != null) _stapleTypes[this] = computed;
+    _stapleTypeComputed[this] = true;
+    return computed;
+  }
+
+  /// 是否属于自带明显肉菜的复合主食。
+  bool get isCompositeStaple =>
+      _compositeStaples[this] ??
+      (_compositeStaples[this] = computeIsCompositeStaple(
+        id: id,
+        name: name,
+        type: stapleType,
+      ));
+
+  /// 是否属于所选类型对应的自动推荐主食白名单。
+  bool get isAutoStapleWhitelisted =>
+      isWhitelistedAutoStapleId(id, stapleType);
 
   bool get containsAnimalFlesh => category == '荤菜' || _tableIngredients(this).animal;
   bool get containsEggOrDairy => _tableIngredients(this).eggDairy;
@@ -1156,6 +1194,7 @@ class MealBrief {
     this.historyTastes = const {},
     this.recentSuggestions = const {},
     this.intent,
+    this.stapleType,
   });
 
   final String scene;
@@ -1189,6 +1228,14 @@ class MealBrief {
   final Set<String> recentSuggestions;
   final RequirementIntent? intent;
 
+  /// 本餐主食类型约束：`null` 表示未指定（兼容旧逻辑），5 种食材类型为独立主食配额，
+  /// `StapleType.none` 表示不要主食。
+  final StapleType? stapleType;
+
+  /// 是否启用“额外配 1 份主食、主食不占 count”的独立主食槽。
+  bool get wantsIndependentStaple =>
+      stapleType != null && stapleType != StapleType.none;
+
   MealBrief copyWith({
     Map<String,int>? dishOwners,
     String? scene,
@@ -1218,6 +1265,8 @@ class MealBrief {
     Map<String, int>? historyTastes,
     Set<String>? recentSuggestions,
     RequirementIntent? intent,
+    StapleType? stapleType,
+    bool clearStapleType = false,
   }) => MealBrief(
     scene: scene ?? this.scene,
     dishOwners: dishOwners ?? this.dishOwners,
@@ -1249,6 +1298,7 @@ class MealBrief {
     historyTastes: historyTastes ?? this.historyTastes,
     recentSuggestions: recentSuggestions ?? this.recentSuggestions,
     intent: intent ?? this.intent,
+    stapleType: clearStapleType ? null : (stapleType ?? this.stapleType),
   );
 
   MealBrief withPeople(int servings) => copyWith(people: servings);
@@ -1314,9 +1364,10 @@ class MealBrief {
           ).hasMatch(_dietText) ||
           avoid.trim() == '肉' ||
           avoid.trim() == '荤';
-  late final skipStaple =
-      intent?.skipStaple ??
-      RegExp(r'不(?:想|能)?吃主食|不要主食|不做主食|低碳|生酮').hasMatch(_dietText);
+  late final skipStaple = stapleType != null
+      ? stapleType == StapleType.none
+      : (intent?.skipStaple ??
+          RegExp(r'不(?:想|能)?吃主食|不要主食|不做主食|低碳|生酮').hasMatch(_dietText));
   late final skipVegetable =
       intent?.skipVegetable ??
       RegExp(r'不(?:想|能)?吃(?:蔬菜|素菜)|不要(?:蔬菜|素菜)|只(?:想)?吃肉').hasMatch(_dietText);
@@ -1333,7 +1384,9 @@ class MealBrief {
   bool allowsIngredients(Dish dish) =>
       (!meatless || !(dish.containsAnimalFlesh || dish.usesUnverifiedStock)) &&
       (!vegan || !dish.containsEggOrDairy) &&
-      (!skipStaple || dish.tableRole != TableRole.staple) &&
+      (!skipStaple ||
+          dish.tableRole != TableRole.staple ||
+          locked.contains(dish.id)) &&
       (!skipVegetable || dish.tableRole != TableRole.vegetable) &&
       !_matchesExclusion(dish);
 
@@ -1371,10 +1424,17 @@ class MealBrief {
     final entry = _searchRecipe(dish);
     final keywords = _discoveryKeywords;
     final includes = intent?.includeIngredients ?? const <String>[];
+    // 库存食材（如“冰箱里有西红柿”）不等于点了一道同名菜，不给 +64 菜名加分；其他想吃食材保持原权重。
+    final wantedIncludes = [
+      for (final term in includes)
+        if (!inventory.contains(normalizeFood(term).toLowerCase()) &&
+            !inventory.contains(term.toLowerCase()))
+          term,
+    ];
     final named =
         _positiveRequest.contains(entry.name) ||
         keywords.any((term) => !_dietTerms.contains(term) && entry.name.contains(term.toLowerCase())) ||
-        includes.any((term) => entry.name.contains(term.toLowerCase()));
+        wantedIncludes.any((term) => entry.name.contains(term.toLowerCase()));
     final ingredientMatches = intent != null
         ? includes.where((term) => _matchesDishTerm(dish, term)).length
         : entry.foods
@@ -1547,6 +1607,8 @@ class MealBrief {
       ],
     'goal': goal,
     'skill': skill,
+    if (stapleType != null) 'staple_type': stapleType!.wire,
+    if (stapleType != null) 'skip_staple': skipStaple,
     if (intent != null) 'intent': intent!.toJson(includeBudget: false),
   };
 }
@@ -1934,6 +1996,50 @@ String normalizeFood(String name) => switch (name.trim()) {
   _ => name.trim(),
 };
 
+String cleanMainFoodName(String raw) {
+  var name = raw
+      .split(RegExp(r'[（(]|用量|\d|[一二三四五六七八九十两半]\s*(?:个|颗|把|根|片|块|勺|碗|克|斤)'))
+      .first
+      .trim();
+  name = name.replaceFirst(RegExp(r'(?:大概|约|适量|少许|若干).*$'), '').trim();
+  return normalizeFood(name);
+}
+
+/// 菜品主要食材（剔除调料、水与汤底后按配料表顺序取前两项），用于整桌主料去重。
+List<String> mainIngredientsOf(Dish dish) => _mainIngredients(dish)
+    .map((item) => cleanMainFoodName(item.displayName))
+    .where((name) => name.isNotEmpty)
+    .take(2)
+    .toList();
+
+/// 单道菜的第一主料；没有可识别主料时返回空串。
+String primaryIngredientOf(Dish dish) =>
+    mainIngredientsOf(dish).firstOrNull ?? '';
+
+/// 从自由描述中抽取“冰箱里有…/家里有…”提到的现成食材（归一化后的小写名称）。
+Set<String> parseInventoryFromText(String text) {
+  final found = <String>{};
+  final pattern = RegExp(
+    r'(?:冰箱(?:里|内|里面)?|冷藏室|家里|家中|手头)(?:还剩|剩下|剩有|还有|存了|有)\s*([^。！？!?；;\n]{1,36})',
+  );
+  final stop = RegExp(r'想|推荐|做什么|做点|怎么做|能做|不知道|帮忙|帮我|我们|今天|今晚|明天|中午|晚上|带饭');
+  for (final match in pattern.allMatches(text)) {
+    var clause = match.group(1) ?? '';
+    final cut = stop.firstMatch(clause);
+    if (cut != null) clause = clause.substring(0, cut.start);
+    for (final rawPart in clause.split(RegExp(r'以及|还有|[、，,和跟与及\s]+'))) {
+      var part = rawPart.trim();
+      part = part.replaceFirst(RegExp(r'^(?:一点|一些|少许|几个|几块)'), '').trim();
+      part = part.replaceFirst(RegExp(r'(?:等等|等)$'), '').trim();
+      if (part.length < 2 || part.length > 8) continue;
+      if (RegExp(r'[的了着过呢吗吧啊呀]').hasMatch(part)) continue;
+      final normalized = normalizeFood(part).toLowerCase();
+      if (normalized.length >= 2) found.add(normalized);
+    }
+  }
+  return found;
+}
+
 Set<String> ingredientNames(String text) => text
     .split(RegExp(r'[、，,；;\s]+'))
     .map(normalizeFood)
@@ -1946,7 +2052,13 @@ class MealProblem implements Exception {
 }
 
 // Count actual dish roles, independent of the separate portions/ingredient weights.
-int _mixPenalty(MealBrief brief, List<int> roles, int count, int remaining) {
+int _mixPenalty(
+  MealBrief brief,
+  List<int> roles,
+  int count,
+  int remaining, {
+  bool separateStaple = false,
+}) {
   if (count < 2) return 0;
   int have(TableRole role) => roles[role.index];
   int lacks(TableRole role, int expected) =>
@@ -1964,11 +2076,13 @@ int _mixPenalty(MealBrief brief, List<int> roles, int count, int remaining) {
                   math.max(count >= 6 ? 2 : 1, minVegetables),
                 ) *
                 12) +
-      (!brief.skipStaple && courses.contains('staple')
+      (!brief.skipStaple && !separateStaple && courses.contains('staple')
           ? lacks(TableRole.staple, 1) * 14
           : 0) +
       (courses.contains('soup') ? lacks(TableRole.soup, 1) * 24 : 0) +
-      (brief.skipStaple || count < 3 ? 0 : lacks(TableRole.staple, 1) * 5) +
+      (brief.skipStaple || separateStaple || count < 3
+          ? 0
+          : lacks(TableRole.staple, 1) * 5) +
       (brief.meatless && count >= 3
           ? lacks(TableRole.meatlessProtein, 1) * 7
           : 0) +
@@ -1994,10 +2108,139 @@ int menuMixPenalty(MealBrief brief, List<Dish> menu) {
   return _mixPenalty(brief, counts, menu.length, 0);
 }
 
+/// 校验一份菜单是否满足 `brief.stapleType` 对应的独立主食配额规则。
+/// `fixedNonStapleCount` 非空时同时要求非主食的菜/汤恰好为该道数。
+bool isValidStaplePlanMenu(
+  MealBrief brief,
+  List<Dish> menu, {
+  int? fixedNonStapleCount,
+}) {
+  final nonStaples =
+      menu.where((d) => d.tableRole != TableRole.staple).toList();
+  final staples = menu.where((d) => d.tableRole == TableRole.staple).toList();
+  final lockedStaples =
+      staples.where((d) => brief.locked.contains(d.id)).toList();
+  final extraStaples =
+      staples.where((d) => !brief.locked.contains(d.id)).toList();
+  if (brief.stapleType == null) {
+    return fixedNonStapleCount == null || menu.length == fixedNonStapleCount;
+  }
+  if (brief.stapleType == StapleType.none) {
+    return extraStaples.isEmpty &&
+        (fixedNonStapleCount == null || nonStaples.length == fixedNonStapleCount);
+  }
+  if (extraStaples.any((d) => d.stapleType != brief.stapleType)) return false;
+  final expectedExtra = lockedStaples.isEmpty ? 1 : 0;
+  if (extraStaples.length != expectedExtra) return false;
+  if (fixedNonStapleCount != null && nonStaples.length != fixedNonStapleCount) {
+    return false;
+  }
+  return menu.length <= 9;
+}
+
+const _stapleDirtyFoodTokens = {'一般', '工具', '冷水', '清水', '水', '开水', '热水'};
+
+Set<String> _stapleOverlapKeysOf(Dish dish) => {
+  for (final raw in [...mainIngredientsOf(dish), primaryIngredientOf(dish)])
+    if (raw.isNotEmpty &&
+        raw.length <= 6 &&
+        !raw.contains('：') &&
+        !raw.contains(':') &&
+        !raw.contains('（') &&
+        !_stapleDirtyFoodTokens.contains(raw))
+      normalizeFood(raw).toLowerCase(),
+};
+
+Dish _pickIndependentStaple(
+  MealBrief brief,
+  List<Dish> nonStapleMenu,
+  List<Dish> pool,
+) {
+  final usedIds = nonStapleMenu.map((d) => d.id).toSet();
+  final usedFamilies = nonStapleMenu.map((d) => d.family).toSet();
+  final nonStapleKeys = <String>{
+    for (final d in nonStapleMenu) ..._stapleOverlapKeysOf(d),
+  };
+  bool matches(Dish d, Set<String> excludedIds) =>
+      d.tableRole == TableRole.staple &&
+      d.stapleType == brief.stapleType &&
+      d.isAutoStapleWhitelisted &&
+      !excludedIds.contains(d.id) &&
+      !usedIds.contains(d.id) &&
+      !usedFamilies.contains(d.family);
+
+  var options = pool
+      .where((d) => matches(d, const <String>{}))
+      .toList();
+  if (options.isEmpty) {
+    // “换一桌”等调用方缩小了候选范围时，回退到完整本餐候选池里仍未入选的同类型白名单主食。
+    options = brief
+        .candidates()
+        .where((d) => matches(d, const <String>{}))
+        .toList();
+  }
+  if (options.isEmpty) {
+    throw MealProblem(
+      '当前厨具和忌口下没有符合条件的${brief.stapleType!.label}主食，请更换主食类型或调整条件。',
+    );
+  }
+  num score(Dish d) {
+    final overlap = _stapleOverlapKeysOf(d).intersection(nonStapleKeys).length;
+    final compositePenalty = d.isCompositeStaple ? (brief.count >= 3 ? 12 : 4) : 0;
+    return (brief.discoveryFit(d) + brief.tasteFit(d)) +
+        brief.preferenceRanker.score(d.id) * 2 +
+        _historyFit(d, brief.cookingHistory) +
+        (brief.favorites.contains(d.id) ? 13 : 0) +
+        (brief.recentSuggestions.contains(d.id) ? -16 : 0) -
+        overlap * 45 -
+        compositePenalty;
+  }
+
+  options.sort((a, b) {
+    final diff = score(b).compareTo(score(a));
+    if (diff != 0) return diff;
+    if (a.estimatedMinutes != b.estimatedMinutes) {
+      return a.estimatedMinutes.compareTo(b.estimatedMinutes);
+    }
+    return a.id.compareTo(b.id);
+  });
+  return options.first;
+}
+
 List<Dish> chooseMenu(
   MealBrief brief,
   List<Dish> candidates, {
   List<String>? ranking,
+}) {
+  if (brief.wantsIndependentStaple) {
+    final coreCandidates = candidates
+        .where((d) => d.tableRole != TableRole.staple || brief.locked.contains(d.id))
+        .toList();
+    final coreMenu = _chooseMenuCore(
+      brief,
+      coreCandidates,
+      ranking: ranking,
+      separateStaple: true,
+    );
+    final hasLockedStaple = coreMenu.any((d) => d.tableRole == TableRole.staple);
+    if (hasLockedStaple) return coreMenu;
+    final staple = _pickIndependentStaple(brief, coreMenu, candidates);
+    return [...coreMenu, staple];
+  }
+  if (brief.stapleType == StapleType.none) {
+    final filtered = candidates
+        .where((d) => d.tableRole != TableRole.staple || brief.locked.contains(d.id))
+        .toList();
+    return _chooseMenuCore(brief, filtered, ranking: ranking);
+  }
+  return _chooseMenuCore(brief, candidates, ranking: ranking);
+}
+
+List<Dish> _chooseMenuCore(
+  MealBrief brief,
+  List<Dish> candidates, {
+  List<String>? ranking,
+  bool separateStaple = false,
 }) {
   final missing = brief.locked.difference(
     candidates.map((dish) => dish.id).toSet(),
@@ -2014,11 +2257,22 @@ List<Dish> chooseMenu(
   if (reserved.map((dish) => dish.family).toSet().length < reserved.length) {
     throw const MealProblem('同一种主料保留了一道菜的两种做法，请选择其中一种。');
   }
-  if (brief.locked.length > brief.count) {
+  final reservedNonStapleCount =
+      reserved.where((dish) => dish.tableRole != TableRole.staple).length;
+  final availableNonStapleCount = candidates
+      .where((dish) => dish.tableRole != TableRole.staple)
+      .length +
+      reservedNonStapleCount;
+  if (separateStaple
+      ? reservedNonStapleCount > brief.count
+      : brief.locked.length > brief.count) {
     throw const MealProblem('保留菜品数超过计划菜数，请增加菜数或取消部分保留。');
   }
-  if (candidates.length < brief.count) {
-    throw MealProblem('现有厨具和忌口下只有 ${candidates.length} 道候选。可以减少菜数或补充厨具。');
+  if (separateStaple
+      ? availableNonStapleCount < brief.count
+      : candidates.length < brief.count) {
+    final available = separateStaple ? availableNonStapleCount : candidates.length;
+    throw MealProblem('现有厨具和忌口下只有 $available 道候选。可以减少菜数或补充厨具。');
   }
   final rankedDishes = {for (final dish in candidates) dish.id: dish};
   candidates = {
@@ -2063,9 +2317,20 @@ List<Dish> chooseMenu(
       .where((dish) => !families.contains(dish.family))
       .toList();
 
+  var nonStapleChosen = reservedNonStapleCount;
+
   void search(int next, int points) {
-    final left = brief.count - selected.length;
-    final penalty = _mixPenalty(brief, roleCounts, brief.count, left);
+    final left = separateStaple
+        ? brief.count - nonStapleChosen
+        : brief.count - selected.length;
+    if (left < 0) return;
+    final penalty = _mixPenalty(
+      brief,
+      roleCounts,
+      brief.count,
+      left,
+      separateStaple: separateStaple,
+    );
     if (penalty > bestPenalty) return;
     if (left == 0) {
       final kinds = selected.map((dish) => dish.kind).toSet();
@@ -2108,7 +2373,9 @@ List<Dish> chooseMenu(
       final role = dish.tableRole.index;
       roleCounts[role]++;
       selected.add(dish);
+      if (dish.tableRole != TableRole.staple) nonStapleChosen++;
       search(i + 1, points + bonuses[dish.id]!);
+      if (dish.tableRole != TableRole.staple) nonStapleChosen--;
       selected.removeLast();
       roleCounts[role]--;
       families.remove(dish.family);
@@ -2133,19 +2400,83 @@ int _overlappingIngredients(MealBrief brief, List<Dish> menu) {
   final seen = <String>{};
   var repeats = 0;
   for (final dish in menu) {
-    final foods = _mainFoods[dish] ??= _mainIngredients(dish)
-        .take(2)
-        .map((food) => normalizeFood(food.displayName).toLowerCase())
+    final foods = _mainFoods[dish] ??= mainIngredientsOf(dish)
+        .map((food) => food.toLowerCase())
         .toSet();
     for (final food in foods) {
-      if (food.length > 1 &&
-          !brief._positiveRequest.contains(food) &&
-          !seen.add(food)) {
+      // 用户提到某食材（例如“冰箱里有西红柿”）只代表可以用它，不代表整桌主料可以重复。
+      if (food.length > 1 && !seen.add(food)) {
         repeats++;
       }
     }
   }
   return repeats;
+}
+
+/// 在不改变菜数的前提下，替换掉非保留菜中第一主料重复的菜，保持整桌荤素/角色结构。
+List<Dish> enforceMainIngredientVariety(
+  MealBrief brief,
+  List<Dish> menu,
+  List<Dish> candidates,
+) {
+  if (menu.length < 2) return menu;
+  final result = List<Dish>.of(menu);
+  final usedIds = result.map((dish) => dish.id).toSet();
+  final usedFamilies = result.map((dish) => dish.family).toSet();
+  final usedMains = <String>{
+    for (final dish in result)
+      if (brief.locked.contains(dish.id) &&
+          !(brief.stapleType != null && dish.tableRole == TableRole.staple))
+        ...mainIngredientsOf(dish),
+  };
+  final processed = <bool>[for (final dish in menu) brief.locked.contains(dish.id)];
+  for (var i = 0; i < menu.length; i++) {
+    if (processed[i]) continue;
+    final current = result[i];
+    if (brief.stapleType != null && current.tableRole == TableRole.staple) {
+      processed[i] = true;
+      continue;
+    }
+    final currentMains = mainIngredientsOf(current).toSet();
+    if (currentMains.intersection(usedMains).isEmpty) {
+      usedMains.addAll(currentMains);
+      processed[i] = true;
+      continue;
+    }
+    List<Dish> optionsFor(bool requireSameRole, bool allowClash) =>
+        candidates
+            .where(
+              (dish) =>
+                  !usedIds.contains(dish.id) &&
+                  !usedFamilies.contains(dish.family) &&
+                  (brief.stapleType == null || dish.tableRole != TableRole.staple) &&
+                  (!requireSameRole || dish.tableRole == current.tableRole) &&
+                  (allowClash ||
+                      mainIngredientsOf(dish).toSet().intersection(usedMains).isEmpty),
+            )
+            .toList()
+          ..sort(
+            (a, b) => (brief.discoveryFit(b) + brief.tasteFit(b)).compareTo(
+              brief.discoveryFit(a) + brief.tasteFit(a),
+            ),
+          );
+
+    var options = optionsFor(true, false);
+    if (options.isEmpty) options = optionsFor(false, false);
+    if (options.isEmpty) options = optionsFor(true, true);
+
+    if (options.isNotEmpty) {
+      final replacement = options.first;
+      result[i] = replacement;
+      usedIds.add(replacement.id);
+      usedFamilies.add(replacement.family);
+      usedMains.addAll(mainIngredientsOf(replacement));
+    } else {
+      usedMains.addAll(currentMains);
+    }
+    processed[i] = true;
+  }
+  return result;
 }
 
 List<Dish> improveMenuBalance(

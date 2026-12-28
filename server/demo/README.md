@@ -41,7 +41,11 @@ adb reverse tcp:8765 tcp:8765
 
 ### `POST /demo/menu/propose`
 
-请求包含 `meal` 和 `candidates`。`meal` 提供描述、人数、预算、厨具、开饭时间、库存和偏好；在线路径还会带 `intent`（上一步 `requirement/parse` 的结构化结果，冲突时模型以 `intent` 为准）。`candidates` 只包含当前条件允许的菜谱，并提供菜品编号、同主料分组、参考价格及步骤时长。
+**新版手机端（`mode: "catalog"`）**：请求只带 `meal`（人数、可选菜数 `dish_count`、`request_text`、`inventory` 库存食材、`excluded`、`resources`、`locked_ids`、`intent`、`budget_mode: "soft"` 等条件）和可选 `locked_candidates`（锁定菜摘要，仅用于保留不在 501 道正式菜库内的菜），不传 `candidates`。服务端从 `data/published_recipes.json`（与手机端 501 道正式菜谱同源，由 `dart run tool/export_server_catalog.dart` 导出）按忌口、厨具、素食等硬约束筛选全库，按角色配额与单主食材上限（每池同一第一主料至多 4 道、池约 48 道）生成候选池后调用 DeepSeek。`inventory` 库存食材只作温和加分并在提示词中说明“优先消化一两道、其余均衡搭配”；服务端对模型返回结果做主食材去重替换后校验返回。模型选择失败最多重试一次，软预算模式请求不携带价格或预算字段。
+
+`meal.staple_type`（可选）：`rice` / `noodle` / `dough` / `congee` / `coarse` 表示独立配 1 份该类型主食（不占 `dish_count` 的菜/汤道数，服务端会在给模型的 `meal.dish_count` 上加上主食份数并附带 `non_staple_dish_count`，`repair_catalog_selection` 与 `validate_proposal` 硬保证主食类型与份数，非保留主食仅从白名单候选中选取）；`none` 表示不要主食（非保留主食硬过滤，且优先于 `intent.skip_staple` 的反向值）。不传 `staple_type` 时保持旧版总菜数语义。
+
+**旧版客户端兼容模式**：请求包含 `meal` 和 `candidates`。`meal` 提供描述、人数、预算、厨具、开饭时间、库存和偏好；在线路径还会带 `intent`（上一步 `requirement/parse` 的结构化结果，冲突时模型以 `intent` 为准）。`candidates` 只包含当前条件允许的菜谱，并提供菜品编号、同主料分组、参考价格及步骤时长。
 
 当用户表示还没想好吃什么时，`meal` 可带 `cooking_history`。它只包含已完成烹饪的菜品编号、名称、类别、标签和次数，用于推荐类似菜或搭配菜。普通请求省略该字段。
 

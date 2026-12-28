@@ -107,7 +107,10 @@ mixin _MealEditing on State<_MealRecipesPage> {
     final updated = MealBrief(
       scene: nextBrief.scene,
       people: nextBrief.people,
-      count: nextMenu.length,
+      count: nextBrief.stapleType != null
+          ? nextMenu.where((d) => d.tableRole != TableRole.staple).length
+          : nextMenu.length,
+      stapleType: nextBrief.stapleType,
       dishOwners: reconciledOwners,
       serveAt: nextBrief.serveAt,
       request: nextBrief.request,
@@ -139,7 +142,7 @@ mixin _MealEditing on State<_MealRecipesPage> {
         updated,
         widget.candidates,
         nextMenu.map((d) => d.id).toList(),
-        fixedCount: nextMenu.length,
+        fixedCount: updated.count,
       );
       final now = widget.clock();
       final plan = _previewFor(updated, nextMenu, now);
@@ -157,9 +160,20 @@ mixin _MealEditing on State<_MealRecipesPage> {
     }
   }
 
-  void change(List<Dish> next, {Set<String>? locks}) {
+  void change(
+    List<Dish> next, {
+    Set<String>? locks,
+    bool keepStaplePlan = false,
+  }) {
+    final keepPlan = keepStaplePlan && brief.stapleType != null;
     _recalculate(
-      nextBrief: brief.copyWith(count: next.length, locked: locks ?? brief.locked),
+      nextBrief: brief.copyWith(
+        count: keepPlan
+            ? next.where((d) => d.tableRole != TableRole.staple).length
+            : next.length,
+        locked: locks ?? brief.locked,
+        clearStapleType: !keepPlan,
+      ),
       nextMenu: next,
     );
   }
@@ -216,9 +230,15 @@ mixin _MealEditing on State<_MealRecipesPage> {
   Future<void> pick(int? index) async {
     final kept = List.of(menu);
     if (index != null) kept.removeAt(index);
+    final replacingStaple =
+        index != null && menu[index].tableRole == TableRole.staple;
+    final restrictStapleType = replacingStaple && brief.stapleType != null;
     final options = widget.candidates
         .where(
-          (d) => !menu.contains(d) && !kept.any((k) => k.family == d.family),
+          (d) =>
+              !menu.contains(d) &&
+              !kept.any((k) => k.family == d.family) &&
+              (!restrictStapleType || d.stapleType == brief.stapleType),
         )
         .toList();
     final ranked = shortlistRecipes(brief, options, 26);
@@ -290,7 +310,7 @@ mixin _MealEditing on State<_MealRecipesPage> {
     );
     if (dish == null || !mounted) return;
     kept.insert(index ?? kept.length, dish);
-    change(kept);
+    change(kept, keepStaplePlan: restrictStapleType);
   }
 
   void reroll() {
@@ -299,7 +319,7 @@ mixin _MealEditing on State<_MealRecipesPage> {
         .where((d) => brief.locked.contains(d.id) || !current.contains(d.id))
         .toList();
     try {
-      change(chooseMenu(brief, choices));
+      change(chooseMenu(brief, choices), keepStaplePlan: true);
     } on MealProblem {
       report('无法整桌替换，请试试单独换菜或减少保留项。');
     }

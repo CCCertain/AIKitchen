@@ -194,7 +194,7 @@ void main() {
     await install(meal(cooks: 1));
     await show(tester);
     fail = true;
-    final confirm = find.text('确认完成');
+    final confirm = find.byKey(const ValueKey('team-act-1'));
     await tester.ensureVisible(confirm);
     await tester.tap(confirm);
     await tester.pumpAndSettle();

@@ -191,21 +191,45 @@ void main() {
     }
 
     Finder row(String id) => find.byKey(ValueKey('live-step-$id'));
-    Future<void> open(String id) async {
-      if (row(id).evaluate().isEmpty) await tap(find.textContaining('其余'));
-      await tap(row(id));
+    Future<void> backToQueue() async {
+      if (find.byKey(const ValueKey('team-side-1')).evaluate().isEmpty) {
+        await tap(find.byType(BackButton));
+      }
     }
 
-    Future<void> backToQueue() => tap(find.byType(BackButton));
+    Future<void> selectInPanel(String id) async {
+      await backToQueue();
+      if (row(id).evaluate().isNotEmpty) return;
+      await tap(find.byKey(const ValueKey('team-choose-1')));
+      final item = find.byKey(ValueKey('choose-step-$id'));
+      final scrollable = find
+          .descendant(
+            of: find.byType(BottomSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(item, 120, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> open(String id) async {
+      await selectInPanel(id);
+      await tap(row(id).first);
+    }
 
     await tester.pumpWidget(page(data));
+    await tester.pumpAndSettle();
     final rail = find.byKey(const ValueKey('cookware-rail'));
     final riceStation = find.byKey(const ValueKey('cookware-电饭锅'));
     expect(rail, findsOneWidget);
     expect(riceStation, findsOneWidget);
     expect(
       tester.getRect(rail).top,
-      greaterThanOrEqualTo(tester.getRect(row('rice-1')).bottom),
+      greaterThanOrEqualTo(
+        tester.getRect(find.byKey(const ValueKey('team-side-1'))).bottom,
+      ),
     );
     await tap(riceStation);
     expect(find.text('推荐时长 28 分钟'), findsOneWidget);
@@ -250,13 +274,13 @@ void main() {
     now = now.add(const Duration(seconds: 11));
     await tester.pump(const Duration(seconds: 1));
     expect(action(rice, '剩余 27:49'), findsOneWidget);
-    await backToQueue();
+    await selectInPanel('fish-2');
     expect(
       find.descendant(
-        of: row('fish-2'),
-        matching: find.textContaining('现在检查 · 到点'),
+        of: find.byKey(const ValueKey('team-side-1')),
+        matching: find.textContaining('到点检查'),
       ),
-      findsOneWidget,
+      findsWidgets,
     );
     await open('fish-3');
     expect(action(plating, '等待前置步骤或厨具'), findsOneWidget);
@@ -288,11 +312,24 @@ void main() {
     await tap(action(fish, '继续'));
     expect(action(fish, '剩余 01:15'), findsOneWidget);
     await tap(action(fish, '确认完成'));
-    expect(row('fish-2'), findsNothing);
-    expect(
-      find.descendant(of: row('fish-3'), matching: find.textContaining('接下来')),
-      findsOneWidget,
+    await backToQueue();
+    await tester.tap(find.byKey(const ValueKey('team-choose-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('choose-step-fish-2')), findsNothing);
+    final nextStep = find.byKey(const ValueKey('choose-step-fish-3'));
+    await tester.scrollUntilVisible(
+      nextStep,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(BottomSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
+    expect(nextStep, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await open('fish-3');
     expect(action(plating, '开始计时'), findsOneWidget);
     await backToQueue();
@@ -583,14 +620,69 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Continuous flowing glass surface with all 4 dishes represented (no take(3) cutoff!)
-      expect(find.byKey(const ValueKey('flowing-glass-surface')), findsOneWidget);
-      expect(find.byKey(const ValueKey('live-step-fish-2')), findsOneWidget);
-      expect(find.byKey(const ValueKey('live-step-rice-1')), findsOneWidget);
-      expect(find.byKey(const ValueKey('live-step-broccoli-0')), findsOneWidget);
-      expect(find.byKey(const ValueKey('live-step-egg-1')), findsOneWidget);
+      // 统一工位面板：通过工序选择器确认 4 道菜的待做工序全部可达（无 take 截断）。
+      expect(find.byKey(const ValueKey('team-side-1')), findsOneWidget);
+      Finder panelChoose() => find.byKey(const ValueKey('team-choose-1'));
+      await tester.tap(panelChoose());
+      await tester.pumpAndSettle();
+      for (final id in [
+        'fish-2',
+        'rice-1',
+        'broccoli-0',
+        'egg-1',
+      ]) {
+        await tester.scrollUntilVisible(
+          find.byKey(ValueKey('choose-step-$id')),
+          120,
+          scrollable: find
+              .descendant(
+                of: find.byType(BottomSheet),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(find.byKey(ValueKey('choose-step-$id')), findsOneWidget);
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      Future<void> backToPanel() async {
+        if (find.byKey(const ValueKey('team-side-1')).evaluate().isEmpty) {
+          await tester.tap(find.byType(BackButton));
+          await tester.pumpAndSettle();
+        }
+      }
+
+      Future<void> selectPanelTask(String id) async {
+        await backToPanel();
+        final stepRow = find.byKey(ValueKey('live-step-$id'));
+        if (stepRow.evaluate().isNotEmpty) return;
+        await tester.tap(panelChoose());
+        await tester.pumpAndSettle();
+        final item = find.byKey(ValueKey('choose-step-$id'));
+        await tester.scrollUntilVisible(
+          item,
+          120,
+          scrollable: find
+              .descendant(
+                of: find.byType(BottomSheet),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> openDetail(String id) async {
+        await selectPanelTask(id);
+        await tester.tap(find.byKey(ValueKey('live-step-$id')).first);
+        await tester.pumpAndSettle();
+      }
 
       // On-demand delay simulation NEVER mutates real timer deadline!
+      await openDetail('fish-2');
+      expect(find.byKey(const ValueKey('flowing-glass-surface')), findsOneWidget);
       final fishBeforeSim =
           ((kitchen.object('active_meal')['facts'] as Map?)?['fish-2']
               as Map?)?['deadline'] ??
@@ -612,8 +704,7 @@ void main() {
       expect(fishAfterSim, fishBeforeSim);
 
       // Focus broccoli-0 (user interacting with another dish), then let BOTH fish-2 & rice-1 expire!
-      await tester.tap(find.byKey(const ValueKey('live-step-broccoli-0')));
-      await tester.pumpAndSettle();
+      await openDetail('broccoli-0');
 
       // Advance 13 minutes -> both fish-2 and rice-1 expire simultaneously (Double-Due)
       now = now.add(const Duration(minutes: 13));
@@ -621,15 +712,11 @@ void main() {
       await tester.pumpAndSettle();
 
       // Non-hijacking due banner alerts WITHOUT stealing focus from broccoli-0!
-      expect(
-        find.byKey(const ValueKey('non-hijacking-due-banner')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('cooking-team-notice')), findsOneWidget);
       expect(find.text('开始计时'), findsOneWidget);
 
-      // Tap fish-2 to inspect first due dish, test 延长 5 分钟 (real independent action)
-      await tester.tap(find.byKey(const ValueKey('live-step-fish-2')));
-      await tester.pumpAndSettle();
+      // Inspect fish-2 detail to test 延长 5 分钟 (real independent action)
+      await openDetail('fish-2');
       expect(find.text('计时到，请检查状态，再延长或确认完成。'), findsOneWidget);
 
       final extendBtn = find.text('延长 5 分钟');
@@ -643,13 +730,30 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
 
-      // Confirm 1st due task (fish-2) -> 2nd due task (rice-1) remains clearly highlighted & actionable!
+      // Confirm 1st due task (fish-2) -> 2nd due task (rice-1) remains actionable!
       final confirmBtn = find.text('确认完成');
       await tester.ensureVisible(confirmBtn);
       await tester.tap(confirmBtn);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('live-step-fish-2')), findsNothing);
-      expect(find.byKey(const ValueKey('live-step-rice-1')), findsOneWidget);
+      await backToPanel();
+      await tester.tap(panelChoose());
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('choose-step-fish-2')), findsNothing);
+      final ricePending = find.byKey(const ValueKey('choose-step-rice-1'));
+      await tester.scrollUntilVisible(
+        ricePending,
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byType(BottomSheet),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(ricePending);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('live-step-rice-1')).first);
+      await tester.pumpAndSettle();
       expect(find.text('计时到，请检查状态，再延长或确认完成。'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

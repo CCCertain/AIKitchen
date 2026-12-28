@@ -34,10 +34,10 @@ void main() {
       await waitForMenu(tester);
       final title = find.textContaining('正式招待 · 5 人 ·');
       expect(title, findsOneWidget);
-      final count = RegExp(r'([1-8]) 道')
+      final count = RegExp(r'(\d+) 道')
           .firstMatch(tester.widget<Text>(title).data!)!
           .group(1)!;
-      expect(int.parse(count), greaterThan(3));
+      expect(int.parse(count), inInclusiveRange(4, 9));
       expect(find.text('离线菜谱推荐'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('各道菜的做法'), 180);
       expect(find.text('各道菜的做法'), findsOneWidget);
@@ -88,7 +88,9 @@ void main() {
       expect(find.text('今天更想吃哪种口味？'), findsOneWidget);
       await tester.tap(find.text('清爽家常'));
       await waitForMenu(tester);
-      expect(find.text('家常 · 2 人 · 5 道'), findsOneWidget);
+      // 方案 1A：五道菜 = 5 个非主食菜/汤 + 1 份独立主食（默认米饭）。
+      expect(find.text('家常 · 2 人 · 6 道'), findsOneWidget);
+      expect(find.text('菜汤 5 道 + 米饭主食'), findsOneWidget);
       expect(find.byKey(const Key('menu-feasibility')), findsWidgets);
     },
   );
@@ -103,7 +105,8 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('meal-generate-plan-btn')));
       await tester.pumpAndSettle();
-      expect(find.text('家常 · 2 人 · 2 道'), findsOneWidget);
+      expect(find.text('家常 · 2 人 · 3 道'), findsOneWidget);
+      expect(find.text('菜汤 2 道 + 米饭主食'), findsOneWidget);
       expect(find.textContaining('已用本机菜谱搭配'), findsOneWidget);
     },
   );
@@ -118,7 +121,8 @@ void main() {
     );
     await tester.tap(find.text('离线搭配'));
     await tester.pumpAndSettle();
-    expect(find.text('家常 · 2 人 · 3 道'), findsOneWidget);
+    expect(find.text('家常 · 2 人 · 4 道'), findsOneWidget);
+    expect(find.text('菜汤 3 道 + 米饭主食'), findsOneWidget);
     expect(find.textContaining('预算'), findsNothing);
     expect(find.textContaining('¥'), findsNothing);
   });

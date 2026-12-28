@@ -502,6 +502,24 @@ CookSkills readCookSkills(Object? raw) {
   return skills;
 }
 
+/// 短启动步骤（如「加水并启动煮饭程序」或白名单主食的「烧水下锅调火」≤3 分钟）
+/// 点一次「开始」即可直接接力后续免人持续操作的计时器，释放双手做其他工序。
+/// 计时器本身不占人手，且不使用炒锅（wok）时才允许自动接力；计时器会继续占用灶口或电器通道。
+bool canAutoHandoffOnStart(DishTask task, TableCooking? graph) {
+  if (graph == null || graph.timerAfter[task.id] == null) return false;
+  if (!needsCook(task.recipe) || task.recipe.minutes > 3) return false;
+  if (task.recipe.needs.contains('wok')) return false;
+  final timerId = graph.timerAfter[task.id];
+  final next = graph.tasks
+      .where((t) => t.id == timerId)
+      .firstOrNull;
+  if (next == null || needsCook(next.recipe) || next.recipe.needs.contains('wok')) {
+    return false;
+  }
+  if (!next.recipe.needs.every(task.recipe.needs.contains)) return false;
+  return true;
+}
+
 Map<String, Object> encodePreviewWindows(
   DateTime begin,
   List<ScheduledStep> steps,
@@ -675,9 +693,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
   bool _byTime = false;
   String? _selectedCook;
   String? _delaySimTaskId;
-  var _foldedExpanded = false;
   var _settingsExpanded = false;
-  var _finishedExpanded = false;
   final _settingsAnchor = GlobalKey();
   Timer? _tick;
   var _saving = false;
@@ -938,6 +954,8 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       return '“${task.dish} · ${task.recipe.title}”$label，不能${_actVerb(action)}。';
     }
     String reason;
+    DishTask? startHandoffTask;
+    List<String>? startHandoffLanes;
     switch (action) {
       case 'start':
         if (before != null) {
@@ -986,6 +1004,41 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
           'lanes': lanes,
         });
         reason = '已开始计时 ${recipeTimerClock(timer ~/ _second)}';
+        // 家电一键启动（如加水启动电饭煲）：按下启动即完成手头动作并直接接力设备计时，
+        // 立即释放双手，不需要再等一个 1 分钟小计时后二次确认。
+        if (canAutoHandoffOnStart(task, _graph)) {
+          final next = _tasks
+              .where((t) => t.id == _graph!.timerAfter[task.id])
+              .firstOrNull;
+          if (next != null &&
+              !needsCook(next.recipe) &&
+              !_facts.containsKey(next.id) &&
+              next.previous == task.id &&
+              taskParents(next, _dependencies).length == 1 &&
+              next.recipe.needs.every(task.recipe.needs.contains)) {
+            final timerLanes = <String>[];
+            var allFree = true;
+            for (final kind in next.recipe.needs.toSet()) {
+              final match = (_resources[kind] ?? const <String>[])
+                  .where((l) => lanes.contains(l) && !used.contains(l))
+                  .firstOrNull;
+              if (match == null) {
+                allFree = false;
+                break;
+              }
+              timerLanes.add(match);
+            }
+            if (allFree) {
+              updated['status'] = 'done';
+              updated['end'] = now;
+              startHandoffTask = next;
+              startHandoffLanes = timerLanes;
+              final nextSeconds =
+                  (_timerOverrides[next.id] ?? next.recipe.minutes * 60);
+              reason = '已启动「${next.recipe.title}」（${recipeTimerClock(nextSeconds)}），可直接做下一步';
+            }
+          }
+        }
       case 'pause':
         updated['remaining'] = math.max(0, (before!['deadline'] as int) - now);
         updated['status'] = 'paused';
@@ -1066,23 +1119,27 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     }
     final transfer = action == 'done'
         ? _graph?.handoff(task, _facts, _resources) : null;
+    final autoTask = startHandoffTask;
+    final autoLanes = startHandoffLanes;
     setState(() {
       _facts[task.id] = updated;
-      if (transfer != null) {
-        final next = transfer.task;
+      if (transfer != null || autoTask != null) {
+        final next = transfer?.task ?? autoTask!;
         final timer = (_timerOverrides[next.id] ?? next.recipe.minutes * 60) * _second;
         _facts[next.id] = <String, dynamic>{
           'status': 'running',
           'start': now,
           'deadline': now + timer,
           'timer_total_ms': timer,
-          'lanes': transfer.lanes,
+          'lanes': transfer?.lanes ?? autoLanes!,
         };
-        reason = '已接着计时「${next.recipe.title}」，可处理其他工序';
+        if (transfer != null) {
+          reason = '已接着计时「${next.recipe.title}」，可处理其他工序';
+        }
       }
       _invalidatePlan();
       if (_focusedListTask == task.id &&
-          (action == 'done' || action == 'cancel')) {
+          (action == 'done' || action == 'cancel' || autoTask != null)) {
         _focusedListTask = null;
       }
       if (_delaySimTaskId == task.id &&
@@ -1981,8 +2038,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     ).map((task) => byId[task.id]!).toList();
     final startableNow = [
       for (final task in queue)
-        if (priority(task) == 1 && suggested(task))
-          task,
+        if (priority(task) == 1) task,
     ];
     final parallelStarts = parallelStartLanes(
       startableNow,
@@ -1998,7 +2054,9 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
           cue.action == CookingAction.start)
         cue.id: currentLabel,
       for (final task in startableNow)
-        if (parallelStarts.containsKey(task.id) && task.id != cue?.id)
+        if (parallelStarts.containsKey(task.id) &&
+            task.id != cue?.id &&
+            suggested(task))
           task.id: [
             cookingStepLabels.first,
             () {
@@ -2011,18 +2069,6 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     };
     final finished = ordered.where((task) => priority(task) == 3).toList();
     final parallelTaskIds = parallelStarts.keys.toSet();
-    final recentlyFreedLanes = <String>{
-      for (final entry in _facts.entries)
-        if (entry.value is Map &&
-            entry.value['status'] == 'done' &&
-            entry.value['prepared'] != true &&
-            entry.value['end'] is int &&
-            now >= (entry.value['end'] as int) &&
-            now - (entry.value['end'] as int) <= recentCookingCompletionMs)
-          for (final lane
-              in (entry.value['lanes'] as List? ?? const []).cast<String>())
-            if (!activeResources.contains(lane)) lane,
-    };
     final dishFlows = groupDishFlows(
       orderedTasks: attentionTasks,
       dishIdOf: (id) =>
@@ -2038,17 +2084,6 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             !const {'done', 'cancelled'}.contains(_facts[rawFocused.id]?['status'])
         ? rawFocused
         : (rawFocused != null && _focusedListTask != null ? rawFocused : null);
-    final activeFocusId = focused?.id ??
-        cue?.id ??
-        dishFlows.firstOrNull?.primaryTaskId;
-    final dueFlowItems = dishFlows
-        .where((item) => item.state == DishFlowState.due)
-        .toList();
-    final otherDueItems = focused == null
-        ? const <DishFlowItem>[]
-        : dueFlowItems
-              .where((item) => item.primaryTaskId != focused.id)
-              .toList();
     final multi = brief.cooks > 1;
     final cooks = _resources['cook']!;
     final hasWaits = queue.any((t) => !needsCook(t.recipe));
@@ -2187,35 +2222,6 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         onTap: () => focusTask(task.id),
       );
     }
-
-    // Separate visible primary dish bands vs quiet folded footer (5–8 dishes / future steps).
-    final visibleFlows = <DishFlowItem>[];
-    final foldedFlows = <DishFlowItem>[];
-    final secondaryFutureTaskIds = <String>[];
-    for (final flow in dishFlows) {
-      final mustShow = flow.state == DishFlowState.due ||
-          flow.state == DishFlowState.watchedHeat ||
-          flow.state == DishFlowState.activeHandsOn ||
-          flow.state == DishFlowState.paused ||
-          flow.state == DishFlowState.handsFree ||
-          flow.state == DishFlowState.parallelReady ||
-          flow.primaryTaskId == activeFocusId ||
-          visibleFlows.length < 4;
-      if (mustShow) {
-        visibleFlows.add(flow);
-      } else {
-        foldedFlows.add(flow);
-      }
-      secondaryFutureTaskIds.addAll(flow.secondaryTaskIds);
-    }
-    final foldedDishCount = foldedFlows.length;
-    final foldedTasks = <DishTask>[
-      for (final flow in foldedFlows) ?byId[flow.primaryTaskId],
-      for (final id in secondaryFutureTaskIds) ?byId[id],
-    ];
-    final focusedInFolded =
-        focused != null && foldedTasks.any((t) => t.id == focused.id);
-    final showFoldedList = _foldedExpanded || focusedInFolded;
 
     final shopping = shoppingAmounts(
       menu,
@@ -2368,20 +2374,18 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         tasks.length - ordered.where((task) => priority(task) < 3).length;
     final kitchenProgress =
         '工序 $completed/${tasks.length} · 预计上桌 ${_time(actualEnd)}';
-    final teamNotice = !multi
-        ? (prepUntil == null ? null :
-            startableNow.where((t) => parallelStarts.containsKey(t.id) &&
-                t.id != focused?.id).firstOrNull)
-        : (otherDue.firstOrNull ??
-              (focused != null
-                  ? startableNow
-                        .where(
-                          (task) =>
-                              task.id != focused.id &&
-                              parallelStarts.containsKey(task.id),
-                        )
-                        .firstOrNull
-                  : null));
+    // 详情/时间线视图下，其他计时器到点提醒对单人和多人一致（不抢占当前焦点）。
+    final teamNotice =
+        otherDue.firstOrNull ??
+        (focused != null
+            ? startableNow
+                  .where(
+                    (task) =>
+                        task.id != focused.id &&
+                        parallelStarts.containsKey(task.id),
+                  )
+                  .firstOrNull
+            : null);
     final teamNoticeJob = teamNotice == null ? null : jobFor(teamNotice);
     final teamNoticeHeight = math.max(
       48.0,
@@ -2404,14 +2408,15 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       }
     }
 
-    final showPanels = multi && !_kitchenView && focused == null && !_byTime && !_settingsExpanded;
+    // 单人（1 个工位面板）与多人使用同一套工位面板组件。
+    final showPanels = !_kitchenView && focused == null && !_byTime && !_settingsExpanded;
     final compactPanels = showPanels && MediaQuery.sizeOf(context).height < 500;
     void openSchedule() => setState(() {
       _byTime = true;
       _selectedCook = null;
     });
-    final nested = focused != null || _kitchenView || _byTime ||
-        (multi && _settingsExpanded);
+    final nested =
+        focused != null || _kitchenView || _byTime || _settingsExpanded;
     void closeDetail() => setState(() {
       if (_kitchenView) {
         _kitchenView = false;
@@ -2475,7 +2480,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                                         if (teamNoticeJob.urgent)
                                           '到点检查'
                                         else
-                                          multi ? '现在可开始' : '现在可并行',
+                                          '现在可开始',
                                         if (teamNoticeJob.cook != null)
                                           _displayLane(teamNoticeJob.cook!),
                                         teamNoticeJob.dish,
@@ -2612,24 +2617,59 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
               ? SafeArea(
                   top: false,
                   bottom: false,
-                  child: SharedCooking._(
-                    _panelState,
-                    tasks: ordered,
-                    graph: _graph ?? (TableCooking()..tasks.addAll(tasks)),
-                    menu: menu,
-                    facts: _facts,
-                    now: now,
-                    resources: _resources,
-                    windows: remaining,
-                    assignee: assignee,
-                    suggested: (task) => parallelStarts.containsKey(task.id),
-                    ready: (task) => priority(task) == 1,
-                    act: _sharedAction,
-                    cookNames: _cookNames,
-                    cooks: brief.cooks,
-                    openTask: focusTask,
-                    openSettings: toggleSettingsPanel,
-                    openSchedule: openSchedule,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: SharedCooking._(
+                          _panelState,
+                          tasks: ordered,
+                          graph: _graph ?? (TableCooking()..tasks.addAll(tasks)),
+                          menu: menu,
+                          facts: _facts,
+                          now: now,
+                          resources: _resources,
+                          windows: remaining,
+                          assignee: assignee,
+                          suggested: (task) =>
+                              parallelStarts.containsKey(task.id),
+                          ready: (task) => priority(task) == 1,
+                          canStartForSide: (task, side) {
+                            if (_facts.containsKey(task.id)) return false;
+                            final fixedOwner =
+                                brief.dishOwners[taskDishId(task.id)];
+                            if (fixedOwner != null && fixedOwner != side) {
+                              return false;
+                            }
+                            if (!taskParents(task, _dependencies)
+                                .every((id) => _facts[id]?['status'] == 'done')) {
+                              return false;
+                            }
+                            final preferred = [
+                              '备餐人 $side',
+                              ...?remaining[task.id]?.lanes,
+                            ];
+                            final lanes = freeTaskLanes(
+                              task, _resources, activeResources, preferred,
+                            );
+                            if (lanes == null) return false;
+                            if (needsCook(task.recipe) &&
+                                !lanes.contains('备餐人 $side')) {
+                              return false;
+                            }
+                            return true;
+                          },
+                          act: _sharedAction,
+                          cookNames: _cookNames,
+                          cooks: brief.cooks,
+                          openTask: focusTask,
+                          openSettings: toggleSettingsPanel,
+                          openSchedule: openSchedule,
+                        ),
+                      ),
+                      if (finished.isNotEmpty)
+                        _finishedStepsSection(finished, summarize),
+                    ],
                   ),
                 )
               : SafeArea(
@@ -2644,7 +2684,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                         children: [
                           Expanded(
                             child: ListView(
-                              key: multi ? ValueKey(focused?.id ?? 'live-queue') : null,
+                              key: ValueKey(focused?.id ?? 'live-queue'),
                               padding: const EdgeInsets.fromLTRB(
                                 14,
                                 6,
@@ -2655,7 +2695,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                                 if (_lastDelayDiff case final diff?)
                                   _delayDiffBanner(diff),
 
-                                if (multi && focused != null) ...[
+                                if (focused != null) ...[
                                   _FlowingGlassMonolith(
                                     child: _focusedLensBand(
                                       task: focused,
@@ -2663,193 +2703,72 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                                       now: now,
                                       occupied: activeResources,
                                       flowState:
-                                          dishFlows
-                                              .where(
-                                                (f) =>
-                                                    f.primaryTaskId ==
-                                                    focused.id,
-                                              )
-                                              .firstOrNull
-                                              ?.state ??
-                                          DishFlowState.waiting,
+                                          const {'done', 'cancelled'}.contains(
+                                              _facts[focused.id]?['status'])
+                                          ? DishFlowState.waiting
+                                          : dishFlows
+                                                .where(
+                                                  (f) =>
+                                                      f.primaryTaskId ==
+                                                      focused.id,
+                                                )
+                                                .firstOrNull
+                                                ?.state ??
+                                                DishFlowState.waiting,
                                       isRecentlyUnlocked: false,
                                       cue: cue,
                                       parallelLabel: parallelLabels[focused.id],
                                       showDirectGuide: true,
                                     ),
                                   ),
-                                ] else if (multi) ...[
-                                  if (_byTime) ...[
-                                    Row(
-                                      children: [
-                                        Expanded(child: Text('整桌时间线', style: Wc.serifTitle(p.ink, size: 20))),
-                                        TextButton.icon(
-                                          onPressed: () => setState(() {
-                                            _byTime = false;
-                                            _settingsExpanded = false;
-                                            _selectedCook = null;
-                                          }),
-                                          icon: const Icon(Icons.group_outlined, size: 18),
-                                          label: const Text('按人看'),
-                                        ),
-                                      ],
-                                    ),
-                                    CookFilter(
-                                      cooks: cooks,
-                                      displayName: _displayLane,
-                                      selected: filter,
-                                      hasWaits: hasWaits,
-                                      onSelected: (v) => setState(() => _selectedCook = v),
-                                    ),
-                                    if (visibleTeam.isEmpty)
-                                      const ListTile(title: Text('暂无待做工序')),
-                                    for (final (index, task) in visibleTeam.indexed)
-                                      teamQueueRow(task, index),
-                                  ],
+                                ] else if (_byTime) ...[
+                                  Row(
+                                    children: [
+                                      Expanded(child: Text('整桌时间线', style: Wc.serifTitle(p.ink, size: 20))),
+                                      TextButton.icon(
+                                        onPressed: () => setState(() {
+                                          _byTime = false;
+                                          _settingsExpanded = false;
+                                          _selectedCook = null;
+                                        }),
+                                        icon: const Icon(Icons.group_outlined, size: 18),
+                                        label: Text(multi ? '按人看' : '返回工位'),
+                                      ),
+                                    ],
+                                  ),
+                                  CookFilter(
+                                    cooks: cooks,
+                                    displayName: _displayLane,
+                                    selected: filter,
+                                    hasWaits: hasWaits,
+                                    onSelected: (v) => setState(() => _selectedCook = v),
+                                  ),
+                                  if (visibleTeam.isEmpty)
+                                    const ListTile(title: Text('暂无待做工序')),
+                                  for (final (index, task) in visibleTeam.indexed)
+                                    teamQueueRow(task, index),
                                 ] else ...[
-                                // 一整面的流动玻璃 · Continuous Shared Liquid-Glass Surface
-                                _FlowingGlassMonolith(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      // 非抢焦点到点提醒条：用户正操作其他菜时，只轻柔发光提示，绝不抢走焦点与按钮
-                                      if (otherDueItems.isNotEmpty)
-                                        _nonHijackingDueBanner(
-                                          otherDueItems,
-                                          byId,
-                                        ),
-
-                                      if (visibleFlows.isEmpty)
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 20,
-                                            vertical: 34,
-                                          ),
-                                          child: Text(
-                                            '待做工序已全部完成',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              fontFamily: Wc.fontSans,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w500,
-                                              color: p.inkSoft,
-                                            ),
-                                          ),
-                                        )
-                                      else
-                                        for (var i = 0;
-                                            i < visibleFlows.length;
-                                            i++) ...[
-                                          if (i > 0)
-                                            _GlassLightHairline(isDark: p.isDark),
-                                          _dishStreamBand(
-                                            task: byId[
-                                                visibleFlows[i].primaryTaskId]!,
-                                            flow: visibleFlows[i],
-                                            slot: remaining[
-                                                visibleFlows[i].primaryTaskId]!,
-                                            now: now,
-                                            occupied: activeResources,
-                                            isFocused: activeFocusId ==
-                                                visibleFlows[i].primaryTaskId,
-                                            cue: cue,
-                                            recentlyFreedLanes:
-                                                recentlyFreedLanes,
-                                            parallelLanes: parallelStarts[
-                                                visibleFlows[i].primaryTaskId],
-                                            parallelLabel: parallelLabels[
-                                                visibleFlows[i].primaryTaskId],
-                                          ),
-                                        ],
-
-                                      // 5–8 道菜或同菜后续工序：静谧收拢在整面玻璃底端（到点与运行中永不折叠）
-                                      if (foldedTasks.isNotEmpty) ...[
-                                        _GlassLightHairline(isDark: p.isDark),
-                                        _foldedFooterSection(
-                                          foldedDishCount: foldedDishCount,
-                                          foldedTasks: foldedTasks,
-                                          remaining: remaining,
-                                          now: now,
-                                          occupied: activeResources,
-                                          activeFocusId: activeFocusId,
-                                          cue: cue,
-                                          recentlyFreedLanes:
-                                              recentlyFreedLanes,
-                                          parallelStarts: parallelStarts,
-                                          parallelLabels: parallelLabels,
-                                          expanded: showFoldedList,
-                                          onToggle: () => setState(
-                                            () => _foldedExpanded =
-                                                !_foldedExpanded,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-
-                                // 如果用户点击查看已完成的某步（从“已处理”展开），平滑展示其记录
-                                if (focused != null &&
-                                    const {'done', 'cancelled'}.contains(
-                                      _facts[focused.id]?['status'],
-                                    )) ...[
-                                  const SizedBox(height: 12),
-                                  _FlowingGlassMonolith(
-                                    child: _focusedLensBand(
-                                      task: focused,
-                                      slot: remaining[focused.id]!,
-                                      now: now,
-                                      occupied: activeResources,
-                                      flowState: DishFlowState.waiting,
-                                      isRecentlyUnlocked: false,
-                                      cue: cue,
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: WcCard(
+                                      padding: EdgeInsets.zero,
+                                      child: ExpansionTile(
+                                        key: const ValueKey('meal-settings-panel-card'),
+                                        initiallyExpanded: true,
+                                        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+                                        title: const Text('菜单与本餐设置'),
+                                        children: mealDetails,
+                                      ),
                                     ),
                                   ),
-                                ],
-                                ],
-
-                                const SizedBox(height: 14),
-                                // 静谧底栏：菜单与本餐设置（保留 meal-settings-tile 与 厨师：... / 增加帮手 / 换未开始的菜）
-                                _quietGlassCollapsible(
-                                  anchorKey: _settingsAnchor,
-                                  tileKey: const ValueKey('meal-settings-tile'),
-                                  title: '菜单与本餐设置',
-                                  trailingMeta: '$completed/${tasks.length} 步',
-                                  expanded: _settingsExpanded,
-                                  onToggle: () => setState(
-                                    () =>
-                                        _settingsExpanded = !_settingsExpanded,
-                                  ),
-                                  children: mealDetails,
-                                ),
-
-                                if (finished.isNotEmpty) ...[
-                                  const SizedBox(height: 8),
-                                  _quietGlassCollapsible(
-                                    title: '已处理 ${finished.length} 步',
-                                    expanded: _finishedExpanded,
-                                    onToggle: () => setState(
-                                      () => _finishedExpanded =
-                                          !_finishedExpanded,
-                                    ),
-                                    children: [
-                                      for (final (index, task)
-                                          in finished.indexed)
-                                        CookingStepRow(
-                                          number: index + 1,
-                                          step: summarize(task),
-                                          compact: true,
-                                          onTap: () => setState(
-                                            () => _focusedListTask = task.id,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                                if (history.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
-                                  ...history,
+                                  if (finished.isNotEmpty) ...[
+                                    const SizedBox(height: 10),
+                                    _finishedStepsSection(finished, summarize),
+                                  ],
+                                  if (history.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    ...history,
+                                  ],
                                 ],
                               ],
                             ),
@@ -2869,6 +2788,44 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             cookNames: _cookNames,
             onOpen: focusTask,
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _finishedStepsSection(
+    List<DishTask> finished,
+    CookingStepSummary Function(DishTask, {String? station}) summarize,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+      child: WcCard(
+        padding: EdgeInsets.zero,
+        radius: 16,
+        child: ExpansionTile(
+          key: const ValueKey('finished-steps-tile'),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+          title: Text('已处理 ${finished.length} 步'),
+          childrenPadding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final (index, task) in finished.indexed)
+                    CookingStepRow(
+                      number: index + 1,
+                      step: summarize(task),
+                      compact: true,
+                      onTap: () => setState(
+                        () => _focusedListTask = task.id,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -2899,140 +2856,6 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         icon: Icon(icon, size: compact ? 16 : 17.5, color: iconColor),
         onPressed: onPressed,
       ),
-    );
-  }
-
-  Widget _nonHijackingDueBanner(
-    List<DishFlowItem> dueItems,
-    Map<String, DishTask> byId,
-  ) {
-    final p = WcPalette.of(context);
-    final firstTask = byId[dueItems.first.primaryTaskId];
-    if (firstTask == null) return const SizedBox.shrink();
-    final label = dueItems.length == 1
-        ? '${firstTask.dish} 到点 · 请检查'
-        : '${firstTask.dish} 等 ${dueItems.length} 道菜已到点';
-    return Container(
-      key: const ValueKey('non-hijacking-due-banner'),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            p.danger.withValues(alpha: p.isDark ? 0.24 : 0.14),
-            p.danger.withValues(alpha: p.isDark ? 0.12 : 0.06),
-          ],
-        ),
-        border: Border(
-          bottom: BorderSide(
-            color: p.danger.withValues(alpha: p.isDark ? 0.34 : 0.22),
-            width: 0.8,
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: p.danger,
-              boxShadow: [
-                BoxShadow(
-                  color: p.danger.withValues(alpha: 0.55),
-                  blurRadius: 6,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: Wc.fontSans,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: p.danger,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () => setState(() {
-              _focusedListTask = firstTask.id;
-              _delaySimTaskId = null;
-            }),
-            style: TextButton.styleFrom(
-              foregroundColor: p.danger,
-              minimumSize: const Size(0, 30),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              textStyle: const TextStyle(
-                fontFamily: Wc.fontSans,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            child: const Text('去检查'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _dishStreamBand({
-    required DishTask task,
-    required DishFlowItem flow,
-    required ActualWindow slot,
-    required int now,
-    required Set<String> occupied,
-    required bool isFocused,
-    required CookingCue? cue,
-    required Set<String> recentlyFreedLanes,
-    required List<String>? parallelLanes,
-    String? parallelLabel,
-  }) {
-    final reduce =
-        wechefMood.reduceMotion || MediaQuery.disableAnimationsOf(context);
-    final freedUnlock = flow.recentlyUnlocked ||
-        (_facts[task.id] == null &&
-            _canStart(task, slot, occupied) &&
-            task.recipe.needs.any(
-              (need) => (_resources[need] ?? const []).any(
-                recentlyFreedLanes.contains,
-              ),
-            ));
-    return AnimatedSize(
-      duration: reduce ? Duration.zero : const Duration(milliseconds: 240),
-      curve: Wc.curve,
-      alignment: Alignment.topCenter,
-      child: isFocused
-          ? _focusedLensBand(
-              task: task,
-              slot: slot,
-              now: now,
-              occupied: occupied,
-              flowState: flow.state,
-              isRecentlyUnlocked: freedUnlock,
-              cue: cue,
-              parallelLabel: parallelLabel,
-            )
-          : KeyedSubtree(
-              key: ValueKey('live-step-${task.id}'),
-              child: _compactStreamBand(
-                task: task,
-                slot: slot,
-                now: now,
-                occupied: occupied,
-                flowState: flow.state,
-                isRecentlyUnlocked: freedUnlock,
-                cue: cue,
-                parallelLanes: parallelLanes,
-                parallelLabel: parallelLabel,
-              ),
-            ),
     );
   }
 
@@ -3700,475 +3523,6 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             ],
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _compactStreamBand({
-    required DishTask task,
-    required ActualWindow slot,
-    required int now,
-    required Set<String> occupied,
-    required DishFlowState flowState,
-    required bool isRecentlyUnlocked,
-    required CookingCue? cue,
-    required List<String>? parallelLanes,
-    String? parallelLabel,
-  }) {
-    final p = WcPalette.of(context);
-    final fact = _facts[task.id] as Map?;
-    final status = fact?['status'];
-    final isRunning = status == 'running';
-    final isPaused = status == 'paused';
-    final ms = switch (status) {
-      'running' => math.max(0, (fact!['deadline'] as int) - now),
-      'paused' => fact!['remaining'] as int,
-      _ => 0,
-    };
-    final isExpired = isRunning && ms == 0;
-    final displayLanes = (fact?['lanes'] as List?)?.cast<String>() ??
-        parallelLanes ??
-        slot.lanes;
-    final recommendedSeconds =
-        taskMinutesFor(task, displayLanes, _cookSkills) * 60;
-    final selectedSeconds = _timerOverrides[task.id] ?? recommendedSeconds;
-    final timerTotal = math.max(
-      ms,
-      fact?['timer_total_ms'] as int? ?? selectedSeconds * _second,
-    );
-    final progress = (isRunning || isPaused)
-        ? (1 - ms / math.max(1, timerTotal)).clamp(0.0, 1.0)
-        : 0.0;
-    final station = _conciseStationLabel(displayLanes);
-    final dish = recipeById(taskDishId(task.id));
-    final canQuickStart = status == null && _canStart(task, slot, occupied);
-
-    final String subtitle;
-    final Color subtitleColor;
-    if (isExpired) {
-      subtitle = '现在检查 · 到点';
-      subtitleColor = p.danger;
-    } else if (isPaused) {
-      subtitle = '已暂停 · $station';
-      subtitleColor = p.brass;
-    } else if (isRunning) {
-      final mode = flowState == DishFlowState.handsFree
-          ? _passiveLabel(task)
-          : flowState == DishFlowState.watchedHeat
-          ? '需看火'
-          : '进行中';
-      subtitle = [
-        mode,
-        if (station.isNotEmpty) station,
-      ].join(' · ');
-      subtitleColor = flowState == DishFlowState.watchedHeat
-          ? p.warm
-          : p.inkSoft;
-    } else if (canQuickStart) {
-      final burnerUnlocked = task.recipe.needs.any(
-        (need) =>
-            cookingHeatKinds.contains(need) &&
-            (_resources[need] ?? const []).any(
-              (lane) => !occupied.contains(lane),
-            ),
-      );
-      if (parallelLabel != null) {
-        subtitle = '$parallelLabel · ${task.recipe.title}';
-        subtitleColor = p.accent;
-      } else if (isRecentlyUnlocked) {
-        subtitle = burnerUnlocked
-            ? '接下来 · 灶口已空'
-            : '接下来 · ${task.recipe.title}';
-        subtitleColor = p.success;
-      } else if (flowState == DishFlowState.parallelReady) {
-        subtitle = '可同时开始 · ${task.recipe.title}';
-        subtitleColor = p.slate;
-      } else {
-        subtitle = '接下来 · ${task.recipe.title}';
-        subtitleColor = p.slate;
-      }
-    } else {
-      subtitle = _shortWaitingCue(task);
-      subtitleColor = p.faint;
-    }
-
-    final Widget trailing;
-    if (isExpired) {
-      trailing = Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: p.danger.withValues(alpha: p.isDark ? 0.24 : 0.13),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Text(
-          '检查',
-          style: TextStyle(
-            fontFamily: Wc.fontSans,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: p.danger,
-          ),
-        ),
-      );
-    } else if (isRunning || isPaused) {
-      final clock = recipeTimerClock((ms / _second).ceil());
-      trailing = Text(
-        clock,
-        maxLines: 1,
-        style: TextStyle(
-          fontFamily: Wc.fontSans,
-          fontSize: 16.5,
-          fontWeight: isPaused ? FontWeight.w500 : FontWeight.w600,
-          color: isPaused
-              ? p.brass
-              : flowState == DishFlowState.watchedHeat
-              ? p.warm
-              : p.ink,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      );
-    } else if (canQuickStart) {
-      final startColor = isRecentlyUnlocked ? p.success : p.slate;
-      trailing = FilledButton.tonal(
-        key: ValueKey('quick-start-${task.id}'),
-        onPressed: _saving
-            ? null
-            : () => _act(task, slot, 'start', seconds: selectedSeconds),
-        style: FilledButton.styleFrom(
-          backgroundColor: startColor.withValues(
-            alpha: p.isDark ? 0.22 : 0.13,
-          ),
-          foregroundColor: p.isDark ? p.slate : startColor,
-          side: BorderSide(
-            color: startColor.withValues(alpha: p.isDark ? 0.36 : 0.24),
-            width: 0.75,
-          ),
-          minimumSize: const Size(56, 34),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          textStyle: const TextStyle(
-            fontFamily: Wc.fontSans,
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        child: const Text('开始'),
-      );
-    } else {
-      trailing = Text(
-        _time(slot.start),
-        maxLines: 1,
-        style: TextStyle(
-          fontFamily: Wc.fontSans,
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-          color: p.faint,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      );
-    }
-
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: () => setState(() {
-          _focusedListTask = task.id;
-          _delaySimTaskId = null;
-        }),
-        child: Stack(
-          children: [
-            if (isExpired || isRecentlyUnlocked)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        colors: [
-                          (isExpired ? p.danger : p.success).withValues(
-                            alpha: p.isDark ? 0.16 : 0.08,
-                          ),
-                          Colors.transparent,
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 11, 16, 12),
-              child: Row(
-                children: [
-                  _DishPhotoHalo(
-                    dish: dish,
-                    size: 40,
-                    flowState: isExpired ? DishFlowState.due : flowState,
-                    progress: progress,
-                    isRecentlyUnlocked: isRecentlyUnlocked,
-                  ),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                task.dish,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: Wc.fontSans,
-                                  fontSize: 15,
-                                  fontWeight: isExpired
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: flowState == DishFlowState.waiting
-                                      ? p.inkSoft
-                                      : p.ink,
-                                ),
-                              ),
-                            ),
-                            if (station.isNotEmpty &&
-                                flowState != DishFlowState.waiting &&
-                                !isRunning &&
-                                !isPaused) ...[
-                              Text(
-                                ' · $station',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: Wc.fontSans,
-                                  fontSize: 12,
-                                  color: p.faint,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: Wc.fontSans,
-                            fontSize: 12.5,
-                            fontWeight: isExpired || canQuickStart
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                            color: subtitleColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  trailing,
-                ],
-              ),
-            ),
-            // 底部连续微光进度丝线（运行中的菜如电饭锅/蒸鱼，一眼看清进度，不喧宾夺主）
-            if (isRunning && !isExpired)
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 0,
-                height: 2.0,
-                child: IgnorePointer(
-                  child: FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: progress.clamp(0.04, 1.0),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(2),
-                        gradient: LinearGradient(
-                          colors: [
-                            (flowState == DishFlowState.handsFree
-                                    ? p.brass
-                                    : p.accent)
-                                .withValues(alpha: 0.25),
-                            (flowState == DishFlowState.handsFree
-                                    ? p.brass
-                                    : p.accent)
-                                .withValues(alpha: p.isDark ? 0.85 : 0.72),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _foldedFooterSection({
-    required int foldedDishCount,
-    required List<DishTask> foldedTasks,
-    required Map<String, ActualWindow> remaining,
-    required int now,
-    required Set<String> occupied,
-    required String? activeFocusId,
-    required CookingCue? cue,
-    required Set<String> recentlyFreedLanes,
-    required Map<String, List<String>> parallelStarts,
-    required Map<String, String> parallelLabels,
-    required bool expanded,
-    required VoidCallback onToggle,
-  }) {
-    final p = WcPalette.of(context);
-    final label = foldedDishCount > 0
-        ? '其余 $foldedDishCount 道待开火'
-        : '其余 ${foldedTasks.length} 步';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        InkWell(
-          onTap: onToggle,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-            child: Row(
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: Wc.fontSans,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: p.inkSoft,
-                  ),
-                ),
-                const Spacer(),
-                Icon(
-                  expanded
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.keyboard_arrow_down_rounded,
-                  size: 18,
-                  color: p.faint,
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (expanded)
-          for (final task in foldedTasks) ...[
-            _GlassLightHairline(isDark: p.isDark),
-            _dishStreamBand(
-              task: task,
-              flow: (
-                dishId: taskDishId(task.id),
-                primaryTaskId: task.id,
-                secondaryTaskIds: const [],
-                state: classifyDishFlowState(
-                  fact: _facts[task.id] as Map?,
-                  now: now,
-                  watchedHeat: task.recipe.needs.contains('cook') &&
-                      task.recipe.needs.any(cookingHeatKinds.contains),
-                  needsCook: task.recipe.needs.contains('cook'),
-                  parallelReady: parallelStarts.containsKey(task.id),
-                  canStart: _canStart(task, remaining[task.id]!, occupied),
-                ),
-                sortTimeMs: remaining[task.id]!.start,
-                isCue: task.id == cue?.id,
-                recentlyUnlocked: false,
-              ),
-              slot: remaining[task.id]!,
-              now: now,
-              occupied: occupied,
-              isFocused: activeFocusId == task.id,
-              cue: cue,
-              recentlyFreedLanes: recentlyFreedLanes,
-              parallelLanes: parallelStarts[task.id],
-              parallelLabel: parallelLabels[task.id],
-            ),
-          ],
-      ],
-    );
-  }
-
-  Widget _quietGlassCollapsible({
-    Key? anchorKey,
-    Key? tileKey,
-    required String title,
-    String? trailingMeta,
-    required bool expanded,
-    required VoidCallback onToggle,
-    required List<Widget> children,
-  }) {
-    final p = WcPalette.of(context);
-    return Container(
-      key: anchorKey,
-      decoration: BoxDecoration(
-        color: p.glass.withValues(alpha: p.isDark ? 0.44 : 0.62),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: p.glassEdge, width: 0.8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Material(
-            type: MaterialType.transparency,
-            borderRadius: BorderRadius.circular(20),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: tileKey,
-              onTap: onToggle,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: TextStyle(
-                          fontFamily: Wc.fontSans,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: p.ink,
-                        ),
-                      ),
-                    ),
-                    if (trailingMeta != null) ...[
-                      Text(
-                        trailingMeta,
-                        style: TextStyle(
-                          fontFamily: Wc.fontSans,
-                          fontSize: 12,
-                          color: p.inkSoft,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    Icon(
-                      expanded
-                          ? Icons.keyboard_arrow_up_rounded
-                          : Icons.keyboard_arrow_down_rounded,
-                      size: 18,
-                      color: p.faint,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (expanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: children,
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -5969,29 +5323,6 @@ class _SharedGlassSurfacePainter extends CustomPainter {
       old.accent != accent ||
       old.radius != radius ||
       (old.gloss - gloss).abs() > 0.01;
-}
-
-/// 整面玻璃内部的 1px 柔光细分隔线（不切割成盒子，只轻柔标识菜品流边界）
-class _GlassLightHairline extends StatelessWidget {
-  const _GlassLightHairline({required this.isDark});
-
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 1.0,
-    margin: const EdgeInsets.symmetric(horizontal: 16),
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        colors: [
-          Colors.transparent,
-          (isDark ? const Color(0x24E6EEF8) : const Color(0x1F5A3F30)),
-          Colors.transparent,
-        ],
-        stops: const [0.0, 0.5, 1.0],
-      ),
-    ),
-  );
 }
 
 /// 菜品成菜近景视觉锚点 + 实时火候光学环（无切菜洗菜充数图，支持脉冲到点与减少动效）

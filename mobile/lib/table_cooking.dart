@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'meal_planner.dart';
+import 'staple_recipes.dart';
 import 'recipe_guides.dart';
 import 'recipe_portions.dart' show scaleRecipeInstruction;
 import 'serving_plan.dart';
@@ -943,6 +944,7 @@ void _mergePreparation(
       continue;
     }
     final dish = dishes[taskDishId(task.id)]!;
+    if (isCuratedStapleOverrideId(dish.id)) continue;
     final base = dish.portionBase(bases);
     if (base == null || base <= 0) continue;
     final scale = brief.people * (factors[dish.id] ?? 1) / base;

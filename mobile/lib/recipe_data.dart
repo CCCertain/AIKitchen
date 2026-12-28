@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'meal_planner.dart';
 import 'recipe_timing.dart';
+import 'staple_recipes.dart';
 import 'recipe_portions.dart' show parseRecipeAmount;
 
 const recipeDataAsset = 'assets/recipe_library.json';
@@ -196,6 +197,7 @@ List<Dish> readRecipeData(String payload, {String? localization}) {
       throw FormatException('Incomplete recipe: $id');
     }
     result.add(
+      applyStapleRecipeOverride(
       Dish(
         id,
         translation?['name'] as String? ?? name,
@@ -228,6 +230,7 @@ List<Dish> readRecipeData(String payload, {String? localization}) {
               ? translatedSteps.cast<String?>()
               : const [],
         ),
+      ),
       ),
     );
   }

@@ -138,7 +138,15 @@ List<MenuAdjustment> calculateAdjustments(
           .take(6),
       ...alternatives.where((dish) => dish.kind == current.kind).take(10),
       ...alternatives.take(10),
-    };
+    }.where((dish) {
+      if (input.brief.stapleType == null) return true;
+      if (current.tableRole == TableRole.staple) {
+        return dish.tableRole == TableRole.staple &&
+            (input.brief.stapleType == StapleType.none ||
+                dish.stapleType == input.brief.stapleType);
+      }
+      return dish.tableRole != TableRole.staple;
+    });
     for (final option in options) {
       if (clock.elapsedMilliseconds >= 180) break search;
       if (option == current ||

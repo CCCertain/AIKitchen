@@ -578,7 +578,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('flowing-glass-surface')), findsOneWidget);
+    expect(find.byKey(const ValueKey('team-side-1')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await snap('08a_cooking_4dish_day');
 
@@ -616,6 +616,15 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    // 统一工位面板后，点击进入当前到点任务详情查看延时提示。
+    final dueCardInk = find.byWidgetPredicate(
+      (w) =>
+          w is InkWell &&
+          w.key is ValueKey<String> &&
+          (w.key as ValueKey<String>).value.startsWith('live-step-'),
+    );
+    await tester.tap(dueCardInk.first);
     await tester.pumpAndSettle();
     expect(find.text('计时到，请检查状态，再延长或确认完成。'), findsOneWidget);
     expect(tester.takeException(), isNull);
