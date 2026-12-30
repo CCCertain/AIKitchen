@@ -30,7 +30,7 @@ Attendance checkAttendance(
   }
   if (!passive) return level;
   final key = (step.needs.toList()..sort()).join(',');
-  final text = step.title + ' ' + (row['detail'] ?? '').toString();
+  final text = '${step.title} ${row['detail'] ?? ''}';
   final valid = switch (key) {
     '' || 'rice_cooker' || 'oven' || 'microwave' || 'air_fryer' ||
     'pressure_cooker' || 'burner,pressure_cooker' || 'burner,steamer' ||

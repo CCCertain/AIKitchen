@@ -121,7 +121,7 @@ enum TableRole {
 }
 
 final _animalIngredient = RegExp(
-  r'午餐肉|肉丝|肉片|肉糜|猪肉|猪排|猪肘|猪蹄|牛肉|牛腩|牛排|羊肉|羊排|五花|排骨|肉末|肉馅|瘦肉|碎肉|培根|火腿|香肠|腊肉|叉烧|里脊|猪油|鸡(?:肉|胸|腿|翅|爪|汤|油|胗|肝)|鸭(?:肉|腿|胸|血)|鹅肉|鸡精|鸡粉|^鸡$|^鸭$|鱼(?!香|腥草)|虾(?!米椒)|蟹|蛤蜊|花蛤|扇贝|瑶柱|贝柱|牡蛎|生蚝|蚝油|鱿鱼|章鱼|墨鱼|鱼露|骨汤|骨头汤|鲍鱼|海参|肉松|明胶|\b(?:meat|beef|veal|pork|lard|lamb|mutton|bacon|ham|sausage|anchov(?:y|ies)|gelatin|gelatine|chicken|duck|turkey|fish|salmon|tuna|cod|shrimp|prawns?|crab|scallops?|oyster|clams?|mussels?|squid|octopus)\b',
+  r'午餐肉|肉丝|肉片|肉糜|猪肉|猪排|猪肘|猪蹄|牛肉|牛腩|牛排|羊肉|羊排|五花|排骨|肉末|肉馅|瘦肉|碎肉|培根|火腿|香肠|腊肉|叉烧|里脊|猪油|鸡(?:肉|胸|腿|翅|爪|汤|油|胗|肝)|鸭(?:肉|腿|胸|血)|鹅肉|鸡精|鸡粉|^鸡$|^鸭$|鱼(?!香|腥草|豉油)|虾(?!米椒)|蟹(?!味菇)|蛤蜊|花蛤|扇贝|瑶柱|贝柱|牡蛎|生蚝|蚝油|鱿鱼|章鱼|墨鱼|鱼露|骨汤|骨头汤|鲍鱼|海参|肉松|明胶|\b(?:meat|beef|veal|pork|lard|lamb|mutton|bacon|ham|sausage|anchov(?:y|ies)|gelatin|gelatine|chicken|duck|turkey|fish|salmon|tuna|cod|shrimp|prawns?|crab|scallops?|oyster|clams?|mussels?|squid|octopus)\b',
   caseSensitive: false,
 );
 final _eggDairy = RegExp(
@@ -1996,21 +1996,191 @@ String normalizeFood(String name) => switch (name.trim()) {
   _ => name.trim(),
 };
 
+final _pureMainFoodWater = RegExp(
+  r'^(?:清水|水|凉水|冷水|温水|热水|开水|饮用水|矿泉水|纯净水|凉白开|沸水)$',
+);
+
+final _nonMainFoodCore = RegExp(
+  r'^(?:油|食用油|植物油|菜油|菜籽油|花生油|大豆油|玉米油|调和油|葵花籽油|色拉油|橄榄油|香油|麻油|芝麻油|猪油|熟猪油|牛油|鸡油|葱油|花椒油|藤椒油|辣椒油|红油|酥油|'
+  r'葱|小葱|大葱|香葱|葱花|葱丝|葱头|葱白|葱结|青葱|红葱头?|葱姜蒜|葱姜|姜蒜|姜|老姜|生姜|姜片|姜丝|姜末|沙姜末|姜粉|'
+  r'蒜|蒜末|蒜蓉|蒜瓣|蒜泥|蒜片|蒜头|蒜粉|山奈|沙姜|白蔻|白豆蔻|豆蔻|肉豆蔻|砂仁|白芷|高良姜|香茅|草蔻|红蔻|陈皮|'
+  r'香叶|八角|大料|桂皮|肉桂|花椒|青花椒|麻椒|藤椒|干辣椒|干红辣椒|胡椒|白胡椒|黑胡椒|白胡椒粒|胡椒粉|花椒粉|孜然|孜然粉|小茴香|茴香|丁香|草果|肉蔻|月桂叶|小米辣|小米椒|红线椒|'
+  r'迷迭香|百里香|罗勒|牛至|欧芹|姜黄|姜黄粉|红椒粉|甜椒粉|烟熏红椒粉|十三香|五香粉|香料|卤料|卤料包|炖肉料|卤肉包|'
+  r'盐|食盐|海盐|糖|白糖|砂糖|细砂糖|冰糖|红糖|绵白糖|味精|味素|鸡精|鸡粉|'
+  r'生抽|老抽|酱油|豉油|蒸鱼豉油|鱼露|醋|香醋|陈醋|白醋|米醋|料酒|黄酒|啤酒|白酒|米酒|红酒|白葡萄酒|红葡萄酒|朗姆酒|'
+  r'豆豉|剁椒|泡椒|老干妈|番茄酱|芥末|豆瓣酱|郫县豆瓣|'
+  r'芝麻|白芝麻|黑芝麻|熟芝麻|芝麻粒|芝麻粉|芝麻酱|熟白芝麻|'
+  r'淀粉|生粉|水淀粉|土豆淀粉|玉米淀粉|澄粉|澄面粉|木薯粉|红薯淀粉|泡打粉|小苏打|食用碱|碱面|酵母|酵母粉|'
+  r'一般|原则|单人|小锅|圆碟子|微波炉|面类材料|菜类|主料|辅料|配料)$',
+  caseSensitive: false,
+);
+
+final _nonMainFoodSuffix = RegExp(
+  r'(?:豆瓣|腐乳|啤酒|底料|咖喱块|咖喱粉|咖喱膏|辣椒面|辣椒粉|香料粉|醋)$',
+);
+
+final _pureBrothCore = RegExp(
+  r'^(?:高汤|上汤|鸡汤|骨头汤|骨汤|猪骨汤|牛骨汤|清汤|汤底)$|高汤|骨汤',
+);
+
+bool _isNonMainFoodCore(String core) {
+  if (core.isEmpty || core.contains('量') || core.length > 12) return true;
+  if (core.startsWith('如果')) return true;
+  if (_pureMainFoodWater.hasMatch(core)) return true;
+  if (_nonMainFoodCore.hasMatch(core) || _nonMainFoodSuffix.hasMatch(core)) {
+    return true;
+  }
+  return _pureBrothCore.hasMatch(core);
+}
+
+/// 从配料名称提取干净的食物核心名（去数量单位、括号说明、「的用量为」与比例式「…量 每…」尾缀）。
 String cleanMainFoodName(String raw) {
   var name = raw
-      .split(RegExp(r'[（(]|用量|\d|[一二三四五六七八九十两半]\s*(?:个|颗|把|根|片|块|勺|碗|克|斤)'))
+      .trim()
+      .replaceFirst(RegExp(r'^(?:主料|辅料|配料|调料|香料包)\s*[:：]\s*'), '')
+      .replaceAll('：', ':');
+  name = name.split(RegExp(r'或|[，,。；;]')).first.trim();
+  // 「10 克的干紫菜」「500 毫升水」「一个鸡蛋」等数量在前写法。
+  final leading = RegExp(
+    r'^(?:\d+(?:\.\d+)?|[一二三四五六七八九十两半]+)\s*(?:[-~至到]\s*(?:\d+(?:\.\d+)?|[一二三四五六七八九十两半]+)\s*)?(?:克|斤|两|千克|公斤|毫升|升|个|只|颗|根|片|块|勺|汤匙|茶匙|碗|把|瓣|段|滴|撮|头|粒|朵|条|包)\s*(?:的)?\s*(.+)$',
+  ).firstMatch(name);
+  if (leading != null) name = leading.group(1)!;
+  name = name.replaceFirst(RegExp(r'[(（【\[].*$'), '').trim();
+  name = name.replaceAll(RegExp(r'的?用量(为)?.*$|的数.*$'), ' ');
+  if (name.contains(' ')) {
+    final head = name.split(RegExp(r'\s+')).first;
+    if (head.endsWith('量') && head.length >= 2) name = head;
+  }
+  name = name.replaceFirst(RegExp(r'(总)?量$'), '').trim();
+  name = name
+      .split(
+        RegExp(
+          r'[:：每几]|\d|建议|[一二三四五六七八九十两半]+(?:\s*[-~至到]\s*[一二三四五六七八九十两\d]+)?\s*(?:个|只|颗|把|根|片|块|勺|碗|克|斤|瓣|段|滴|撮|头|粒|朵|条|包)|半\s*(?:只|个|颗|根|块|片)',
+        ),
+      )
       .first
       .trim();
-  name = name.replaceFirst(RegExp(r'(?:大概|约|适量|少许|若干).*$'), '').trim();
+  name = name.replaceFirst(RegExp(r'(?:大概|大约|约|适量|少许|若干).*$'), '').trim();
+  name = name
+      .replaceAll(RegExp(r'的+$'), '')
+      .replaceAll(RegExp(r'各$|共$'), '')
+      .replaceAll(RegExp(r'\s+'), '');
+  name = name.replaceFirst(RegExp(r'^的'), '').replaceFirst(RegExp(r'^水?淹过'), '');
+  if (name.contains('、') || name.contains('/')) {
+    final parts = name.split(RegExp(r'[、/]')).where((s) => s.isNotEmpty).toList();
+    if (parts.isNotEmpty) name = parts.first;
+  }
+  name = name.replaceAll('（', '').replaceAll('）', '');
+  name = name.replaceFirst(RegExp(r'^(?:小)?香葱$|^小葱$|^大葱$'), '葱');
   return normalizeFood(name);
 }
 
-/// 菜品主要食材（剔除调料、水与汤底后按配料表顺序取前两项），用于整桌主料去重。
-List<String> mainIngredientsOf(Dish dish) => _mainIngredients(dish)
-    .map((item) => cleanMainFoodName(item.displayName))
-    .where((name) => name.isNotEmpty)
-    .take(2)
-    .toList();
+double? _mainFoodMassGrams(RecipeAmount item) {
+  final quantity = item.quantity;
+  final unit = item.unit;
+  if (quantity == null || unit == null) return null;
+  return switch (unit) {
+    '克' || 'g' => quantity,
+    '千克' || 'kg' => quantity * 1000,
+    '斤' => quantity * 500,
+    '两' => quantity * 50,
+    _ => null,
+  };
+}
+
+String _mainFoodRoot(String name) {
+  var root = name.startsWith('干') && name.length >= 3 ? name.substring(1) : name;
+  for (final suffix in const ['卷', '块', '片', '丁', '丝', '粒', '末', '条', '段']) {
+    if (root.length >= 3 && root.endsWith(suffix)) {
+      root = root.substring(0, root.length - 1);
+      break;
+    }
+  }
+  return root;
+}
+
+const _fallbackFoodNouns = [
+  '五花肉', '猪肘', '肘子', '猪蹄', '猪皮', '排骨', '猪肉', '牛肉', '羊肉', '鸡肉', '鸭肉', '兔肉',
+  '鸡腿', '鸡翅', '鸡胸', '肉末', '肉馅', '肉丸', '火腿', '腊肉', '腊肠', '培根',
+  '鲈鱼', '桂鱼', '草鱼', '鲫鱼', '鲤鱼', '鱼头', '带鱼', '三文鱼', '鳕鱼', '黄鱼', '鳝鱼',
+  '虾仁', '大虾', '螃蟹', '生蚝', '扇贝', '鱿鱼', '章鱼', '蛤蜊', '蛏子', '鲍鱼', '龙虾',
+  '鸡蛋', '鸭蛋', '皮蛋', '鹌鹑蛋', '豆腐', '香干', '腐竹', '豆皮', '千张',
+  '土豆', '西红柿', '番茄', '茄子', '黄瓜', '冬瓜', '南瓜', '苦瓜', '丝瓜', '西葫芦', '莲藕', '山药', '芋头', '红薯', '紫薯', '玉米',
+  '白菜', '娃娃菜', '菠菜', '生菜', '油麦菜', '空心菜', '韭菜', '芹菜', '西兰花', '花菜', '包菜', '圆白菜', '菜心', '芥蓝', '苋菜',
+  '青椒', '红椒', '尖椒', '柿子椒', '豆角', '四季豆', '荷兰豆', '毛豆', '蚕豆', '豌豆', '洋葱', '萝卜', '胡萝卜', '白萝卜',
+  '香菇', '金针菇', '口蘑', '平菇', '杏鲍菇', '木耳', '银耳', '蘑菇', '菌菇', '海带', '紫菜', '裙带菜',
+  '大米', '糯米', '小米', '黑米', '糙米', '燕麦', '面条', '挂面', '米线', '米粉', '河粉', '粉丝', '粉条', '面粉', '面包', '披萨',
+  '红豆', '绿豆', '黄豆', '黑豆', '鹰嘴豆', '腰豆', '花生', '核桃', '板栗', '莲子', '百合',
+];
+
+/// 配料表只写比例调料或缺失主料行时的兜底：从比例分母「每 500 克兔肉用」与菜名提取主料。
+List<String> _fallbackMainFoods(Dish dish) {
+  final result = <String>[];
+  final seen = <String>{};
+  void add(String value) {
+    final name = normalizeFood(value.trim());
+    if (name.isNotEmpty && seen.add(name) && result.length < 2) result.add(name);
+  }
+
+  for (final item in dish.amounts) {
+    final raw = item.raw ?? item.name;
+    for (final match in RegExp(
+      r'每\s*[\d.一二三四五六七八九十]+\s*(?:克|斤|千克|公斤)\s*([\u4e00-\u9fa5]{1,5})\s*用',
+    ).allMatches(raw)) {
+      add(match.group(1)!);
+    }
+  }
+  final nouns = [..._fallbackFoodNouns]
+    ..sort((a, b) => b.length.compareTo(a.length));
+  for (final noun in nouns) {
+    if (dish.name.contains(noun)) add(noun);
+  }
+  if (result.isEmpty && dish.name.contains('兔')) add('兔肉');
+  return result;
+}
+
+/// 菜品主要食材（剔除调料、水、油、香料与汤底后取前两项，用于整桌主料去重）。
+/// 优先菜名点名的主料词根，其次取有明确克数的食材；配料表缺失主料时按比例分母与菜名兜底。
+/// 不影响 `_mainIngredients` 的份量缩放与桌餐角色口径。
+List<String> mainIngredientsOf(Dish dish) {
+  // 菜名可能写「西红柿」而配料归一成「番茄」，匹配菜名时统一用词。
+  final dishName = dish.name.replaceAll('西红柿', '番茄');
+  final candidates = <({String name, int tier, double mass, int order})>[];
+  for (final (index, item) in dish.amounts.indexed) {
+    if (item.seasoning) continue;
+    final name = cleanMainFoodName(item.displayName);
+    if (_isNonMainFoodCore(name)) continue;
+    final root = _mainFoodRoot(name);
+    final namedInDish = (root.length >= 2 && dishName.contains(root)) ||
+        (root.length == 1 && name.length <= 2 && dishName.contains(root)) ||
+        (name.length >= 2 && dishName.contains(name));
+    final mass = _mainFoodMassGrams(item);
+    candidates.add((
+      name: name,
+      tier: namedInDish ? 0 : (mass != null ? 1 : 2),
+      mass: mass ?? 0,
+      order: index,
+    ));
+  }
+  candidates.sort((a, b) {
+    final byTier = a.tier.compareTo(b.tier);
+    if (byTier != 0) return byTier;
+    if (a.tier == 1) {
+      final byMass = b.mass.compareTo(a.mass);
+      if (byMass != 0) return byMass;
+    }
+    return a.order.compareTo(b.order);
+  });
+  final result = <String>[];
+  final seen = <String>{};
+  for (final candidate in candidates) {
+    if (seen.add(candidate.name)) {
+      result.add(candidate.name);
+      if (result.length == 2) break;
+    }
+  }
+  return result.isEmpty ? _fallbackMainFoods(dish) : result;
+}
 
 /// 单道菜的第一主料；没有可识别主料时返回空串。
 String primaryIngredientOf(Dish dish) =>

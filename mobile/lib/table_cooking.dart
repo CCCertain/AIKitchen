@@ -46,7 +46,9 @@ class TableCooking {
     if (next == null || needsCook(next.recipe) ||
         taskDishId(id) != taskDishId(startup.id) ||
         next.previous != startup.id ||
-        taskParents(next, dependencies).length != 1) return null;
+        taskParents(next, dependencies).length != 1) {
+      return null;
+    }
     final current = (fact['lanes'] as List).cast<String>();
     final used = <String>{
       for (final entry in facts.entries)
@@ -154,7 +156,7 @@ class TableCooking {
       ],
     'handsFree': !needsCook(task.recipe),
     'attendance': mode(task).name,
-    if (timerAfter[task.id] case final id?) 'timerAfter': id,
+    'timerAfter': ?timerAfter[task.id],
   };
 }
 
@@ -1090,7 +1092,7 @@ String timerAdvice(DishTask task, Attendance? level) {
       : task.recipe.needs.contains('burner')
       ? '留在厨房，留意火候和水量，勿让锅烧干。'
       : '计时中可处理其他工序。';
-  return '${note}约 ${task.recipe.minutes} 分钟后检查，按实际情况延时或确认完成。';
+  return '$note约 ${task.recipe.minutes} 分钟后检查，按实际情况延时或确认完成。';
 }
 
 List<List<CookingInstruction>> _stepsForDish(

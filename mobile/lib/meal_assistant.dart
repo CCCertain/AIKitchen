@@ -85,7 +85,7 @@ class _WorkspaceState {
 /// 模型只负责提出工具调用；所有忌口、厨具与排程校验都在这里完成。
 class MealWorkspace {
   MealWorkspace({
-    required MealBrief brief,
+    required this._brief,
     required List<Dish> menu,
     DateTime? availableFrom,
     Set<String> prepared = const {},
@@ -94,8 +94,7 @@ class MealWorkspace {
     this.stage = 'planning',
     this.cookingSnapshot,
     this.cookingToolHandler,
-  }) : _brief = brief,
-       _menu = List.of(menu),
+  }) : _menu = List.of(menu),
        _cookNames = {...cookNames},
        _selectedDishId = selectedDishId ?? menu.firstOrNull?.id,
        prepared = Set.of(prepared),

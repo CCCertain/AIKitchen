@@ -14,7 +14,11 @@ from data.recipe_timing import annotate
 
 
 def apply_schedule_changes(payload, changes):
-    """Apply one-based edits only to the exact recipe revision reviewed."""
+    """Apply one-based edits only to the exact recipe revision reviewed.
+
+    A null field value removes an annotation-generated key (for example a
+    `waitAfter` timer that should not apply to this reviewed step).
+    """
     document = json.loads(payload)
     recipes = {recipe["id"]: recipe for recipe in document["recipes"]}
     for recipe_id, change in changes.items():
@@ -28,7 +32,11 @@ def apply_schedule_changes(payload, changes):
                     or not fields.keys() <= {"title", "detail", "needs", "minutes",
                                              "handsFree", "waitAfter", "attendance", "id", "dependsOn"}):
                 raise ValueError(f"Invalid schedule change: {recipe_id} step {number}")
-            steps[int(number) - 1].update(fields)
+            for field, value in fields.items():
+                if value is None:
+                    steps[int(number) - 1].pop(field, None)
+                else:
+                    steps[int(number) - 1][field] = value
         # v8 split the first direction for the seaweed soup. Preserve its
         # published guide indices while keeping the same source frame numbers.
         if extra := change.get("insertAfter"):
@@ -48,10 +56,24 @@ def android_catalog():
     path = ROOT / "mobile" / "recipe_schedule_overrides.json"
     changes = json.loads(path.read_text(encoding="utf-8"))
     original = published[library]
-    document = json.loads(apply_schedule_changes(original, changes))
-    document['timingSource'] = hashlib.sha256(original).hexdigest()
-    for recipe in document['recipes']:
+    annotated = json.loads(original)
+    for recipe in annotated["recipes"]:
         annotate(recipe)
+    # Reviewed overrides apply after timing annotation so explicit step edits are
+    # not re-split by split_step. Signatures cover these annotated source steps;
+    # timingSource stays the merged source hash checked by backend.desktop.
+    annotated_bytes = json.dumps(annotated, ensure_ascii=False, separators=(",", ":")).encode()
+    document = json.loads(apply_schedule_changes(annotated_bytes, changes))
+    document["timingSource"] = hashlib.sha256(original).hexdigest()
+    key_order = ("title", "detail", "minutes", "needs", "image")
+    for recipe in document["recipes"]:
+        for step in recipe["steps"]:
+            ordered = {key: step[key] for key in key_order if key in step}
+            for key, value in step.items():
+                if key not in ordered:
+                    ordered[key] = value
+            step.clear()
+            step.update(ordered)
     published[library] = json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode()
     return published
 

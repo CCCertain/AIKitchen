@@ -832,25 +832,13 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       );
 
   /// 做饭中途调整人员的保护规则：
-  /// - 固定分工（自主分工）下任务图已写死 owner_N，只允许改名和末尾加人；
-  /// - 任何名下还有进行中/暂停工序的人都不能被移除，避免占用悬空的人手通道。
+  /// 任何名下还有进行中/暂停工序的人都不能被移除，避免占用悬空的人手通道。
+  /// 固定分工（自主分工）通过校验后由 _syncCrewData 重映射通道并接管离手菜。
   String? _validateCrewChange(
     List<CookMember> previous,
     List<CookMember> nextCrew,
   ) {
     if (nextCrew.isEmpty) return '至少保留一位下厨人员。';
-    if (_brief.dishOwners.isNotEmpty) {
-      if (nextCrew.length < previous.length) {
-        return '当前已固定每道菜的负责人，做饭中途不能减少人手。';
-      }
-      if (_hasCrewSnapshot) {
-        for (var i = 0; i < previous.length; i++) {
-          if (nextCrew[i].id != previous[i].id) {
-            return '当前已固定分工，只能修改姓名或在末尾增加帮手。';
-          }
-        }
-      }
-    }
     final remap = _crewLaneRemap(previous, nextCrew);
     for (final entry in remap.entries) {
       if (entry.value != null) continue;
@@ -862,10 +850,153 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     return null;
   }
 
+  /// 固定分工下重排 dish_owners 与任务图中的 owner_N：
+  /// 保留的成员按成员 id 映射到新通道；离开成员名下仍有未开始步骤的菜，
+  /// 按贪心策略转给当前剩余负载最轻的未离开成员。返回接管说明供界面提示。
+  List<String> _syncFixedOwners(
+    int oldCount,
+    List<CookMember> nextCrew,
+    Map<int, int?> remap,
+  ) {
+    int? oldOwnerOfTask(DishTask task) {
+      for (final need in task.recipe.needs) {
+        if (need.startsWith('owner_')) {
+          final lane = int.tryParse(need.substring(6));
+          if (lane != null && lane >= 1 && lane <= oldCount) return lane;
+        }
+      }
+      return null;
+    }
+
+    int activeRemainingMinutes(Map fact) {
+      if (fact['status'] == 'paused') {
+        return (((fact['remaining'] as int?) ?? 0) / minuteMs).ceil();
+      }
+      final deadline = (fact['deadline'] as int?) ?? _now;
+      return math.max(0, ((deadline - _now) / minuteMs).ceil());
+    }
+
+    // 剩余负载口径（分钟）：手头进行中/暂停工序的剩余时长，加上已固定给该通道的未开始动手步骤时长。
+    final load = <int, int>{
+      for (var lane = 1; lane <= nextCrew.length; lane++) lane: 0,
+    };
+    for (final task in _tasks) {
+      final fact = _facts[task.id] as Map?;
+      if (fact != null &&
+          const {'running', 'paused'}.contains(fact['status'])) {
+        for (final lane in (fact['lanes'] as List).cast<String>()) {
+          if (lane.startsWith('备餐人 ')) {
+            final index = int.tryParse(lane.substring(4));
+            if (index != null && load.containsKey(index)) {
+              load[index] = load[index]! + activeRemainingMinutes(fact);
+            }
+          }
+        }
+        continue;
+      }
+      if (fact != null || !needsCook(task.recipe)) continue;
+      final oldLane = oldOwnerOfTask(task);
+      final mapped = oldLane == null ? null : remap[oldLane];
+      if (mapped != null) load[mapped] = load[mapped]! + task.recipe.minutes;
+    }
+
+    Iterable<DishTask> tasksOfDish(String dishId) => _tasks.where(
+      (task) =>
+          (_graph?.dishIds(task) ?? [taskDishId(task.id)]).contains(dishId),
+    );
+
+    int unstartedMinutesOfDish(String dishId) {
+      var sum = 0;
+      for (final task in tasksOfDish(dishId)) {
+        if (!_facts.containsKey(task.id) && needsCook(task.recipe)) {
+          sum += task.recipe.minutes;
+        }
+      }
+      return sum;
+    }
+
+    bool dishHasUnstartedTasks(String dishId) =>
+        tasksOfDish(dishId).any((task) => !_facts.containsKey(task.id));
+
+    final menuDishIds = <String>{
+      for (final dish in _menu) dish.id,
+      ..._brief.dishOwners.keys,
+    }.toList();
+    final nextOwners = <String, int>{};
+    final orphaned = <String>[];
+    for (final dishId in menuDishIds) {
+      final oldLane = _brief.dishOwners[dishId];
+      final mapped = oldLane == null ? null : remap[oldLane];
+      if (mapped != null) {
+        nextOwners[dishId] = mapped;
+      } else {
+        orphaned.add(dishId);
+      }
+    }
+
+    int leastLoadedLane() {
+      var best = 1;
+      for (var lane = 2; lane <= nextCrew.length; lane++) {
+        if (load[lane]! < load[best]!) best = lane;
+      }
+      return best;
+    }
+
+    final laneNames = CrewRoster.laneNames(nextCrew);
+    final takeovers = <String>[];
+    for (final dishId in orphaned) {
+      final lane = leastLoadedLane();
+      nextOwners[dishId] = lane;
+      load[lane] = load[lane]! + unstartedMinutesOfDish(dishId);
+      if (dishHasUnstartedTasks(dishId)) {
+        final dishName = recipeById(dishId)?.name ??
+            tasksOfDish(dishId).map((t) => t.dish).firstOrNull ??
+            dishId;
+        takeovers.add('$dishName→${laneNames[lane] ?? '备餐人 $lane'}');
+      }
+    }
+
+    // 任务图建图时把 cook 写死为 owner_N，必须同步改写，否则旧 owner_N 不在
+    // tableResources 中会让 freeTaskLanes / fastestMinutes 找不到资源通道。
+    // 已开始的步骤实际占用以 facts.lanes 为准，不受这里 needs 标签更新影响。
+    final graph = _graph;
+    if (graph != null) {
+      for (var i = 0; i < graph.tasks.length; i++) {
+        final task = graph.tasks[i];
+        final ids = graph.dishIds(task);
+        final dishId = ids.firstWhere(
+          (id) => nextOwners.containsKey(id),
+          orElse: () => taskDishId(task.id),
+        );
+        final owner = nextOwners[dishId];
+        if (owner == null) continue;
+        graph.tasks[i] = (
+          id: task.id,
+          dish: task.dish,
+          previous: task.previous,
+          recipe: (
+            title: task.recipe.title,
+            minutes: task.recipe.minutes,
+            needs: [
+              for (final need in task.recipe.needs)
+                need.startsWith('owner_') ? 'owner_$owner' : need,
+            ],
+          ),
+          servingWindow: task.servingWindow,
+          advancePrep: task.advancePrep,
+        );
+      }
+      _data['task_graph'] = graph.toJson();
+    }
+    _data['dish_owners'] = nextOwners;
+    return takeovers;
+  }
+
   /// 统一写回人员相关数据：人数、显示名、成员快照与技能系数一起更新，
   /// 并按通道映射改写已记录工序里的人手占用，防止改名/换人后历史错位。
+  /// 返回固定分工下的菜品接管说明（非固定分工为空列表）。
   /// 调用前必须先通过 _validateCrewChange 校验。
-  void _syncCrewData(List<CookMember> nextCrew) {
+  List<String> _syncCrewData(List<CookMember> nextCrew) {
     final previous = _currentCrew;
     final remap = _crewLaneRemap(previous, nextCrew);
     String remapLane(String lane) {
@@ -884,6 +1015,9 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
           if (remapLane(lane) case final mapped when mapped.isNotEmpty) mapped,
       ];
     }
+    final takeovers = _brief.dishOwners.isEmpty
+        ? const <String>[]
+        : _syncFixedOwners(previous.length, nextCrew, remap);
     _data['cooks'] = nextCrew.length;
     _data['cook_names'] = {
       for (final entry in CrewRoster.laneNames(nextCrew).entries)
@@ -892,6 +1026,7 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     _data['cook_members'] = CrewRoster.mealSnapshot(nextCrew);
     _data['cook_skills'] = cookSkillsFromTiers(CrewRoster.laneTiers(nextCrew));
     _invalidatePlan();
+    return takeovers;
   }
 
   /// 打开与开始前完全相同的备餐人员页：勾选常用备餐人、新建昵称、改名或调整技能。
@@ -904,7 +1039,9 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
           initialSelectedIds: current.map((m) => m.id).toList(),
           initialMembers: current,
           titleText: '下厨人员',
-          subtitleText: '加帮手或改名只重新安排未开始的步骤，进行中的计时不受影响',
+          subtitleText: _brief.dishOwners.isNotEmpty
+              ? '减少人手时，其名下未开始的菜自动转给负载最轻的剩余成员；进行中的计时不受影响'
+              : '加帮手或改名只重新安排未开始的步骤，进行中的计时不受影响',
           confirmPrefix: '确认帮手',
           persistDefaultSelection: false,
         ),
@@ -918,13 +1055,17 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       return;
     }
     final delta = picked.length - current.length;
-    final message = delta > 0
+    final baseMessage = delta > 0
         ? '已增加帮手 ${picked.map((m) => m.name).skip(current.length).join('、')}，仅重新安排未开始的任务。'
         : delta < 0
             ? '已调整下厨人员为 ${picked.map((m) => m.name).join('、')}，剩余步骤重新安排。'
             : '已更新备餐人姓名与分工信息。';
+    late final String message;
     setState(() {
-      _syncCrewData(picked);
+      final takeovers = _syncCrewData(picked);
+      message = takeovers.isEmpty
+          ? baseMessage
+          : '$baseMessage 接管未开始菜：${takeovers.join('、')}';
       _update = message;
     });
     await _save(message);
@@ -1801,10 +1942,13 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             return AssistantToolResult.error(crewError);
           }
           setState(() {
-            _syncCrewData(nextCrew);
-            _update = raw > current.length
+            final takeovers = _syncCrewData(nextCrew);
+            final base = raw > current.length
                 ? '已调整为 $raw 人下厨（${nextCrew.map((m) => m.name).join('、')}），仅重新安排未开始的任务。'
                 : '已调整为 $raw 人下厨（${nextCrew.map((m) => m.name).join('、')}），剩余步骤重新安排。';
+            _update = takeovers.isEmpty
+                ? base
+                : '$base 接管未开始菜：${takeovers.join('、')}';
           });
           _queueAssistantSave(_update!);
           return AssistantToolResult.ok(_update!, {'cooks': raw});

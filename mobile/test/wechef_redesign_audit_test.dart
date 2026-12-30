@@ -278,7 +278,7 @@ void main() {
 
     final outPath =
         Platform.environment['WECHEF_AUDIT_OUT_DIR'] ??
-        'C:/Users/Cerztain/.gemini/antigravity/brain/1dc3d649-e209-4fe0-888a-4a24b9afe6ad/scratch/audit_r1';
+        'build/wechef-audit';
     final outDir = Directory(outPath);
     if (!outDir.existsSync()) outDir.createSync(recursive: true);
 
