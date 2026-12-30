@@ -25,20 +25,6 @@ import 'wechef_theme.dart';
 void _open(BuildContext context, Widget page) =>
     Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
 
-enum _KitchenShortcut {
-  taste('自定义口味', Icons.tune_rounded, '偏好'),
-  measure('家用量具', Icons.straighten_rounded, '量具');
-
-  const _KitchenShortcut(this.title, this.icon, this.section);
-
-  final String title;
-  final IconData icon;
-  final String section;
-
-  void open(BuildContext context) =>
-      _open(context, KitchenNotesPage(initialSection: section));
-}
-
 class KitchenHub extends StatefulWidget {
   const KitchenHub({
     super.key,
@@ -2336,14 +2322,13 @@ class _ProfileStageState extends State<_ProfileStage> {
         '推荐服务与模型连接',
         () => _open(context, const ApiSettingsPage()),
       ),
-      for (final shortcut in _KitchenShortcut.values)
-        (
-          shortcut.icon,
-          p.accent,
-          shortcut.title,
-          shortcut == _KitchenShortcut.taste ? '口味忌口与辣度偏好' : '常用克重与勺杯换算',
-          () => shortcut.open(context),
-        ),
+      (
+        Icons.tune_rounded,
+        p.accent,
+        '自定义口味',
+        '口味忌口与辣度偏好',
+        () => _open(context, const KitchenNotesPage()),
+      ),
     ];
 
     final coverHeight = 236.0 + topSafe;

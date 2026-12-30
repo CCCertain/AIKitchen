@@ -1023,60 +1023,6 @@ class _KitchenNotesPageState extends State<KitchenNotesPage> {
     await kitchen.put('preferences', prefs);
   }
 
-  Future<void> _convertSpoon(double milliliters) async {
-    final amount = await editText(
-      context,
-      '液体调味换算',
-      '',
-      label: '需要多少毫升',
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    );
-    if (amount == null || !mounted) return;
-    final value = double.tryParse(amount);
-    if (value == null || !value.isFinite || value <= 0 || value > 10000) {
-      _toast('请输入实际需要的毫升数。');
-      return;
-    }
-    await showDialog<void>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('用你家的勺量取'),
-        content: Text(
-          '$value mL 约等于 ${(value / milliliters).toStringAsFixed(2)} 平勺。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('知道了'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _calibrate() async {
-    final text = await editText(
-      context,
-      '校准家用勺',
-      kitchen.object('calibration')['ml']?.toString() ?? '',
-      label: '量杯实测每平勺毫升数',
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    );
-    if (text == null) return;
-    final measured = double.tryParse(text);
-    if (measured == null ||
-        !measured.isFinite ||
-        measured < 1 ||
-        measured > 500) {
-      _toast('请输入 1 至 500 mL 的实测容量。');
-      return;
-    }
-    await kitchen.put('calibration', {
-      'ml': measured,
-      'date': DateTime.now().toIso8601String(),
-    });
-  }
-
   Future<void> _recordMeal() async {
     final name = await editText(context, '记录一餐', '', label: '实际吃了什么？');
     if (name == null || name.isEmpty) return;
@@ -1230,7 +1176,7 @@ class _KitchenNotesPageState extends State<KitchenNotesPage> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      for (final name in ['偏好', '量具', '记录', '相册'])
+                      for (final name in ['偏好', '记录', '相册'])
                         _sectionChip(p, name),
                     ],
                   ),
@@ -1307,80 +1253,6 @@ class _KitchenNotesPageState extends State<KitchenNotesPage> {
                         child: TasteInsights(),
                       ),
                     ],
-                  ],
-                  if (_section == '量具') ...[
-                    WcHeroSurface(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '家用勺容量校准',
-                            style: Wc.microEyebrow(p.heroAccent),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            kitchen.object('calibration')['ml'] == null
-                                ? '尚未校准'
-                                : '${kitchen.object('calibration')['ml']} mL',
-                            style: Wc.heroClock(p.heroInk, size: 36),
-                          ),
-                          if (kitchen.object('calibration')['ml'] != null) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              '每平勺 ${kitchen.object('calibration')['ml']} mL',
-                              style: TextStyle(
-                                fontFamily: Wc.fontSans,
-                                fontSize: 13,
-                                color: p.heroMuted,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    WcCard(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            '用量杯量出自家勺子一平勺水的毫升数，录入实测值。该换算用于液体。',
-                            style: TextStyle(
-                              fontFamily: Wc.fontSans,
-                              fontSize: 13.5,
-                              height: 1.5,
-                              color: p.inkSoft,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          FilledButton(
-                            onPressed: _calibrate,
-                            child: const Text('录入实测容量'),
-                          ),
-                          if (kitchen.object('calibration')['ml']
-                              case final num capacity) ...[
-                            const SizedBox(height: 10),
-                            OutlinedButton(
-                              onPressed: () =>
-                                  _convertSpoon(capacity.toDouble()),
-                              child: const Text('液体调味换算'),
-                            ),
-                          ],
-                          if (kitchen.object('calibration').containsKey('ml')) ...[
-                            const SizedBox(height: 4),
-                            TextButton(
-                              onPressed: () => kitchen.put('calibration', null),
-                              child: Text(
-                                '移除校准',
-                                style: TextStyle(color: p.danger),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
                   ],
                   if (_section == '记录') ...[
                     FilledButton.icon(

@@ -42,7 +42,7 @@ void main() {
     () {
       expect(
         scaleRecipeInstruction('加 {{5:mL}} 油，切成 1.5 厘米，腌 10 分钟。', 4, 2),
-        '加 10 mL 油，切成 1.5 厘米，腌 10 分钟。',
+        '加 10 毫升 油，切成 1.5 厘米，腌 10 分钟。',
       );
       expect(
         scaleRecipeInstruction('加 {{5:克}} 盐，加热至 74°C。', 3, 2),

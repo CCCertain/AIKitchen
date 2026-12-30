@@ -35,6 +35,12 @@ Attendance checkAttendance(
     '' || 'rice_cooker' || 'oven' || 'microwave' || 'air_fryer' ||
     'pressure_cooker' || 'burner,pressure_cooker' || 'burner,steamer' ||
     'steamer' => true,
+    // Residual heat only. The pot stays occupied without a burner or cook.
+    'wok' =>
+      level == Attendance.handsFree &&
+      row['offHeat'] == true &&
+      step.title == '静置计时' &&
+      startup.contains('关火后加盖静置'),
     'burner,stockpot' || 'burner,wok' =>
       level == Attendance.light && step.minutes >= 10 &&
       RegExp(r'小火.{0,12}[焖炖煮煲煨]|慢炖|慢煮|simmer', caseSensitive: false).hasMatch(text),

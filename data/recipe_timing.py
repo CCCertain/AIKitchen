@@ -91,14 +91,14 @@ def split_step(step, following=None):
     if release:
         finish = int(release[1])
         wait['finish'] = dict(title='关火后焖蒸', minutes=finish,
-                              detail=f'现在关火，保持合盖 {finish} 分钟，检查后再取出。')
+                              detail=f'现在关火，保持合盖 {finish} 分钟，检查后再取出')
     elif devices and not (following and 'cook' in following['needs'] and
                            following['title'] != '清洗炒锅' and
                            (set(devices).issubset(following['needs']) or
                             re.match(r'取出|出锅|装盘|盛出|出炉', following['detail']))):
         finish = 1
         wait['finish'] = dict(title='检查并结束加热', minutes=finish,
-                              detail='检查状态，未达到要求时延长计时。确认关火或停止加热，安全取出后再交出厨具。')
+                              detail='检查状态，未达到要求时延长计时。确认关火或停止加热，安全取出后再交出厨具')
     setup = max(1, step['minutes'] - duration - finish)
     if setup > 3:
         return step

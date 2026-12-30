@@ -318,22 +318,13 @@ void main() {
       await tester.drag(profileScroll, const Offset(0, -140));
       await tester.pumpAndSettle();
       expect(find.text('自定义口味'), findsOneWidget);
-      expect(find.text('家用量具'), findsOneWidget);
+      expect(find.text('家用量具'), findsNothing);
       await tester.tap(find.text('自定义口味'));
       await tester.pumpAndSettle();
       expect(find.text('咸淡'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('家用量具'),
-        160,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.drag(find.byType(Scrollable).last, const Offset(0, -140));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('家用量具'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('用量杯量出自家勺子'), findsOneWidget);
+      expect(find.text('量具'), findsNothing);
+      expect(find.text('记录'), findsOneWidget);
+      expect(find.text('相册'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.drag(find.byType(Scrollable).last, const Offset(0, 900));

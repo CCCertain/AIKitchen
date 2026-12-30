@@ -21,9 +21,12 @@ def apply_recipe_art(library, entries):
             recipes.append(recipe)
             continue
         frames = set(entry["frames"])
+        directions = entry.get("steps", recipe["steps"])
+        # Merged instructions keep the original artwork numbers, including gaps.
+        mapping = entry.get("stepFrames", range(1, len(directions) + 1))
         steps = [
-            {**step, "image": i} if i in frames and step["title"] != "清洗炒锅" else step
-            for i, step in enumerate(entry.get("steps", recipe["steps"]), 1)
+            {**step, "image": frame} if frame in frames and step["title"] != "清洗炒锅" else step
+            for frame, step in zip(mapping, directions, strict=True)
         ]
         recipes.append({**recipe, "steps": steps})
     return {**library, "recipes": recipes}

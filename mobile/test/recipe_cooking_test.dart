@@ -35,8 +35,8 @@ void main() {
       final steps = recipeCookingSteps(kungPao, 4, 2);
       expect(steps.first.reminderSeconds, 600);
       expect(steps[1].title, contains('切黄瓜'));
-      expect(steps[2].detail, contains('30 mL 生抽'));
-      expect(steps[3].detail, contains('74°C'));
+      expect(steps[2].detail, contains('30 毫升 生抽'));
+      expect(steps[3].detail, contains('74 摄氏度'));
       expect(steps.last.title, contains('再加花生'));
     },
   );
@@ -163,7 +163,7 @@ void main() {
       await tester.tap(find.text('开始跟做'));
       await tester.pumpAndSettle();
       expect(find.textContaining('3 人份 · 第 1'), findsOneWidget);
-      expect(find.textContaining('7.5 mL 生抽'), findsOneWidget);
+      expect(find.textContaining('7.5 毫升 生抽'), findsOneWidget);
       expect(find.text('开始计时 10:00'), findsOneWidget);
 
       var now = DateTime(2026, 11, 29, 19);

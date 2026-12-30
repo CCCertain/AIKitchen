@@ -67,8 +67,8 @@ void main() {
       }
     }
     final cake = catalog.firstWhere((dish) => dish.id == 'wb_4696');
-    expect(cake.profile!.translatedSteps.first, contains('175 °C'));
-    expect(cake.profile!.translatedSteps.first, contains('350 °F'));
+    expect(cake.profile!.translatedSteps.first, contains('175 摄氏度'));
+    expect(cake.profile!.translatedSteps.first, isNot(matches(RegExp(r'[A-Za-z°]'))));
     expect(cake.profile!.directions.first.detail, contains('Preheat'));
   });
 

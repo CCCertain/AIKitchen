@@ -45,7 +45,7 @@ void main() {
     final shopping = shoppingAmounts(menu, 3, portionFactors: portions);
     expect(shopping.firstWhere((item) => item.name == '大米').amount, '152 克');
     expect(shopping.firstWhere((item) => item.name == '西兰花').amount, '228 克');
-    expect(shopping.firstWhere((item) => item.name == '食用油').amount, '4.8 mL');
+    expect(shopping.firstWhere((item) => item.name == '食用油').amount, '4.8 毫升');
     expect(mealPortionFactors([menu[1]], 3), isEmpty);
     expect(
       mealPortionFactors(menu.take(3).toList(), 3)['rice'],

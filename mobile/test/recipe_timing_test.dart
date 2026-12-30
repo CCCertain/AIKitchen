@@ -5,11 +5,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zhiwei_kitchen/cooking_session.dart';
 import 'package:zhiwei_kitchen/meal_planner.dart';
 import 'package:zhiwei_kitchen/recipe_data.dart';
+import 'package:zhiwei_kitchen/recipe_timing.dart';
 import 'package:zhiwei_kitchen/serving_plan.dart';
 import 'package:zhiwei_kitchen/table_cooking.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Off-heat rest holds the wok only after switching off the heat', () {
+    const timer = (title: '静置计时', minutes: 6, needs: ['wok']);
+    const wait = {'attendance': 'handsFree', 'handsFree': true, 'offHeat': true};
+    expect(checkAttendance('egg', wait, timer, startup: '关火后加盖静置 6 分钟。'),
+        Attendance.handsFree);
+    for (final text in ['大火加热', '热油翻炒后关火后加盖静置', '']) {
+      expect(() => checkAttendance('egg', wait, timer, startup: text),
+          throwsFormatException);
+    }
+    expect(() => checkAttendance('egg', {...wait, 'offHeat': false}, timer,
+        startup: '关火后加盖静置'), throwsFormatException);
+  });
   final from = DateTime(2026, 12, 23, 17);
   final brief = MealBrief(
     scene: '家常',
@@ -188,7 +201,7 @@ void main() {
       final stew = buildTableCooking(brief, [catalog['猪肉烩酸菜']!], {});
       final watched = stew.tasks.singleWhere(
         (s) => stew.instructions[s.id]!.any(
-          (g) => g.detail.contains('1.5 ～ 2 小时'),
+          (g) => g.detail.contains('1.5 至 2 小时'),
         ),
       );
       expect(watched.recipe.needs, containsAll(['cook', 'burner', 'wok']));

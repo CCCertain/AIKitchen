@@ -48,7 +48,12 @@ String recipeQuantity(double amount, String unit, {double? maximum}) {
       value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
   final low = number(amount);
   final high = maximum == null ? low : number(maximum);
-  return '${low == high ? low : '$low–$high'} $unit';
+  final displayUnit = switch (unit) {
+    'mL' => '毫升',
+    'L' => '升',
+    _ => unit,
+  };
+  return '${low == high ? low : '$low–$high'} $displayUnit';
 }
 
 const _vulgarFractions = {
