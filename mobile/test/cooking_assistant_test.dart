@@ -289,7 +289,14 @@ void main() {
     expect((seenContexts[8]['cooks'] as List).first['display_name'], '老王');
     expect((seenContexts[9]['cooks'] as List).first['display_name'], '阿强');
     expect(find.text('已经把厨师 1 改叫阿强了。'), findsOneWidget);
-    expect(kitchen.object('active_meal')['cook_names'], {'1': '阿强'});
+    // 改名后显示名与成员快照同步写全，未改名的通道保留默认显示名。
+    expect(kitchen.object('active_meal')['cook_names'], {
+      '1': '阿强',
+      '2': '备餐人 2',
+    });
+    final renamedMembers =
+        kitchen.object('active_meal')['cook_members'] as List;
+    expect(renamedMembers.map((m) => m['name']).toList(), ['阿强', '备餐人 2']);
 
     await ask('再加一个帮手来得及吗');
     expect(calls, 12);
@@ -316,7 +323,9 @@ void main() {
 
     await tester.tap(find.byTooltip('关闭'));
     await settle();
-    expect(find.text('厨师：阿强、备餐人 2、备餐人 3'), findsOneWidget);
+    // AI 加人优先从常用备餐人里挑选本餐还没有的真人；
+    // 测试环境默认名册只有"我"，因此第三位帮手显示为"我"。
+    expect(find.text('厨师：阿强、备餐人 2、我'), findsOneWidget);
   });
 
   testWidgets('八道菜时做菜助手上下文仍保持在服务限制内', (tester) async {

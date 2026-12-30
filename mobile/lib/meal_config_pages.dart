@@ -649,9 +649,29 @@ class CrewManagementPage extends StatefulWidget {
   const CrewManagementPage({
     super.key,
     required this.initialSelectedIds,
+    this.initialMembers = const [],
+    this.titleText = '备餐人员',
+    this.subtitleText = '决定下厨分工与时间轴排程，不影响食材用餐份量',
+    this.confirmPrefix = '确认备餐人',
+    this.persistDefaultSelection = true,
   });
 
   final List<String> initialSelectedIds;
+
+  /// 当餐快照里的成员（可能尚未加入常用名册，例如做饭中途临时加的帮手）。
+  /// 仅用于本次展示与选择，不会因此写入全局常用名册。
+  final List<CookMember> initialMembers;
+
+  /// 页面标题与说明文案。做饭中途调整帮手时由调用方换成对应口径。
+  final String titleText;
+  final String subtitleText;
+
+  /// 底部确认按钮前缀，最终文案为「$confirmPrefix（已选 N 人）」。
+  final String confirmPrefix;
+
+  /// 是否在确认时覆盖"下次默认勾选人员"。
+  /// 做饭中途临时加帮手不应改变以后每餐的默认人选，因此传 false。
+  final bool persistDefaultSelection;
 
   @override
   State<CrewManagementPage> createState() => _CrewManagementPageState();
@@ -659,17 +679,25 @@ class CrewManagementPage extends StatefulWidget {
 
 class _CrewManagementPageState extends State<CrewManagementPage> {
   late List<CookMember> _roster = CrewRoster.savedRoster();
+
+  /// 只存在于当餐快照、尚未进入常用名册的成员。
+  late List<CookMember> _sessionMembers = [
+    for (final m in widget.initialMembers)
+      if (!_roster.any((r) => r.id == m.id)) m,
+  ];
   late final List<String> _selectedIds = _resolveInitial();
 
+  List<CookMember> get _allMembers => [..._roster, ..._sessionMembers];
+
   List<String> _resolveInitial() {
-    final valid = _roster.map((m) => m.id).toSet();
+    final valid = _allMembers.map((m) => m.id).toSet();
     final ids = widget.initialSelectedIds.where(valid.contains).toList();
     if (ids.isNotEmpty) return ids;
     return CrewRoster.savedSelectedIds(_roster);
   }
 
   List<CookMember> get _selectedMembers =>
-      CrewRoster.resolveSelected(_selectedIds, _roster);
+      CrewRoster.resolveSelected(_selectedIds, _allMembers);
 
   void _toggleMember(CookMember member) {
     setState(() {
@@ -713,17 +741,39 @@ class _CrewManagementPageState extends State<CrewManagementPage> {
       colorIndex: member.colorIndex,
     );
     if (result == null || !mounted) return;
+    final inRoster = _roster.any((m) => m.id == member.id);
     if (result.id == '__DELETE__') {
       if (member.isSelf) return;
-      final nextRoster = _roster.where((m) => m.id != member.id).toList();
-      await CrewRoster.saveRoster(nextRoster);
-      if (!mounted) return;
+      if (inRoster) {
+        final nextRoster = _roster.where((m) => m.id != member.id).toList();
+        await CrewRoster.saveRoster(nextRoster);
+        if (!mounted) return;
+        setState(() {
+          _roster = nextRoster;
+          _selectedIds.remove(member.id);
+          if (_selectedIds.isEmpty && _roster.isNotEmpty) {
+            _selectedIds.add(_roster.first.id);
+          }
+        });
+      } else {
+        setState(() {
+          _sessionMembers =
+              _sessionMembers.where((m) => m.id != member.id).toList();
+          _selectedIds.remove(member.id);
+          if (_selectedIds.isEmpty && _allMembers.isNotEmpty) {
+            _selectedIds.add(_allMembers.first.id);
+          }
+        });
+      }
+      return;
+    }
+    if (!inRoster) {
+      // 当餐临时成员只更新快照，不写入全局常用名册。
       setState(() {
-        _roster = nextRoster;
-        _selectedIds.remove(member.id);
-        if (_selectedIds.isEmpty && _roster.isNotEmpty) {
-          _selectedIds.add(_roster.first.id);
-        }
+        _sessionMembers = [
+          for (final item in _sessionMembers)
+            item.id == member.id ? result : item,
+        ];
       });
       return;
     }
@@ -738,7 +788,9 @@ class _CrewManagementPageState extends State<CrewManagementPage> {
   Future<void> _confirm() async {
     final selected = _selectedMembers;
     await CrewRoster.saveRoster(_roster);
-    await CrewRoster.saveSelectedIds(selected.map((m) => m.id).toList());
+    if (widget.persistDefaultSelection) {
+      await CrewRoster.saveSelectedIds(selected.map((m) => m.id).toList());
+    }
     if (!mounted) return;
     Navigator.of(context).pop(selected);
   }
@@ -756,7 +808,7 @@ class _CrewManagementPageState extends State<CrewManagementPage> {
           backgroundColor: Colors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
-          title: Text('备餐人员', style: Wc.serifTitle(p.ink, size: 20)),
+          title: Text(widget.titleText, style: Wc.serifTitle(p.ink, size: 20)),
         ),
         body: Align(
           alignment: Alignment.topCenter,
@@ -796,7 +848,7 @@ class _CrewManagementPageState extends State<CrewManagementPage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '决定下厨分工与时间轴排程，不影响食材用餐份量',
+                        widget.subtitleText,
                         style: TextStyle(
                           fontFamily: Wc.fontSans,
                           fontSize: 12,
@@ -876,7 +928,7 @@ class _CrewManagementPageState extends State<CrewManagementPage> {
                 // 列表项：勾选 + 头像徽章 + 姓名 & 技能 + 右侧铅笔编辑图标
                 WcGroup(
                   children: [
-                    for (final member in _roster)
+                    for (final member in _allMembers)
                       _CrewMemberTile(
                         member: member,
                         selected: _selectedIds.contains(member.id),
@@ -922,7 +974,7 @@ class _CrewManagementPageState extends State<CrewManagementPage> {
                     key: const ValueKey('crew-confirm-save'),
                     onPressed: _confirm,
                     child: Text(
-                      '确认备餐人（已选 ${selected.length} 人）',
+                      '${widget.confirmPrefix}（已选 ${selected.length} 人）',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

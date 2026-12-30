@@ -49,7 +49,7 @@ void main() {
     expect(find.byKey(const ValueKey('live-step-noodle-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('live-step-pan_fish-0')), findsOneWidget);
 
-    await tester.tap(find.byTooltip('切换到 3D 厨房'));
+    await tester.tap(find.byKey(const ValueKey('cooking-kitchen-view-button')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('station-备餐人 1')), findsOneWidget);
     expect(find.byKey(const ValueKey('station-备餐人 2')), findsOneWidget);

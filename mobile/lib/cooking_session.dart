@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'cooking_attention.dart';
 import 'cook_assignments.dart';
 import 'cooking_step_list.dart';
+import 'crew_roster.dart';
 import 'kitchen_editing.dart';
 import 'kitchen_equipment.dart';
 import 'kitchen_scene.dart';
@@ -17,6 +18,7 @@ import 'kitchen_notes.dart';
 import 'kitchen_store.dart';
 import 'meal_assistant.dart';
 import 'meal_assistant_sheet.dart';
+import 'meal_config_pages.dart';
 import 'meal_planner.dart';
 import 'recipe_cover.dart' show RecipePhoto, RecipeThumbnail;
 import 'recipe_cooking.dart' show recipeTimerClock, showRecipeTimerDuration;
@@ -654,7 +656,8 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
       if (entry.key is String && entry.value is int)
         entry.key as String: entry.value as int,
   };
-  late final _cookSkills = readCookSkills(_data['cook_skills']);
+  // 做饭中途可能调整帮手或技能，必须随 _data 动态读取而不是启动时固定。
+  CookSkills get _cookSkills => readCookSkills(_data['cook_skills']);
   late TableCooking? _graph = _data['task_graph'] is Map
       ? TableCooking.restore(_data['task_graph'] as Map)
       : null;
@@ -746,6 +749,186 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     for (var cook = 1; cook <= _brief.cooks; cook++)
       _cookNames[cook] ?? '备餐人 $cook',
   ];
+
+  /// 设置面板里每位下厨人的状态副标题：优先显示其名下进行中/暂停的工序。
+  String _cookStatusLabel(int lane) {
+    for (final task in _tasks) {
+      final fact = _facts[task.id] as Map?;
+      if (fact == null) continue;
+      final status = fact['status'];
+      if (status != 'running' && status != 'paused') continue;
+      final lanes = (fact['lanes'] as List?)?.cast<String>() ?? const [];
+      if (!lanes.contains('备餐人 $lane')) continue;
+      final prefix = status == 'paused' ? '已暂停' : '正在做';
+      return '$prefix：${task.dish} · ${task.recipe.title}';
+    }
+    return '空闲，可分配新步骤';
+  }
+
+  /// 当餐人员快照（顺序即人手通道 1..N）。旧数据没有 cook_members 时按通道号
+  /// 构造占位成员；显示名始终以 cook_names 为准，保证改名后选人页显示一致。
+  List<CookMember> get _currentCrew {
+    final byLane = <int, CookMember>{};
+    final raw = _data['cook_members'];
+    if (raw is List) {
+      for (final row in raw.whereType<Map>()) {
+        final lane = row['lane'] as int?;
+        final id = (row['id'] as String?)?.trim() ?? '';
+        if (lane == null || lane < 1 || id.isEmpty) continue;
+        byLane[lane] = CookMember(
+          id: id,
+          name: (row['name'] as String?)?.trim() ?? '',
+          colorIndex: (row['color'] as int?) ??
+              (lane - 1) % crewAvatarPalettes.length,
+          isSelf: row['is_self'] == true,
+        );
+      }
+    }
+    return [
+      for (var lane = 1; lane <= _brief.cooks; lane++)
+        () {
+          final base = byLane[lane];
+          final name = _cookNames[lane] ??
+              (base != null && base.name.isNotEmpty
+                  ? base.name
+                  : '备餐人 $lane');
+          return CookMember(
+            id: base?.id ?? 'lane_$lane',
+            name: name,
+            colorIndex:
+                base?.colorIndex ?? (lane - 1) % crewAvatarPalettes.length,
+            isSelf: base?.isSelf ?? false,
+          );
+        }(),
+    ];
+  }
+
+  bool get _hasCrewSnapshot =>
+      _data['cook_members'] is List &&
+      (_data['cook_members'] as List).isNotEmpty;
+
+  /// 旧人手通道 -> 新人手通道。有快照时按稳定成员 id 对齐，旧数据按通道位置对齐；
+  /// 值为 null 表示该成员已离开本餐。
+  Map<int, int?> _crewLaneRemap(
+    List<CookMember> previous,
+    List<CookMember> nextCrew,
+  ) {
+    final nextLaneById = <String, int>{
+      for (var i = 0; i < nextCrew.length; i++) nextCrew[i].id: i + 1,
+    };
+    return {
+      for (var oldLane = 1; oldLane <= previous.length; oldLane++)
+        oldLane: _hasCrewSnapshot
+            ? nextLaneById[previous[oldLane - 1].id]
+            : (oldLane <= nextCrew.length ? oldLane : null),
+    };
+  }
+
+  bool _laneHasActiveTask(int lane) => _facts.values.whereType<Map>().any(
+        (fact) =>
+            const {'running', 'paused'}.contains(fact['status']) &&
+            ((fact['lanes'] as List?)?.cast<String>() ?? const [])
+                .contains('备餐人 $lane'),
+      );
+
+  /// 做饭中途调整人员的保护规则：
+  /// - 固定分工（自主分工）下任务图已写死 owner_N，只允许改名和末尾加人；
+  /// - 任何名下还有进行中/暂停工序的人都不能被移除，避免占用悬空的人手通道。
+  String? _validateCrewChange(
+    List<CookMember> previous,
+    List<CookMember> nextCrew,
+  ) {
+    if (nextCrew.isEmpty) return '至少保留一位下厨人员。';
+    if (_brief.dishOwners.isNotEmpty) {
+      if (nextCrew.length < previous.length) {
+        return '当前已固定每道菜的负责人，做饭中途不能减少人手。';
+      }
+      if (_hasCrewSnapshot) {
+        for (var i = 0; i < previous.length; i++) {
+          if (nextCrew[i].id != previous[i].id) {
+            return '当前已固定分工，只能修改姓名或在末尾增加帮手。';
+          }
+        }
+      }
+    }
+    final remap = _crewLaneRemap(previous, nextCrew);
+    for (final entry in remap.entries) {
+      if (entry.value != null) continue;
+      if (_laneHasActiveTask(entry.key)) {
+        final name = previous[entry.key - 1].name;
+        return '$name 还有正在进行的工序，请先完成或继续处理后再移除。';
+      }
+    }
+    return null;
+  }
+
+  /// 统一写回人员相关数据：人数、显示名、成员快照与技能系数一起更新，
+  /// 并按通道映射改写已记录工序里的人手占用，防止改名/换人后历史错位。
+  /// 调用前必须先通过 _validateCrewChange 校验。
+  void _syncCrewData(List<CookMember> nextCrew) {
+    final previous = _currentCrew;
+    final remap = _crewLaneRemap(previous, nextCrew);
+    String remapLane(String lane) {
+      if (!lane.startsWith('备餐人 ')) return lane;
+      final oldLane = int.tryParse(lane.substring(4));
+      final mapped = oldLane == null ? null : remap[oldLane];
+      // 已离开成员的已完成工序不再挂到新人名下，仅保留设备占用记录。
+      return mapped == null ? '' : '备餐人 $mapped';
+    }
+
+    for (final fact in _facts.values.whereType<Map>()) {
+      final lanes = (fact['lanes'] as List?)?.cast<String>();
+      if (lanes == null || lanes.isEmpty) continue;
+      fact['lanes'] = [
+        for (final lane in lanes)
+          if (remapLane(lane) case final mapped when mapped.isNotEmpty) mapped,
+      ];
+    }
+    _data['cooks'] = nextCrew.length;
+    _data['cook_names'] = {
+      for (final entry in CrewRoster.laneNames(nextCrew).entries)
+        '${entry.key}': entry.value,
+    };
+    _data['cook_members'] = CrewRoster.mealSnapshot(nextCrew);
+    _data['cook_skills'] = cookSkillsFromTiers(CrewRoster.laneTiers(nextCrew));
+    _invalidatePlan();
+  }
+
+  /// 打开与开始前完全相同的备餐人员页：勾选常用备餐人、新建昵称、改名或调整技能。
+  Future<void> _openCrewManager() async {
+    if (_saving || _finishing || _isCancelledOrSuperseded) return;
+    final current = _currentCrew;
+    final picked = await Navigator.of(context).push<List<CookMember>>(
+      MaterialPageRoute(
+        builder: (_) => CrewManagementPage(
+          initialSelectedIds: current.map((m) => m.id).toList(),
+          initialMembers: current,
+          titleText: '下厨人员',
+          subtitleText: '加帮手或改名只重新安排未开始的步骤，进行中的计时不受影响',
+          confirmPrefix: '确认帮手',
+          persistDefaultSelection: false,
+        ),
+      ),
+    );
+    if (!mounted || picked == null || picked.isEmpty) return;
+    final error = _validateCrewChange(current, picked);
+    if (error != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    final delta = picked.length - current.length;
+    final message = delta > 0
+        ? '已增加帮手 ${picked.map((m) => m.name).skip(current.length).join('、')}，仅重新安排未开始的任务。'
+        : delta < 0
+            ? '已调整下厨人员为 ${picked.map((m) => m.name).join('、')}，剩余步骤重新安排。'
+            : '已更新备餐人姓名与分工信息。';
+    setState(() {
+      _syncCrewData(picked);
+      _update = message;
+    });
+    await _save(message);
+  }
 
   Map<String, double> get _portionFactors => {
     for (final entry in (_data['portion_factors'] as Map? ?? const {}).entries)
@@ -1570,11 +1753,20 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             if (trimmed.isEmpty || trimmed.length > 16) continue;
             names['$cook'] = trimmed;
           }
+          final current = _currentCrew;
+          final renamed = [
+            for (var i = 0; i < current.length; i++)
+              current[i].copyWith(
+                name: names['${i + 1}'] ?? current[i].name,
+              ),
+          ];
           setState(() {
             if (names.isEmpty) {
               _data.remove('cook_names');
+              _data['cook_members'] = CrewRoster.mealSnapshot(current);
             } else {
-              _data['cook_names'] = names;
+              // 显示名与成员快照一起走统一入口，避免记录页和选人页各显示一套名字。
+              _syncCrewData(renamed);
             }
             _update = '已更新厨师显示名。';
           });
@@ -1598,10 +1790,21 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
           if (raw == _brief.cooks) {
             return AssistantToolResult.error('当前已经有 $raw 人下厨。');
           }
+          final current = _currentCrew;
+          final nextCrew = CrewRoster.matchCount(
+            current,
+            [...CrewRoster.savedRoster(), ...current],
+            raw,
+          );
+          final crewError = _validateCrewChange(current, nextCrew);
+          if (crewError != null) {
+            return AssistantToolResult.error(crewError);
+          }
           setState(() {
-            _data['cooks'] = raw;
-            _invalidatePlan();
-            _update = '已调整为 $raw 人下厨，仅重新安排未开始的任务。';
+            _syncCrewData(nextCrew);
+            _update = raw > current.length
+                ? '已调整为 $raw 人下厨（${nextCrew.map((m) => m.name).join('、')}），仅重新安排未开始的任务。'
+                : '已调整为 $raw 人下厨（${nextCrew.map((m) => m.name).join('、')}），剩余步骤重新安排。';
           });
           _queueAssistantSave(_update!);
           return AssistantToolResult.ok(_update!, {'cooks': raw});
@@ -1798,17 +2001,30 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
         onChanged: (brief, menu, cookNames) {
           if (!mounted) return;
           setState(() {
-            _data['cooks'] = brief.cooks;
             _data['target'] = brief.serveAt.millisecondsSinceEpoch;
             _data['dish_ids'] = menu.map((dish) => dish.id).toList();
-            if (cookNames.isEmpty) {
-              _data.remove('cook_names');
-            } else {
-              _data['cook_names'] = {
-                for (final entry in cookNames.entries)
-                  '${entry.key}': entry.value,
-              };
+            // 人数与显示名统一经 _syncCrewData 写回；工具已同步过时这里不会产生重复写入。
+            final current = _currentCrew;
+            var nextCrew = current;
+            if (brief.cooks != current.length) {
+              nextCrew = CrewRoster.matchCount(
+                current,
+                [...CrewRoster.savedRoster(), ...current],
+                brief.cooks,
+              );
             }
+            nextCrew = [
+              for (var i = 0; i < nextCrew.length; i++)
+                nextCrew[i].copyWith(
+                  name: cookNames[i + 1] ?? nextCrew[i].name,
+                ),
+            ];
+            var changed = nextCrew.length != current.length;
+            for (var i = 0; !changed && i < nextCrew.length; i++) {
+              changed = nextCrew[i].id != current[i].id ||
+                  nextCrew[i].name != current[i].name;
+            }
+            if (changed) _syncCrewData(nextCrew);
             _forecast = null;
           });
         },
@@ -2233,19 +2449,33 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
     final lateMinutes = actualEnd > target
         ? ((actualEnd - target) / minuteMs).ceil()
         : 0;
+    final crew = _currentCrew;
+    // 与开始前「开饭安排 / 备餐人员」页统一的卡片式设置区。
     final mealDetails = <Widget>[
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
+      WcCard(
+        radius: Wc.radiusLg,
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '预计上桌 ${_time(actualEnd)}',
-              style: Wc.serifTitle(p.ink, size: 20).copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '预计上桌 ${_time(actualEnd)}',
+                    style: Wc.serifTitle(p.ink, size: 20).copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (lateMinutes > 0)
+                  WcTag('距目标晚 $lateMinutes 分钟', tone: p.danger)
+                else
+                  WcTag(CrewRoster.modeLabel(brief.cooks), positive: true),
+              ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Text(
               '目标 ${_time(brief.serveAt.millisecondsSinceEpoch)} · ${brief.people} 人用餐 · ${brief.cooks} 人下厨',
               style: TextStyle(fontSize: 13.5, color: p.inkSoft),
@@ -2259,10 +2489,6 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
               '${brief.burners} 个灶口 · ${brief.resources['wok']!.length} 口炒锅',
               style: TextStyle(fontSize: 13, color: p.inkSoft),
             ),
-            if (lateMinutes > 0) ...[
-              const SizedBox(height: 4),
-              WcTag('距目标晚 $lateMinutes 分钟', tone: p.danger),
-            ],
             for (final issue in forecast.freshness)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -2291,71 +2517,199 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                OutlinedButton(
-                  onPressed: brief.cooks >= 8 || _saving
-                      ? null
-                      : () async {
-                          setState(() {
-                            _data['cooks'] = brief.cooks + 1;
-                            _invalidatePlan();
-                            _update = '增加一位帮手，仅重新安排未开始的任务。';
-                          });
-                          await _save(_update!);
-                        },
-                  child: const Text('增加帮手'),
-                ),
-                OutlinedButton(
-                  onPressed: _saving ? null : _changeMenu,
-                  child: const Text('换未开始的菜'),
-                ),
-                TextButton(
-                  onPressed: () => _deviceAction('notificationPermission'),
-                  child: const Text('通知权限'),
-                ),
-                if (_exact == false)
-                  TextButton(
-                    onPressed: () => _deviceAction('exactAlarmSettings'),
-                    child: const Text('开启准时提醒'),
-                  ),
-              ],
-            ),
           ],
         ),
       ),
-      ExpansionTile(
-        tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-        shape: const Border(),
-        collapsedShape: const Border(),
-        title: const Text('本餐菜谱与做法'),
-        children: [
-          for (final dish in menu)
-            ListTile(
-              leading: RecipeThumbnail(dish: dish),
-              title: Text(dish.name),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => openRecipe(
-                context,
-                dish,
-                brief.people,
-                portionFactor: _portionFactors[dish.id] ?? 1,
-              ),
+      const SizedBox(height: 10),
+      WcCard(
+        radius: Wc.radiusLg,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '下厨人员 · ${crew.length} 人',
+                    style: TextStyle(
+                      fontFamily: Wc.fontSans,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: p.ink,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  key: const ValueKey('cooking-crew-manage'),
+                  onPressed: _saving ? null : _openCrewManager,
+                  icon: Icon(
+                    Icons.people_outline_rounded,
+                    size: 17,
+                    color: p.accent,
+                  ),
+                  label: Text(
+                    '添加帮手 / 管理',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: p.accent,
+                    ),
+                  ),
+                ),
+              ],
             ),
-        ],
+            Text(
+              '与开始前的备餐人员一致：可勾选、新建或改名；只重排未开始的步骤',
+              style: TextStyle(fontSize: 12, color: p.inkSoft),
+            ),
+            const SizedBox(height: 6),
+            for (final (index, member) in crew.indexed)
+              InkWell(
+                key: ValueKey('cooking-crew-member-$index'),
+                onTap: _saving ? null : _openCrewManager,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      CookAvatarBadge(member: member, size: 38),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    member.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: Wc.fontSans,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: p.ink,
+                                    ),
+                                  ),
+                                ),
+                                if (member.isSelf) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: p.accentSoft,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      '本人',
+                                      style: TextStyle(
+                                        fontFamily: Wc.fontSans,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: p.accent,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 2.5),
+                            Text(
+                              _cookStatusLabel(index + 1),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: p.inkSoft,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(Icons.edit_outlined, size: 18, color: p.inkSoft),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
-      ExpansionTile(
-        tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-        shape: const Border(),
-        collapsedShape: const Border(),
-        title: const Text('当前采购清单'),
-        children: [
-          for (final entry in shopping)
-            ListTile(title: Text(entry.name), trailing: Text(entry.amount)),
-        ],
+      const SizedBox(height: 10),
+      WcCard(
+        radius: Wc.radiusLg,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Column(
+          children: [
+            ListTile(
+              key: const ValueKey('cooking-change-menu'),
+              leading: Icon(Icons.swap_horiz_rounded, color: p.accent),
+              title: const Text('换未开始的菜'),
+              subtitle: Text(
+                '已开始制作的菜会保留',
+                style: TextStyle(fontSize: 12, color: p.inkSoft),
+              ),
+              trailing: Icon(Icons.chevron_right, color: p.inkSoft),
+              onTap: _saving ? null : _changeMenu,
+            ),
+            ListTile(
+              leading: Icon(Icons.notifications_outlined, color: p.accent),
+              title: const Text('通知权限'),
+              trailing: Icon(Icons.chevron_right, color: p.inkSoft),
+              onTap: () => _deviceAction('notificationPermission'),
+            ),
+            if (_exact == false)
+              ListTile(
+                leading: Icon(Icons.alarm, color: p.warm),
+                title: const Text('开启准时提醒'),
+                trailing: Icon(Icons.chevron_right, color: p.inkSoft),
+                onTap: () => _deviceAction('exactAlarmSettings'),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      WcCard(
+        radius: Wc.radiusLg,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          title: const Text('本餐菜谱与做法'),
+          children: [
+            for (final dish in menu)
+              ListTile(
+                leading: RecipeThumbnail(dish: dish),
+                title: Text(dish.name),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => openRecipe(
+                  context,
+                  dish,
+                  brief.people,
+                  portionFactor: _portionFactors[dish.id] ?? 1,
+                ),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      WcCard(
+        radius: Wc.radiusLg,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          title: const Text('当前采购清单'),
+          children: [
+            for (final entry in shopping)
+              ListTile(title: Text(entry.name), trailing: Text(entry.amount)),
+          ],
+        ),
       ),
     ];
     final history = <Widget>[
@@ -2410,7 +2764,6 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
 
     // 单人（1 个工位面板）与多人使用同一套工位面板组件。
     final showPanels = !_kitchenView && focused == null && !_byTime && !_settingsExpanded;
-    final compactPanels = showPanels && MediaQuery.sizeOf(context).height < 500;
     void openSchedule() => setState(() {
       _byTime = true;
       _selectedCook = null;
@@ -2550,44 +2903,61 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                     ),
                   ),
             actions: [
-              if (compactPanels)
-                _horizonIconButton(
-                  tooltip: '按时间看',
-                  icon: Icons.schedule,
-                  iconColor: p.inkSoft,
-                  onPressed: openSchedule,
-                ),
-              _horizonIconButton(
+              // 与开始前「开饭安排」页一致：图标 + 文字，不再依赖长按 tooltip 猜功能。
+              // 「按时间看」「菜单与本餐设置」下方已有带文字入口，顶栏不再重复放置。
+              TextButton.icon(
                 key: const ValueKey('cooking-assistant-button'),
-                tooltip: '做饭助手',
-                icon: Icons.auto_awesome_rounded,
-                iconColor: p.accent,
                 onPressed: _saving ? null : _openAssistant,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 17,
+                  color: p.accent,
+                ),
+                label: Text(
+                  'AI 助手',
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: p.accent,
+                  ),
+                ),
               ),
-              const SizedBox(width: 4),
-              _horizonIconButton(
-                tooltip: _kitchenView ? '返回跟做' : '切换到 3D 厨房',
-                icon: _kitchenView
-                    ? Icons.restaurant_menu_rounded
-                    : Icons.view_in_ar_rounded,
-                iconColor: p.ink,
+              TextButton.icon(
+                key: const ValueKey('cooking-kitchen-view-button'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: Icon(
+                  _kitchenView
+                      ? Icons.restaurant_menu_rounded
+                      : Icons.view_in_ar_rounded,
+                  size: 17,
+                  color: p.ink,
+                ),
+                label: Text(
+                  _kitchenView ? '返回跟做' : '3D 厨房',
+                  style: TextStyle(
+                    fontFamily: Wc.fontSans,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: p.ink,
+                  ),
+                ),
                 onPressed: () => setState(() {
                   _focusedListTask = null;
                   _delaySimTaskId = null;
                   _kitchenView = !_kitchenView;
                 }),
               ),
-              if (!_kitchenView) ...[
-                const SizedBox(width: 4),
-                _horizonIconButton(
-                  key: const ValueKey('cooking-settings-button'),
-                  tooltip: '菜单与本餐设置',
-                  icon: Icons.tune_rounded,
-                  iconColor: _settingsExpanded ? p.accent : p.inkSoft,
-                  onPressed: toggleSettingsPanel,
-                ),
-              ],
-              const SizedBox(width: 10),
+              const SizedBox(width: 6),
             ],
           ),
           body: _kitchenView
@@ -2750,15 +3120,31 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
                                 ] else ...[
                                   Padding(
                                     padding: const EdgeInsets.only(top: 6),
-                                    child: WcCard(
-                                      padding: EdgeInsets.zero,
-                                      child: ExpansionTile(
-                                        key: const ValueKey('meal-settings-panel-card'),
-                                        initiallyExpanded: true,
-                                        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-                                        title: const Text('菜单与本餐设置'),
-                                        children: mealDetails,
+                                    child: Column(
+                                      key: const ValueKey(
+                                        'meal-settings-panel-card',
                                       ),
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.fromLTRB(
+                                            6,
+                                            0,
+                                            6,
+                                            10,
+                                          ),
+                                          child: Text(
+                                            '菜单与本餐设置',
+                                            style: Wc.serifTitle(
+                                              p.ink,
+                                              size: 20,
+                                            ),
+                                          ),
+                                        ),
+                                        ...mealDetails,
+                                      ],
                                     ),
                                   ),
                                   if (finished.isNotEmpty) ...[
@@ -2827,34 +3213,6 @@ class _CookingPageState extends State<CookingPage> with WidgetsBindingObserver {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _horizonIconButton({
-    Key? key,
-    required String tooltip,
-    required IconData icon,
-    required Color iconColor,
-    required VoidCallback? onPressed,
-  }) {
-    final p = WcPalette.of(context);
-    final compact = MediaQuery.sizeOf(context).width < 360;
-    final size = compact ? 32.0 : 36.0;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: p.glass.withValues(alpha: p.isDark ? 0.62 : 0.78),
-        shape: BoxShape.circle,
-        border: Border.all(color: p.glassEdge, width: 0.85),
-      ),
-      child: IconButton(
-        key: key,
-        tooltip: tooltip,
-        padding: EdgeInsets.zero,
-        icon: Icon(icon, size: compact ? 16 : 17.5, color: iconColor),
-        onPressed: onPressed,
       ),
     );
   }

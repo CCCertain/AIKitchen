@@ -95,7 +95,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('使用步骤列表'), findsNothing);
       expect(find.text('进入 3D 厨房'), findsNothing);
-      await tester.tap(find.byTooltip('切换到 3D 厨房'));
+      await tester.tap(find.byKey(const ValueKey('cooking-kitchen-view-button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('kitchen-3d-canvas')), findsOneWidget);
       expect(find.textContaining('再下一步'), findsOneWidget);
@@ -213,7 +213,7 @@ void main() {
         (kitchen.object('active_meal')['facts'] as Map)['rice-2']['status'],
         'running',
       );
-      await tester.tap(find.byTooltip('返回跟做'));
+      await tester.tap(find.text('返回跟做'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('kitchen-3d-canvas')), findsNothing);
       final finished = find.textContaining('已处理');
