@@ -14,9 +14,8 @@ void main() {
   setUpAll(() async {
     final catalog = readRecipeData(
       File('assets/desktop/recipe_library.json').readAsStringSync(),
-      localization: File(
-        'assets/desktop/recipe_localizations.json',
-      ).readAsStringSync(),
+      localization: File('assets/desktop/recipe_localizations.json')
+          .readAsStringSync(),
     );
     installRecipeData([], published: catalog);
   });
@@ -62,9 +61,7 @@ void main() {
 
   Map<String, dynamic> simpleData(int cooks, {Map<String, dynamic>? facts}) {
     final now = DateTime(2026, 12, 28, 11, 20);
-    final menu = ['noodle', 'pan_fish']
-        .map((id) => recipeById(id)!)
-        .toList();
+    final menu = ['noodle', 'pan_fish'].map((id) => recipeById(id)!).toList();
     final brief = MealBrief(
       scene: '家常',
       people: 2,
@@ -172,18 +169,21 @@ void main() {
     for (final cooks in [1, 2]) {
       await pumpCooking(
         tester,
-        simpleData(cooks, facts: {
-          'noodle-0': {
-            'status': 'done',
-            'start': now
-                .subtract(const Duration(minutes: 15))
-                .millisecondsSinceEpoch,
-            'end': now
-                .subtract(const Duration(minutes: 10))
-                .millisecondsSinceEpoch,
-            'lanes': const ['备餐人 1'],
+        simpleData(
+          cooks,
+          facts: {
+            'noodle-0': {
+              'status': 'done',
+              'start': now
+                  .subtract(const Duration(minutes: 15))
+                  .millisecondsSinceEpoch,
+              'end': now
+                  .subtract(const Duration(minutes: 10))
+                  .millisecondsSinceEpoch,
+              'lanes': const ['备餐人 1'],
+            },
           },
-        }),
+        ),
         now: now,
       );
       expect(find.text('已处理 1 步'), findsOneWidget);
@@ -210,17 +210,13 @@ void main() {
       hasRiceCooker: true,
     );
     // 选两道带不占人力的计时步骤的菜 + 一道短备菜荤菜，构造真实任务图与排程
-    final timedDishes = dishes
-        .where((d) => d.steps.any((s) => !needsCook(s) && s.minutes >= 12))
-        .take(2)
-        .toList();
-    final quickDish = dishes.firstWhere(
-      (d) =>
-          d.id != timedDishes[0].id &&
-          d.id != timedDishes[1].id &&
-          d.steps.first.needs.any((n) => n == 'cook') &&
-          !d.steps.first.needs.contains('wok'),
-    );
+    // Keep this UI case on short published dishes; catalog ordering can put
+    // overnight chills before these timers.
+    final timedDishes = [
+      '肉饼炖蛋',
+      '番茄牛肉蛋花汤',
+    ].map((name) => dishes.singleWhere((d) => d.name == name)).toList();
+    final quickDish = dishes.singleWhere((d) => d.name == '酸辣土豆丝');
     final menu = [...timedDishes, quickDish];
     final graph = buildTableCooking(brief, menu, {});
     final plan = planTableForServing(brief, menu, availableFrom: start);
@@ -239,7 +235,11 @@ void main() {
                 .add(Duration(minutes: s.start))
                 .millisecondsSinceEpoch,
             'end': plan.begin
-                .add(Duration(minutes: s.end > timerStep.start ? timerStep.start : s.end))
+                .add(
+                  Duration(
+                    minutes: s.end > timerStep.start ? timerStep.start : s.end,
+                  ),
+                )
                 .millisecondsSinceEpoch,
             'lanes': s.resources,
           },

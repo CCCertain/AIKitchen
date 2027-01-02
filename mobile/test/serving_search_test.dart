@@ -35,7 +35,9 @@ void main() {
   setUpAll(() {
     // These solver regression thresholds were measured on v11 durations.
     // Pin those inputs instead of shortening a 60-minute simmer by cook skill.
-    final original = jsonDecode(File('assets/desktop/recipe_library.json').readAsStringSync());
+    final original = jsonDecode(
+      File('assets/desktop/recipe_library.json').readAsStringSync(),
+    );
     for (final row in original['recipes']) {
       for (final step in row['steps']) {
         final source = step['waitAfter']?['sourceMinutes'];
@@ -100,7 +102,7 @@ void main() {
 
   test('No speculative deadline proof when skilled cooks contend for the same work', () {
     final menu = [
-      for (final name in ['沙县拌面', '蒜蓉空心菜', '卤菜', '湘西酸辣鸡杂', '青椒酿'])
+      for (final name in ['沙县拌面', '蒜蓉空心菜', '鳊鱼炖豆腐', '湘西酸辣鸡杂', '青椒酿'])
         dishes.singleWhere((d) => d.name == name),
     ];
     final plan = planTableForServing(brief, menu, availableFrom: start);
@@ -188,7 +190,8 @@ void main() {
       result.windows.values.expand((s) => s.lanes),
       containsAll(group.resources['cook']!),
     );
-    expect(result.score[1], lessThanOrEqualTo(34 * minuteMs));
+    // The published winter-melon soup now includes its one-hour barley soak.
+    expect(result.score[1], lessThanOrEqualTo(50 * minuteMs));
     expect(
       validateSchedule(
         tasks: graph.tasks,

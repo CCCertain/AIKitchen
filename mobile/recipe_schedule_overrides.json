@@ -3,56 +3,150 @@
     "name": "水煮玉米",
     "signature": "c34b9967c08d2f67d0050e8b813462d755077e68121c8a16e72b27b99bc230c5",
     "steps": {
-      "3": {"waitAfter": null, "minutes": 20}
+      "3": {
+        "waitAfter": null,
+        "minutes": 20
+      }
     }
   },
   "htc_7a681fba9fd0dadc18": {
     "name": "溏心蛋",
     "signature": "30c8ffb8364aea6e8231191b6881969bd5448af0f053eed49f443c290682b9cb",
     "steps": {
-      "5": {"minutes": 1, "waitAfter": {"title": "静置计时", "minutes": 6, "needs": ["wok"], "attendance": "handsFree", "handsFree": true, "sourceMinutes": 6, "offHeat": true}}
+      "5": {
+        "minutes": 1,
+        "waitAfter": {
+          "title": "静置计时",
+          "minutes": 6,
+          "needs": [
+            "wok"
+          ],
+          "attendance": "handsFree",
+          "handsFree": true,
+          "sourceMinutes": 6,
+          "offHeat": true
+        }
+      }
     }
   },
   "htc_5112cfeefccc6edf63": {
     "name": "烤箱版巴斯克芝士蛋糕",
     "signature": "58d9a07d25859fe39f503f98c4bbd5e588cb9935e67228122aabade8a3cd22e6",
     "steps": {
-      "6": {"waitAfter": null, "minutes": 25}
+      "6": {
+        "waitAfter": null,
+        "minutes": 25
+      }
     }
   },
   "htc_6573f2eb3d7f337c1d": {
     "name": "烤茄子",
-    "signature": "f8e30c6708ce40b798b3e18edcf3890213f269b31aa2475f093ec2e2bf0baa36",
+    "signature": "69419055bb336eb35a17c7ff11456fde31f8a192e339cfbefcfc90ed23d3754a",
     "steps": {
-      "10": {"waitAfter": null, "minutes": 7}
+      "10": {
+        "waitAfter": null,
+        "minutes": 7
+      }
     }
   },
   "wk_be5cd664c090d910": {
     "name": "剁椒鱼头",
     "signature": "5bd33f77fde6287d3c2cacc5019b897570a3d512bde5e744365cc370d7b4e0c2",
     "steps": {
-      "4": {"minutes": 1, "waitAfter": {"title": "持续蒸制", "minutes": 12, "needs": ["burner", "steamer"], "attendance": "handsFree", "handsFree": true, "sourceMinutes": 14, "finish": {"title": "关火后焖蒸", "minutes": 2, "detail": "现在关火，保持合盖 2 分钟，检查后再取出"}}}
+      "4": {
+        "minutes": 1,
+        "waitAfter": {
+          "title": "持续蒸制",
+          "minutes": 12,
+          "needs": [
+            "burner",
+            "steamer"
+          ],
+          "attendance": "handsFree",
+          "handsFree": true,
+          "sourceMinutes": 14,
+          "finish": {
+            "title": "关火后焖蒸",
+            "minutes": 2,
+            "detail": "现在关火，保持合盖 2 分钟，检查后再取出"
+          }
+        }
+      }
     }
   },
   "wk_dfb180812517038e": {
     "name": "清蒸鲈鱼",
     "signature": "3083b43e4a07e0a9830d812770615c747ffb786856269bbe856c5973c5c56a12",
     "steps": {
-      "3": {"minutes": 1, "waitAfter": {"title": "持续蒸制", "minutes": 8, "needs": ["burner", "steamer"], "attendance": "handsFree", "handsFree": true, "sourceMinutes": 10, "finish": {"title": "关火后焖蒸", "minutes": 2, "detail": "现在关火，保持合盖 2 分钟，检查后再取出"}}}
+      "3": {
+        "minutes": 1,
+        "waitAfter": {
+          "title": "持续蒸制",
+          "minutes": 8,
+          "needs": [
+            "burner",
+            "steamer"
+          ],
+          "attendance": "handsFree",
+          "handsFree": true,
+          "sourceMinutes": 10,
+          "finish": {
+            "title": "关火后焖蒸",
+            "minutes": 2,
+            "detail": "现在关火，保持合盖 2 分钟，检查后再取出"
+          }
+        }
+      }
     }
   },
   "wk_42eb62e2cff7518d": {
     "name": "双皮奶",
-    "signature": "899b97e25bb349dfa2181dd83dd75c760ded924f4dabe6550aa369066596c231",
+    "signature": "25ab6b969f29cdbfd30b0f7a83223310ea25678e4c2deaae272e6243df220748",
     "steps": {
-      "5": {"minutes": 1, "waitAfter": {"title": "持续蒸制", "minutes": 15, "needs": ["burner", "steamer"], "attendance": "handsFree", "handsFree": true, "sourceMinutes": 20, "finish": {"title": "关火后焖蒸", "minutes": 5, "detail": "现在关火，保持合盖 5 分钟，检查后再取出"}}}
+      "6": {
+        "minutes": 1,
+        "waitAfter": {
+          "title": "持续蒸制",
+          "minutes": 15,
+          "needs": [
+            "burner",
+            "steamer"
+          ],
+          "attendance": "handsFree",
+          "handsFree": true,
+          "sourceMinutes": 20,
+          "finish": {
+            "title": "关火后焖蒸",
+            "minutes": 5,
+            "detail": "现在关火，保持合盖 5 分钟，检查后再取出"
+          }
+        }
+      }
     }
   },
   "wk_e0f992a0929e8cea": {
     "name": "清蒸武昌鱼",
     "signature": "fd301e6f802fcd2bab45623314bc08648fe6212f4ce91778612923579a97360c",
     "steps": {
-      "3": {"minutes": 1, "waitAfter": {"title": "持续蒸制", "minutes": 8, "needs": ["burner", "steamer"], "attendance": "handsFree", "handsFree": true, "sourceMinutes": 10, "finish": {"title": "关火后焖蒸", "minutes": 2, "detail": "现在关火，保持合盖 2 分钟，检查后再取出"}}}
+      "3": {
+        "minutes": 1,
+        "waitAfter": {
+          "title": "持续蒸制",
+          "minutes": 8,
+          "needs": [
+            "burner",
+            "steamer"
+          ],
+          "attendance": "handsFree",
+          "handsFree": true,
+          "sourceMinutes": 10,
+          "finish": {
+            "title": "关火后焖蒸",
+            "minutes": 2,
+            "detail": "现在关火，保持合盖 2 分钟，检查后再取出"
+          }
+        }
+      }
     }
   }
 }

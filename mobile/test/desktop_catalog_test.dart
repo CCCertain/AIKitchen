@@ -53,7 +53,7 @@ void main() {
           reason: dish.id,
         );
         const splitDirections = {
-          'kung_pao': (1, 0),
+          'kung_pao': (1, 1),
           'htc_961ae3ea5f72116b34': (3, 2),
         };
         if (splitDirections[dish.id] case (final oldIndex, final sourceIndex)) {

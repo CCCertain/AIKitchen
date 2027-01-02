@@ -13,15 +13,30 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('Off-heat rest holds the wok only after switching off the heat', () {
     const timer = (title: '静置计时', minutes: 6, needs: ['wok']);
-    const wait = {'attendance': 'handsFree', 'handsFree': true, 'offHeat': true};
-    expect(checkAttendance('egg', wait, timer, startup: '关火后加盖静置 6 分钟。'),
-        Attendance.handsFree);
+    const wait = {
+      'attendance': 'handsFree',
+      'handsFree': true,
+      'offHeat': true,
+    };
+    expect(
+      checkAttendance('egg', wait, timer, startup: '关火后加盖静置 6 分钟。'),
+      Attendance.handsFree,
+    );
     for (final text in ['大火加热', '热油翻炒后关火后加盖静置', '']) {
-      expect(() => checkAttendance('egg', wait, timer, startup: text),
-          throwsFormatException);
+      expect(
+        () => checkAttendance('egg', wait, timer, startup: text),
+        throwsFormatException,
+      );
     }
-    expect(() => checkAttendance('egg', {...wait, 'offHeat': false}, timer,
-        startup: '关火后加盖静置'), throwsFormatException);
+    expect(
+      () => checkAttendance(
+        'egg',
+        {...wait, 'offHeat': false},
+        timer,
+        startup: '关火后加盖静置',
+      ),
+      throwsFormatException,
+    );
   });
   final from = DateTime(2026, 12, 23, 17);
   final brief = MealBrief(
@@ -47,6 +62,100 @@ void main() {
     catalog = {for (final dish in dishes) dish.name: dish};
   });
   tearDownAll(() => installRecipeData([]));
+
+  test('Rose pastry dough rests before shaping without occupying the cook', () {
+    final graph = buildTableCooking(brief, [catalog['鲜花饼']!], {});
+    final rest = graph.tasks.singleWhere(
+      (task) => task.recipe.title == '两种面团醒发',
+    );
+    final shape = graph.tasks.singleWhere(
+      (task) => task.recipe.title == '包制造型',
+    );
+    expect(rest.recipe.minutes, 20);
+    expect(rest.recipe.needs, isEmpty);
+    expect(graph.attendance[rest.id], Attendance.handsFree);
+    expect(taskParents(shape, graph.dependencies), contains(rest.id));
+  });
+
+  test('Boiled shrimp releases burner before covered rest and sauce prep', () {
+    final graph = buildTableCooking(brief, [catalog['白灼虾']!], {});
+    final rest = graph.tasks.singleWhere((task) => task.recipe.title == '静置计时');
+    final sauce = graph.tasks.singleWhere(
+      (task) => graph.instructions[task.id]!.any(
+        (step) => step.detail.contains('调匀成蘸料'),
+      ),
+    );
+    final heatOil = graph.tasks.singleWhere(
+      (task) => task.recipe.title == '热油调味',
+    );
+    expect(rest.recipe.minutes, 5);
+    expect(rest.recipe.needs, ['wok']);
+    expect(graph.attendance[rest.id], Attendance.handsFree);
+    expect(sauce.previous, rest.previous);
+    expect(taskParents(heatOil, graph.dependencies), contains(rest.id));
+  });
+
+  test('Ningbo tangyuan chills independently and rejoins before wrapping', () {
+    final dish = catalog['宁波汤圆']!;
+    final graph = buildTableCooking(brief, [dish], {});
+    DishTask named(String title) =>
+        graph.tasks.singleWhere((task) => task.recipe.title == title);
+    final fry = named('炒香黑芝麻');
+    final cleanup = named('清理炒锅');
+    final pack = named('碾碎拌馅并压紧');
+    final chill = named('冷藏芝麻馅');
+    final dough = named('和糯米面团');
+    final balls = named('搓小馅球');
+    final wrap = named('包馅搓圆');
+    expect(fry.recipe.needs, containsAll(['cook', 'burner', 'wok']));
+    expect(cleanup.recipe.needs, ['cook', 'wok']);
+    expect(pack.recipe.needs, ['cook']);
+    expect(chill.recipe.minutes, 60);
+    expect(chill.recipe.needs, isEmpty);
+    expect(graph.timerAfter[pack.id], chill.id);
+    expect(taskParents(dough, graph.dependencies), {pack.id});
+    expect(taskParents(balls, graph.dependencies), {chill.id});
+    expect(taskParents(wrap, graph.dependencies), {dough.id, balls.id});
+    expect(graph.instructions[balls.id]!.single.title, '搓小馅球');
+  });
+
+  test('Cabbage noodles join soaking and simmering before serving', () {
+    final graph = buildTableCooking(brief, [catalog['白菜猪肉炖粉条']!], {});
+    DishTask named(String title) =>
+        graph.tasks.singleWhere((task) => task.recipe.title == title);
+    final noodles = named('等待粉条泡软');
+    final stew = named('小火慢煮白菜猪肉');
+    final prepared = named('沥水切粉条');
+    final checked = named('检查并关火');
+    expect(noodles.recipe.needs, isEmpty);
+    expect(stew.recipe.needs, containsAll(['burner', 'wok']));
+    expect(stew.recipe.needs, isNot(contains('cook')));
+    expect(taskParents(prepared, graph.dependencies), {noodles.id});
+    expect(taskParents(checked, graph.dependencies), {stew.id});
+    expect(
+      graph.tasks.any(
+        (task) => taskParents(
+          task,
+          graph.dependencies,
+        ).containsAll({prepared.id, checked.id}),
+      ),
+      isTrue,
+    );
+  });
+
+  test('Roast duck gives the cook a separate midway turn', () {
+    final graph = buildTableCooking(brief, [catalog['北京烤鸭']!], {});
+    DishTask named(String title) =>
+        graph.tasks.singleWhere((task) => task.recipe.title == title);
+    final first = named('烤箱烘烤前半程');
+    final turn = named('翻面并刷脆皮水');
+    final second = named('烤箱烘烤后半程');
+    expect(first.recipe.needs, ['oven']);
+    expect(turn.recipe.needs, containsAll(['cook', 'oven']));
+    expect(second.recipe.needs, ['oven']);
+    expect(taskParents(turn, graph.dependencies), {first.id});
+    expect(graph.timerAfter[named('继续烘烤').id], second.id);
+  });
 
   test('Published recipes preserve every guide, duration and timer through restore', () {
     for (final dish in dishes) {
@@ -78,13 +187,16 @@ void main() {
           continue;
         }
         if (isToolCleanup(task)) continue;
-        final finishTitles = {for (final i in profile.finishDetails.keys) raw[i].recipe.title};
+        final finishTitles = {
+          for (final i in profile.finishDetails.keys) raw[i].recipe.title,
+        };
         instructions.addAll(
           guide
               .map((s) => s.title)
               .where(
                 (title) =>
-                    !finishTitles.contains(title) && !const {'这道菜的用量', '盛出并腾出炒锅', '接着开始计时'}.contains(title),
+                    !finishTitles.contains(title) &&
+                    !const {'这道菜的用量', '盛出并腾出炒锅', '接着开始计时'}.contains(title),
               ),
         );
       }
@@ -264,49 +376,90 @@ void main() {
     },
   );
 
-  test('Solo steam overlaps prep, retains equipment and joins after restore', () {
-    final solo = brief.copyWith(cooks: 1, burners: 1);
-    final menu = [catalog['蒜泥茄子']!, catalog['凉拌黄瓜']!];
-    final graph = TableCooking.restore(jsonDecode(jsonEncode(
-        buildTableCooking(solo, menu, {}).toJson())));
-    final start = from.millisecondsSinceEpoch;
-    final plan = scheduleForServing(graph.tasks,solo.resources,start,
-        start + 50*minuteMs, dependencies:graph.dependencies);
-    final timer = graph.tasks.singleWhere((t)=>t.recipe.title=='持续蒸茄子');
-    final sauce = graph.tasks.singleWhere((t)=>t.recipe.title=='调匀料汁');
-    final join = graph.tasks.singleWhere((t)=>t.recipe.title=='混合拌匀');
-    final w=plan.windows[timer.id]!;
-    expect(plan.freshness,isEmpty);
-    expect(plan.windows[sauce.id]!.start,greaterThanOrEqualTo(w.start));
-    expect(plan.windows[sauce.id]!.end,lessThanOrEqualTo(w.end));
-    expect(taskParents(join,graph.dependencies),contains(sauce.id));
-    expect(graph.tasks.any((t)=>t.dish=='凉拌黄瓜' &&
-        plan.windows[t.id]!.start>=w.start && plan.windows[t.id]!.end<=w.end),isTrue);
-    for(final t in graph.tasks){
-      final a=plan.windows[t.id]!;
-      for(final p in taskParents(t,graph.dependencies)){
-        expect(plan.windows[p]!.end,lessThanOrEqualTo(a.start));
+  test(
+    'Solo steam overlaps prep, retains equipment and joins after restore',
+    () {
+      final solo = brief.copyWith(cooks: 1, burners: 1);
+      final menu = [catalog['蒜泥茄子']!, catalog['凉拌黄瓜']!];
+      final graph = TableCooking.restore(
+        jsonDecode(jsonEncode(buildTableCooking(solo, menu, {}).toJson())),
+      );
+      final start = from.millisecondsSinceEpoch;
+      final plan = scheduleForServing(
+        graph.tasks,
+        solo.resources,
+        start,
+        start + 50 * minuteMs,
+        dependencies: graph.dependencies,
+      );
+      final timer = graph.tasks.singleWhere((t) => t.recipe.title == '持续蒸茄子');
+      final sauce = graph.tasks.singleWhere((t) => t.recipe.title == '调匀料汁');
+      final join = graph.tasks.singleWhere((t) => t.recipe.title == '混合拌匀');
+      final w = plan.windows[timer.id]!;
+      expect(plan.freshness, isEmpty);
+      expect(plan.windows[sauce.id]!.start, greaterThanOrEqualTo(w.start));
+      expect(plan.windows[sauce.id]!.end, lessThanOrEqualTo(w.end));
+      expect(taskParents(join, graph.dependencies), contains(sauce.id));
+      expect(
+        graph.tasks.any(
+          (t) =>
+              t.dish == '凉拌黄瓜' &&
+              plan.windows[t.id]!.start >= w.start &&
+              plan.windows[t.id]!.end <= w.end,
+        ),
+        isTrue,
+      );
+      for (final t in graph.tasks) {
+        final a = plan.windows[t.id]!;
+        for (final p in taskParents(t, graph.dependencies)) {
+          expect(plan.windows[p]!.end, lessThanOrEqualTo(a.start));
+        }
+        for (final other in graph.tasks.where((o) => o.id != t.id)) {
+          final b = plan.windows[other.id]!;
+          if (a.start < b.end && b.start < a.end)
+            expect(a.lanes.any(b.lanes.contains), isFalse);
+        }
       }
-      for(final other in graph.tasks.where((o)=>o.id!=t.id)){
-        final b=plan.windows[other.id]!;
-        if(a.start<b.end && b.start<a.end) expect(a.lanes.any(b.lanes.contains),isFalse);
-      }
-    }
-    final setup=graph.tasks.firstWhere((t)=>t.id==timer.previous);
-    final transfer=graph.handoff(setup,{setup.id:{'status':'running','lanes':plan.windows[setup.id]!.lanes}},solo.resources);
-    expect(transfer!.lanes, w.lanes);
-    expect(transfer.task.id,timer.id);
-    expect(transfer.lanes, isNot(contains('备餐人 1')));
-    final facts=<String,dynamic>{
-      setup.id:{'status':'done','lanes':plan.windows[setup.id]!.lanes,'start':w.start-2*minuteMs,'end':w.start},
-      timer.id:{'status':'running','lanes':w.lanes,'start':w.start,'deadline':w.end},
-      sauce.id:{'status':'running','lanes':['备餐人 1'],'start':w.start,'deadline':w.start+4*minuteMs},
-    };
-    final live=remainingMeal(graph.tasks,solo.resources,facts,w.start+minuteMs,start+50*minuteMs,dependencies:graph.dependencies);
-    expect(live.windows[timer.id]!.start,w.start);
-    expect(live.windows[sauce.id]!.start,w.start);
-    expect(live.windows[join.id]!.start,greaterThanOrEqualTo(w.end));
-  });
+      final setup = graph.tasks.firstWhere((t) => t.id == timer.previous);
+      final transfer = graph.handoff(setup, {
+        setup.id: {'status': 'running', 'lanes': plan.windows[setup.id]!.lanes},
+      }, solo.resources);
+      expect(transfer!.lanes, w.lanes);
+      expect(transfer.task.id, timer.id);
+      expect(transfer.lanes, isNot(contains('备餐人 1')));
+      final facts = <String, dynamic>{
+        setup.id: {
+          'status': 'done',
+          'lanes': plan.windows[setup.id]!.lanes,
+          'start': w.start - 2 * minuteMs,
+          'end': w.start,
+        },
+        timer.id: {
+          'status': 'running',
+          'lanes': w.lanes,
+          'start': w.start,
+          'deadline': w.end,
+        },
+        sauce.id: {
+          'status': 'running',
+          'lanes': ['备餐人 1'],
+          'start': w.start,
+          'deadline': w.start + 4 * minuteMs,
+        },
+      };
+      final live = remainingMeal(
+        graph.tasks,
+        solo.resources,
+        facts,
+        w.start + minuteMs,
+        start + 50 * minuteMs,
+        dependencies: graph.dependencies,
+      );
+      expect(live.windows[timer.id]!.start, w.start);
+      expect(live.windows[sauce.id]!.start, w.start);
+      expect(live.windows[join.id]!.start, greaterThanOrEqualTo(w.end));
+    },
+  );
 
   test('Reject unreviewed resource releases and malformed prep branches', () {
     final row = (jsonDecode(source)['recipes'] as List).singleWhere(

@@ -38,12 +38,16 @@ class TableCooking {
   ) {
     final id = timerAfter[startup.id];
     final fact = facts[startup.id] as Map?;
-    if (id == null || facts.containsKey(id) || !needsCook(startup.recipe) ||
-        fact == null || !const {'running', 'paused'}.contains(fact['status'])) {
+    if (id == null ||
+        facts.containsKey(id) ||
+        !needsCook(startup.recipe) ||
+        fact == null ||
+        !const {'running', 'paused'}.contains(fact['status'])) {
       return null;
     }
     final next = tasks.where((t) => t.id == id).firstOrNull;
-    if (next == null || needsCook(next.recipe) ||
+    if (next == null ||
+        needsCook(next.recipe) ||
         taskDishId(id) != taskDishId(startup.id) ||
         next.previous != startup.id ||
         taskParents(next, dependencies).length != 1) {
@@ -107,10 +111,12 @@ class TableCooking {
         servingWindow: row['serving'] as int?,
         advancePrep: row['advance'] == true,
       ));
-      if (row['attendance'] == 'light' && !needsCook(result.tasks.last.recipe)) {
+      if (row['attendance'] == 'light' &&
+          !needsCook(result.tasks.last.recipe)) {
         result.attendance[id] = Attendance.light;
       }
-      if (snapshot['version'] == tableGraphVersion && row['timerAfter'] is String) {
+      if (snapshot['version'] == tableGraphVersion &&
+          row['timerAfter'] is String) {
         result.timerAfter[id] = row['timerAfter'] as String;
       }
       result.dishes[id] = (row['dishIds'] as List).cast<String>();
@@ -160,10 +166,13 @@ class TableCooking {
   };
 }
 
-Map<String, List<String>> tableResources(MealBrief brief) => brief.dishOwners.isEmpty ? brief.resources : {
-  ...brief.resources,
-  for(var i=1;i<=brief.cooks;i++) 'owner_$i':['备餐人 $i'],
-};
+Map<String, List<String>> tableResources(MealBrief brief) =>
+    brief.dishOwners.isEmpty
+    ? brief.resources
+    : {
+        ...brief.resources,
+        for (var i = 1; i <= brief.cooks; i++) 'owner_$i': ['备餐人 $i'],
+      };
 
 ServingPlan planTableForServing(
   MealBrief brief,
@@ -331,21 +340,22 @@ ServingPlan planTableStartingNow(
     }
   }
 
-  final compacted = [
-    for (final step in rawSteps)
-      ScheduledStep(
-        id: step.id,
-        dish: step.dish,
-        title: step.title,
-        start: starts[step.id]!,
-        minutes: step.minutes,
-        resources: step.resources,
-        dependencies: step.dependencies,
-      ),
-  ]..sort((a, b) {
-      final cmp = a.start.compareTo(b.start);
-      return cmp != 0 ? cmp : a.id.compareTo(b.id);
-    });
+  final compacted =
+      [
+        for (final step in rawSteps)
+          ScheduledStep(
+            id: step.id,
+            dish: step.dish,
+            title: step.title,
+            start: starts[step.id]!,
+            minutes: step.minutes,
+            resources: step.resources,
+            dependencies: step.dependencies,
+          ),
+      ]..sort((a, b) {
+        final cmp = a.start.compareTo(b.start);
+        return cmp != 0 ? cmp : a.id.compareTo(b.id);
+      });
 
   // 按最终重排顺序重建资源先后依赖集合，确保 forecastSteps / 延误模拟严格一致
   final lastOnLane = <String, String>{};
@@ -384,10 +394,13 @@ ServingPlan planTableStartingNow(
     for (final dish in menu)
       () {
         final dishTasks = graph.tasks.where(
-          (task) =>
-              (graph.dishes[task.id] ?? [taskDishId(task.id)]).contains(dish.id),
+          (task) => (graph.dishes[task.id] ?? [taskDishId(task.id)]).contains(
+            dish.id,
+          ),
         );
-        final plated = dishTasks.singleWhere((task) => task.servingWindow != null);
+        final plated = dishTasks.singleWhere(
+          (task) => task.servingWindow != null,
+        );
         final platedStep = stepById[plated.id];
         final servedMs = platedStep != null
             ? beginMs + platedStep.end * minuteMs
@@ -543,11 +556,18 @@ TableCooking buildTableCooking(
     final instructions = byInstructions[dish.id]!;
     var previous = batchForDish[dish.id];
     final explicit = dish.profile?.parents.isNotEmpty ?? false;
+    bool referencedLater(int sourceIndex) =>
+        dish.profile?.parents.values.any(
+          (parents) => parents.contains(sourceIndex),
+        ) ??
+        false;
     for (final (index, task) in source.indexed) {
       if (index == 0 && previous != null) continue;
       if (dish.profile?.parents[index] case final parents?) {
         previous = parents.isEmpty ? null : source[parents.first].id;
-        result.dependencies[task.id] = {for (final p in parents.skip(1)) source[p].id};
+        result.dependencies[task.id] = {
+          for (final p in parents.skip(1)) source[p].id,
+        };
       }
       if (dish.profile?.attendance[index] case final mode?) {
         result.attendance[task.id] = mode;
@@ -564,12 +584,19 @@ TableCooking buildTableCooking(
       final next = source.elementAtOrNull(index + 1);
       // Finish the changeover before releasing the wok for the next dish.
       final includesWash =
-          !explicit && needsCook(task.recipe) &&
+          (!explicit ||
+              (task.recipe.needs.contains('burner') &&
+                  !referencedLater(index))) &&
+          needsCook(task.recipe) &&
           task.recipe.needs.contains('wok') &&
           next != null &&
           isToolCleanup(next);
-      if (!explicit && isToolCleanup(task) &&
-          index > 0 && needsCook(source[index-1].recipe) &&
+      if (isToolCleanup(task) &&
+          index > 0 &&
+          needsCook(source[index - 1].recipe) &&
+          (!explicit ||
+              (source[index - 1].recipe.needs.contains('burner') &&
+                  !referencedLater(index - 1))) &&
           source[index - 1].recipe.needs.contains('wok')) {
         continue;
       }
@@ -583,13 +610,17 @@ TableCooking buildTableCooking(
             ? const ['cook']
             : task.recipe.needs),
         if (prepOnBoard) 'board',
-        if (needsCook(task.recipe) && usesSink && !task.recipe.needs.contains('sink') &&
+        if (needsCook(task.recipe) &&
+            usesSink &&
+            !task.recipe.needs.contains('sink') &&
             (includesWash ||
                 guide.any(
                   (step) => RegExp(r'清洗|洗净|淘米|洗切').hasMatch(step.title),
                 )))
           'sink',
-        if (needsCook(task.recipe) && usesBowls && !task.recipe.needs.contains('prep_bowl') &&
+        if (needsCook(task.recipe) &&
+            usesBowls &&
+            !task.recipe.needs.contains('prep_bowl') &&
             guide.any(
               (step) => RegExp(r'调酱|调汁|碗汁|打蛋|打散|腌制').hasMatch(step.title),
             ))
@@ -639,10 +670,11 @@ TableCooking buildTableCooking(
           item.recipe.needs.contains('burner') &&
           item.recipe.needs.contains('cook');
       if (!legacy &&
-          !explicit &&
+          (!explicit ||
+              (!referencedLater(index - 1) && !referencedLater(index))) &&
           dish.profile != null &&
           !result.dependencies.containsKey(last.id) &&
-          !dish.profile!.waitSteps.containsKey(index+1) &&
+          !dish.profile!.waitSteps.containsKey(index + 1) &&
           prior != null &&
           last.previous == prior.id &&
           prior.servingWindow == null &&
@@ -671,14 +703,28 @@ TableCooking buildTableCooking(
       previous = result.tasks.last.id;
     }
   }
-  if(brief.dishOwners.isNotEmpty){
+  if (brief.dishOwners.isNotEmpty) {
     // Keep each dish's preparation separate when its cook is fixed.
-    for(final (index,t) in result.tasks.indexed){
-      final owner=brief.dishOwners[result.dishIds(t).single];
-      if(owner==null || owner<1 || owner>brief.cooks) throw const MealProblem('请为每道菜选择下厨人。');
-      if(!t.recipe.needs.contains('cook')) continue;
-      result.tasks[index]=(id:t.id,dish:t.dish,previous:t.previous,advancePrep:t.advancePrep,servingWindow:t.servingWindow,
-        recipe:(title:t.recipe.title,minutes:t.recipe.minutes,needs:[for(final kind in t.recipe.needs) kind=='cook'?'owner_$owner':kind]));
+    for (final (index, t) in result.tasks.indexed) {
+      final owner = brief.dishOwners[result.dishIds(t).single];
+      if (owner == null || owner < 1 || owner > brief.cooks)
+        throw const MealProblem('请为每道菜选择下厨人。');
+      if (!t.recipe.needs.contains('cook')) continue;
+      result.tasks[index] = (
+        id: t.id,
+        dish: t.dish,
+        previous: t.previous,
+        advancePrep: t.advancePrep,
+        servingWindow: t.servingWindow,
+        recipe: (
+          title: t.recipe.title,
+          minutes: t.recipe.minutes,
+          needs: [
+            for (final kind in t.recipe.needs)
+              kind == 'cook' ? 'owner_$owner' : kind,
+          ],
+        ),
+      );
     }
   } else if (!legacy) {
     _mergePreparation(result, menu, prepared, brief, factors, portionBases);
@@ -698,9 +744,11 @@ TableCooking buildTableCooking(
     if (timers.length != 1) continue;
     final timer = timers.single;
     final dishId = taskDishId(timer.id);
-    final nested = byId[dishId]?.profile?.waitSteps.containsKey(
-      int.tryParse(timer.id.split('-').last),
-    ) ?? false;
+    final nested =
+        byId[dishId]?.profile?.waitSteps.containsKey(
+          int.tryParse(timer.id.split('-').last),
+        ) ??
+        false;
     if ((next.length == 1 || nested) &&
         taskParents(timer, result.dependencies).length == 1 &&
         taskDishId(task.id) == dishId &&
